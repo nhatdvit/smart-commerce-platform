@@ -6,6 +6,7 @@
   "license": "proprietary",
   "require": {
     "php": "^8.4",
+    "ext-bcmath": "*",
     "dedoc/scramble": "^0.13.53",
     "laravel/framework": "^13.40",
     "laravel/horizon": "^5.50",
