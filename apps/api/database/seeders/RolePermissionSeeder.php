@@ -33,6 +33,10 @@ final class RolePermissionSeeder extends Seeder
         ['code' => 'menu.manage', 'description' => 'Publish menus, prices, schedules and sold-out state'],
         ['code' => 'inventory.read', 'description' => 'View daily portions and stock movements'],
         ['code' => 'inventory.manage', 'description' => 'Adjust daily capacity and correct stock'],
+        // Split from inventory.read on purpose: the kitchen needs to see what
+        // is on the shelf to cook, but KITCHEN_STAFF is defined below as
+        // having no pricing access, and what an ingredient cost is pricing.
+        ['code' => 'inventory.cost.read', 'description' => 'View ingredient costs and stock valuation'],
         ['code' => 'order.read', 'description' => 'View orders and order history'],
         ['code' => 'order.transition', 'description' => 'Advance or cancel an order status'],
         ['code' => 'kitchen.operate', 'description' => 'Work the kitchen queue: preparing and ready'],
@@ -139,6 +143,7 @@ final class RolePermissionSeeder extends Seeder
                     'menu.manage',
                     'inventory.read',
                     'inventory.manage',
+                    'inventory.cost.read',
                     'order.read',
                     'order.transition',
                     'kitchen.operate',
