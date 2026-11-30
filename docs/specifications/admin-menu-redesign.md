@@ -80,7 +80,7 @@ cho bếp — che giá là việc của client, đúng như dashboard §2.10 đ�
 | 11  | Thấp | 27 món đổ phẳng, không gom nhóm theo danh mục, không sắp xếp                                                                                                                                                                                                          | —                                     |
 | 12  | Thấp | Tên món dài không `line-clamp`, không `title`                                                                                                                                                                                                                         | —                                     |
 | 13  | Thấp | Giá không `tabular-nums`                                                                                                                                                                                                                                              | —                                     |
-| 14  | Thấp | `replaceMenu()` gửi `schedules: []` mỗi lần thêm/sửa món → **xoá sạch lịch** nếu cửa hàng có lịch. Demo đang rỗng nên chưa lộ.                                                                                                                                        | `menu-api.ts`                         |
+| 14  | Thấp | Nút "Lịch thực đơn" hứa một tính năng **không hề tồn tại**: bảng `menu_schedules`/`menu_exceptions` chưa được tạo, `MenuResource` trả cứng `[]`. Không có lịch nào để mất, nhưng cũng không có lịch nào để xem.                                                       | `MenuResource.php:33`, migration Menu |
 
 **Điểm tốt giữ lại**: không tràn ngang ở 360px (`scrollWidth === clientWidth === 360`);
 bộ lọc danh mục đã tự fallback về `all` khi danh mục cuối cùng biến mất.
@@ -214,8 +214,12 @@ Client chỉ **ẩn cho gọn**; server vẫn là nơi quyết định (403 nế
 
 Nút này gọi `notifyAction()` và hiện toast "sẽ được kết nối API" — đúng loại dead
 control mà audit màn Tổng quan đã gọi tên (#7 của tài liệu đó). Thay bằng một
-dòng trạng thái thực đơn đọc từ `GET /admin/menus`: tên menu, `status`, và có hay
-không có `schedules`. Dữ liệu thật, và nói đúng điều người dùng cần biết.
+dòng trạng thái thực đơn đọc từ `GET /admin/menus`: tên menu và `status`. Dữ
+liệu thật, và nói đúng điều người dùng cần biết.
+
+Cố tình **không** nói gì về lịch: `schedules` luôn là `[]` vì bảng chưa tồn tại,
+nên một dòng "không đặt lịch theo khung giờ" sẽ là mô tả một tính năng chưa có
+chứ không phải mô tả cửa hàng này.
 
 Trình sửa lịch thực sự là một tính năng riêng — xem §5.2.
 
@@ -226,19 +230,20 @@ Trình sửa lịch thực sự là một tính năng riêng — xem §5.2.
 1. **Số lượng đã bán mỗi món.** Suy được từ `GET /admin/orders` nhưng kéo nguồn
    dữ liệu thứ hai vào màn này và bị chặn ở 1.000 đơn gần nhất; màn Tổng quan đã
    có "Món bán chạy". Đề xuất: `GET /admin/menus` trả thêm `sold_today`.
-2. **Trình sửa lịch thực đơn.** `schedules`/`exceptions` có trong contract nhưng
-   rỗng và không có endpoint riêng — một tính năng độc lập, một PR riêng.
+2. **Lịch thực đơn (#14).** Không chỉ thiếu giao diện: bảng `menu_schedules` và
+   `menu_exceptions` **chưa được tạo** (migration Menu ghi rõ là hoãn lại) và
+   `MenuResource.php:33` trả cứng `[]`. Làm lịch thực đơn là một tính năng
+   backend + frontend trọn vẹn, một PR riêng. Đây cũng là lý do màn này bỏ nút
+   "Lịch thực đơn" thay vì để nó gọi `notifyAction`.
 3. **Khôi phục món đã ngừng bán.** `GET /admin/products?status[]=ARCHIVED` đọc
    được, nhưng bỏ lưu trữ là nghiệp vụ mới, cần quyết định.
-4. **Lỗi #14** — `replaceMenu()` làm mất `schedules`. Lỗi contract riêng, đi PR
-   riêng theo CLAUDE.md §13 điều 4.
-5. **Ảnh demo 404** — dữ liệu seed trỏ sang host customer-web, không phải lỗi
+4. **Ảnh demo 404** — dữ liệu seed trỏ sang host customer-web, không phải lỗi
    giao diện; giao diện đã chịu được bằng fallback.
-6. **Ngữ nghĩa `NULL` chưa được tôn trọng ở phần còn lại của admin.** PR này sửa
+5. **Ngữ nghĩa `NULL` chưa được tôn trọng ở phần còn lại của admin.** PR này sửa
    màn thực đơn (cờ `portionsTracked`), nhưng màn **Tổng quan** và **Số suất &
    tồn kho** vẫn đếm 26 món không-đếm-suất là "hết hàng" vì chúng đọc thẳng
    `stock === 0`. Cần một PR riêng rà lại `isSoldOut`/`isLowStock` trên toàn bộ
    admin — đụng vào cả hai màn đó nên không gộp vào đây.
-7. **Món không đếm suất mà mở form "Sửa" rồi lưu sẽ thành hết hàng**, vì form
+6. **Món không đếm suất mà mở form "Sửa" rồi lưu sẽ thành hết hàng**, vì form
    luôn ghi số cụ thể. PR này chặn đường ngắn nhất (ẩn nút "Số suất"), nhưng
    form sửa món vẫn cần một lựa chọn "không đếm suất" rõ ràng.
