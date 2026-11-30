@@ -34,6 +34,7 @@ final readonly class UnitCost implements JsonSerializable
     /** Matches NUMERIC(18,6). */
     public const int SCALE = 6;
 
+    /** @param numeric-string $value */
     private function __construct(public string $value) {}
 
     public static function zero(): self
@@ -51,6 +52,7 @@ final readonly class UnitCost implements JsonSerializable
             );
         }
 
+        /** @var numeric-string&non-empty-string $trimmed the regex above is the proof */
         return new self(Quantity::round($trimmed, self::SCALE));
     }
 

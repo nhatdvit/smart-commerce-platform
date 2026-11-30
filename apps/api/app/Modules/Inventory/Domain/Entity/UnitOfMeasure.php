@@ -19,17 +19,20 @@ use App\Shared\Presentation\Http\ErrorCode;
  */
 final readonly class UnitOfMeasure
 {
+    /**
+     * @param  string|null  $baseUnitId  null when this unit IS the base of its dimension
+     * @param  numeric-string  $factorToBase  how many base units one of these is; "1" for a base unit
+     */
     private function __construct(
         public ?string $id,
         public string $code,
         public string $name,
         public UnitDimension $dimension,
-        /** Null when this unit IS the base of its dimension. */
         public ?string $baseUnitId,
-        /** How many base units one of these is; "1" for a base unit. */
         public string $factorToBase,
     ) {}
 
+    /** @param numeric-string $factorToBase */
     public static function create(
         ?string $id,
         string $code,

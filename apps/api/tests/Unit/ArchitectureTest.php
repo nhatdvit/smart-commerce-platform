@@ -118,6 +118,53 @@ arch('the order module does not read other modules persistence')
         'App\Modules\Catalog\Infrastructure',
     ]);
 
+/*
+ * Inventory owns the stock ledger, and the exact arithmetic that values it.
+ *
+ * It depends on nothing but the shared kernel today. When Order starts
+ * recording cost of goods sold it will reach this module through an exported
+ * contract and an outbox event, never through these tables - which is the
+ * dependency the last test here forbids in advance, while it is still free
+ * to say so (CLAUDE.md sections 3 and 5).
+ */
+arch('the inventory domain layer is framework-free')
+    ->expect('App\Modules\Inventory\Domain')
+    ->not->toUse([
+        'Illuminate\Database\Eloquent\Model',
+        'Illuminate\Http\Request',
+        'Illuminate\Support\Facades',
+    ]);
+
+arch('the inventory module does not read other modules persistence')
+    ->expect('App\Modules\Inventory')
+    ->not->toUse([
+        'App\Modules\Identity\Infrastructure',
+        'App\Modules\Catalog\Infrastructure',
+        'App\Modules\Menu\Infrastructure',
+        'App\Modules\Order\Infrastructure',
+        'App\Modules\Payment\Infrastructure',
+    ]);
+
+arch('no module depends on inventory yet, and none should until it exports one')
+    ->expect([
+        'App\Modules\Catalog',
+        'App\Modules\Menu',
+        'App\Modules\Order',
+        'App\Modules\Payment',
+        'App\Modules\Pricing',
+        'App\Modules\Loyalty',
+    ])
+    ->not->toUse('App\Modules\Inventory');
+
+arch('inventory models are final and its contracts are interfaces')
+    ->expect('App\Modules\Inventory\Infrastructure\Persistence\Model')
+    ->classes()
+    ->toBeFinal();
+
+arch('the inventory contract is an interface')
+    ->expect('App\Modules\Inventory\Domain\Contract')
+    ->toBeInterfaces();
+
 arch('shared domain code is framework-free')
     ->expect('App\Shared\Domain')
     ->not->toUse([

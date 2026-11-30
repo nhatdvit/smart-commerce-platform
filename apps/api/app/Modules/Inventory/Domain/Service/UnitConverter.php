@@ -30,7 +30,7 @@ use App\Shared\Presentation\Http\ErrorCode;
 final readonly class UnitConverter
 {
     /**
-     * @param  array<string, string>  $ingredientConversions  from_unit_id => base quantity per one of that unit
+     * @param  array<string, numeric-string>  $ingredientConversions  from_unit_id => base quantity per one of that unit
      */
     public function __construct(private array $ingredientConversions = []) {}
 

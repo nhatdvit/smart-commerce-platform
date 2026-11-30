@@ -35,9 +35,9 @@ final class InventoryMovement extends Model
 {
     use HasUuids;
 
-    protected $table = 'inventory_movements';
-
     public const UPDATED_AT = null;
+
+    protected $table = 'inventory_movements';
 
     protected $fillable = [
         'store_id', 'ingredient_id', 'type', 'quantity', 'unit_cost',

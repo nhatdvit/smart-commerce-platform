@@ -24,18 +24,18 @@ use Illuminate\Database\Eloquent\Model;
  */
 final class InventoryBalance extends Model
 {
-    protected $table = 'inventory_balances';
-
-    protected $primaryKey = 'ingredient_id';
-
-    public $incrementing = false;
-
-    protected $keyType = 'string';
-
     /** The table carries `updated_at` only; there is no row-creation moment worth recording. */
     public const UPDATED_AT = 'updated_at';
 
     public const CREATED_AT = null;
+
+    public $incrementing = false;
+
+    protected $table = 'inventory_balances';
+
+    protected $primaryKey = 'ingredient_id';
+
+    protected $keyType = 'string';
 
     protected $fillable = [
         'ingredient_id', 'store_id', 'quantity', 'value_amount', 'average_unit_cost',

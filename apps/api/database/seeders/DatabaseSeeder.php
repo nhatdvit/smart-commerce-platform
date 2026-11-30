@@ -19,6 +19,9 @@ final class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call(RolePermissionSeeder::class);
+        // Units of measure are reference data too: the inventory module
+        // cannot record a quantity without them, and no endpoint creates one.
+        $this->call(UnitSeeder::class);
 
         if (app()->isProduction()) {
             // Still reference data: a store with no menu cannot sell anything,

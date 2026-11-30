@@ -31,6 +31,7 @@ final readonly class Quantity implements JsonSerializable
     /** Digits before the point that NUMERIC(18,4) can hold. */
     private const int MAX_INTEGER_DIGITS = 14;
 
+    /** @param numeric-string $value */
     private function __construct(public string $value) {}
 
     public static function zero(): self
@@ -55,6 +56,7 @@ final readonly class Quantity implements JsonSerializable
             );
         }
 
+        /** @var numeric-string&non-empty-string $trimmed the regex above is the proof */
         $scaled = bcadd($trimmed, '0', self::SCALE);
 
         // bcadd truncates rather than rounds, so this also rejects a value
@@ -108,6 +110,7 @@ final readonly class Quantity implements JsonSerializable
      * The factor is a plain decimal string rather than a Quantity because it
      * is a ratio, not an amount of anything.
      */
+    /** @param numeric-string $factor */
     public function scaledBy(string $factor): self
     {
         // Multiply at a wider scale first, then round once, so a factor like
@@ -161,12 +164,17 @@ final readonly class Quantity implements JsonSerializable
      * forever. Half-up is the single rounding policy this module uses, here
      * and in UnitCost, and it is tested.
      */
+    /**
+     * @param  numeric-string  $value
+     * @return numeric-string
+     */
     public static function round(string $value, int $scale): string
     {
-        if (bccomp($value, '0', $scale + 8) >= 0) {
-            return bcadd($value, '0.'.str_repeat('0', $scale).'5', $scale);
-        }
+        /** @var numeric-string&non-falsy-string $epsilon */
+        $epsilon = '0.'.str_repeat('0', $scale).'5';
 
-        return bcsub($value, '0.'.str_repeat('0', $scale).'5', $scale);
+        return bccomp($value, '0', $scale + 8) >= 0
+            ? bcadd($value, $epsilon, $scale)
+            : bcsub($value, $epsilon, $scale);
     }
 }
