@@ -1,6 +1,7 @@
 # Nguyên liệu, giá vốn & lợi nhuận — Phase 0 (Discovery & Architecture)
 
-> Trạng thái: **đề xuất, chờ phê duyệt**. Chưa viết một dòng code nghiệp vụ nào.
+> Trạng thái: **§12 đã được chốt ngày 2026-11-30; kiến trúc và lộ trình chờ phê duyệt.**
+> Chưa viết một dòng code nghiệp vụ nào.
 > Ngày: 2026-11-30.
 >
 > Ký hiệu dùng xuyên suốt tài liệu:
@@ -191,7 +192,7 @@ Tuân thủ CLAUDE.md §3 (modular monolith, Clean Architecture, 4 lớp). Đề
 Production (sản xuất theo mẻ) 💡 đặt **trong Inventory**, không tách module: một
 mẻ sản xuất chính là một cặp giao dịch xuất–nhập kho cộng một công thức.
 
-### 6.2 🔒 Quyết định kỹ thuật lớn nhất: biểu diễn số
+### 6.2 ✅ Quyết định kỹ thuật lớn nhất: biểu diễn số — đã chốt 2026-11-30
 
 Đây là chỗ nguy hiểm nhất và cần phê duyệt riêng.
 
@@ -231,9 +232,9 @@ số nguyên. Kém linh hoạt hơn nhưng không phá quy ước.
   sửa class này; **lắng nghe sự kiện `order.status-changed`** qua outbox, đúng
   mẫu `AdvanceOrderOnPaymentConfirmed`. Consumer phải idempotent (giao hàng
   at-least-once).
-- 🔒 **Trừ kho đồng bộ hay bất đồng bộ?** Nghe outbox là bất đồng bộ (trễ tối đa
-  ~1 phút). Nếu kho phải **chặn** bán thì phải đồng bộ, trong cùng transaction
-  với đơn — và điều đó buộc phải sửa `CreateOrder`/`TransitionOrder`. Xem §12.3.
+- ✅ **Trừ kho chạy bất đồng bộ** (§12.3 đã chốt): nghe outbox, trễ tối đa ~1
+  phút, **không** sửa `CreateOrder`/`TransitionOrder`. Đây là lý do module này
+  không mang rủi ro hồi quy cho luồng đặt hàng.
 
 ---
 
@@ -251,14 +252,17 @@ lại theo phase:
 
 **Phase 2 (công thức):** `recipes`, `recipe_versions`, `recipe_items`
 
-**Phase 3 (tiêu hao & giá vốn đơn):** `order_item_costs`, `product_cost_histories`,
-`inventory_reservations` (nếu chọn chặn bán)
+**Phase 3 (tiêu hao & giá vốn đơn):** `order_item_costs`, `product_cost_histories`
+
+> `inventory_reservations` đã **bị loại** khỏi kế hoạch: §12.3 chốt kho không
+> chặn bán, nên không có gì để giữ chỗ.
 
 **Phase 4 (tài chính):** `expense_categories`, `expenses`
 
 **Phase 5:** `production_batches`, `production_batch_inputs`,
-`production_batch_outputs`, `inventory_lots`, `stocktakes`, `stocktake_items`,
-`warehouses`
+`production_batch_outputs`, `stocktakes`, `stocktake_items`, `warehouses`
+
+> `inventory_lots` đã **bị loại** khỏi MVP theo §12.5 (không theo lô, không FEFO).
 
 💡 **Bỏ `warehouses` khỏi MVP.** Một cửa hàng, một kho. Thêm bảng kho ngay từ
 đầu buộc mọi truy vấn mang thêm một chiều mà chưa ai dùng. Khi nào có cửa hàng
@@ -440,90 +444,140 @@ nguyên liệu, Thêm/sửa nguyên liệu, Tạo phiếu nhập, Nhật ký nh�
 
 ## 11. Task Backlog (Phase 1, chi tiết)
 
-| #     | Task                                                                                                            | Phụ thuộc  |
-| ----- | --------------------------------------------------------------------------------------------------------------- | ---------- |
-| P1-1  | 🔒 Chốt §12 (quyết định nghiệp vụ) và §6.2 (kiểu số)                                                            | —          |
-| P1-2  | Migration `units` + seeder đơn vị cơ bản (kg, g, l, ml, cái, quả, gói, suất)                                    | P1-1       |
-| P1-3  | Migration `ingredient_categories`, `ingredients`, `ingredient_unit_conversions`                                 | P1-2       |
-| P1-4  | Module `Inventory`: skeleton 4 lớp, ServiceProvider, đăng ký `bootstrap/providers.php`, `arch()` test           | P1-3       |
-| P1-5  | Domain: `Ingredient`, `Unit`, `Quantity` VO (NUMERIC), `UnitConversion` + unit test quy đổi                     | P1-4       |
-| P1-6  | Permission mới (`ingredient.read/manage`, `purchase.manage`…) + gán vai trò                                     | P1-1       |
-| P1-7  | API `GET/POST/PUT /admin/ingredients` + Policy + Form Request + Resource                                        | P1-5, P1-6 |
-| P1-8  | Migration `suppliers` + CRUD tối thiểu                                                                          | P1-4       |
-| P1-9  | Migration `purchase_receipts`, `purchase_receipt_items`                                                         | P1-8       |
-| P1-10 | Action `CreatePurchaseReceipt` (DRAFT) + `PostPurchaseReceipt` (transaction, lock, cập nhật balance + avg cost) | P1-9       |
-| P1-11 | Migration `inventory_movements`, `inventory_balances` + CHECK không âm                                          | P1-9       |
-| P1-12 | Costing: `MovingAverageCalculator` + unit test (gồm 3 ví dụ của master prompt)                                  | P1-11      |
-| P1-13 | Audit + outbox event `PurchaseReceived`, `IngredientCostUpdated`                                                | P1-10      |
-| P1-14 | OpenAPI: thêm operation vào `openapi.yaml`, regenerate `openapi.json`                                           | P1-7       |
-| P1-15 | FE: `lib/inventory-api.ts` + `hooks/useIngredients.ts` (hook độc lập)                                           | P1-7       |
-| P1-16 | FE: formatter `quantity()`/`unitCost()`, primitive `DataTable`, `ModalFrame` export                             | P1-15      |
-| P1-17 | FE: 5 màn hình Phase 1 + nav theo tiền tố                                                                       | P1-16      |
-| P1-18 | Feature test theo vai trò (OWNER/MANAGER/CASHIER/KITCHEN) cho mọi endpoint mới                                  | P1-7       |
-| P1-19 | Integration test: nhập 3 lần giá khác nhau → kiểm tra avg cost và balance                                       | P1-12      |
+| #     | Task                                                                                                                       | Phụ thuộc  |
+| ----- | -------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| P1-1  | 🔒 Chốt §12 (quyết định nghiệp vụ) và §6.2 (kiểu số)                                                                       | —          |
+| P1-2  | Migration `units` + seeder đơn vị cơ bản (kg, g, l, ml, cái, quả, gói, suất)                                               | P1-1       |
+| P1-3  | Migration `ingredient_categories`, `ingredients`, `ingredient_unit_conversions`                                            | P1-2       |
+| P1-4  | Module `Inventory`: skeleton 4 lớp, ServiceProvider, đăng ký `bootstrap/providers.php`, `arch()` test                      | P1-3       |
+| P1-5  | Domain: `Ingredient`, `Unit`, `Quantity` VO (NUMERIC), `UnitConversion` + unit test quy đổi                                | P1-4       |
+| P1-6  | Permission mới (`ingredient.read/manage`, `purchase.manage`…) + gán vai trò                                                | P1-1       |
+| P1-7  | API `GET/POST/PUT /admin/ingredients` + Policy + Form Request + Resource                                                   | P1-5, P1-6 |
+| P1-8  | Migration `suppliers` + CRUD tối thiểu                                                                                     | P1-4       |
+| P1-9  | Migration `purchase_receipts`, `purchase_receipt_items`                                                                    | P1-8       |
+| P1-10 | Action `CreatePurchaseReceipt` (DRAFT) + `PostPurchaseReceipt` (transaction, lock, cập nhật balance + avg cost)            | P1-9       |
+| P1-11 | Migration `inventory_movements`, `inventory_balances` — **không** CHECK không âm (§12.3: kho được phép âm, âm là cảnh báo) | P1-9       |
+| P1-12 | Costing: `MovingAverageCalculator` + unit test (gồm 3 ví dụ của master prompt)                                             | P1-11      |
+| P1-13 | Audit + outbox event `PurchaseReceived`, `IngredientCostUpdated`                                                           | P1-10      |
+| P1-14 | OpenAPI: thêm operation vào `openapi.yaml`, regenerate `openapi.json`                                                      | P1-7       |
+| P1-15 | FE: `lib/inventory-api.ts` + `hooks/useIngredients.ts` (hook độc lập)                                                      | P1-7       |
+| P1-16 | FE: formatter `quantity()`/`unitCost()`, primitive `DataTable`, `ModalFrame` export                                        | P1-15      |
+| P1-17 | FE: 5 màn hình Phase 1 + nav theo tiền tố                                                                                  | P1-16      |
+| P1-18 | Feature test theo vai trò (OWNER/MANAGER/CASHIER/KITCHEN) cho mọi endpoint mới                                             | P1-7       |
+| P1-19 | Integration test: nhập 3 lần giá khác nhau → kiểm tra avg cost và balance                                                  | P1-12      |
 
 ---
 
-## 12. 🔒 Open Questions — cần chủ dự án quyết trước khi code
+## 12. Quyết định nghiệp vụ — ✅ đã chốt 2026-11-30
 
-### 12.1 Đảo ngược `open-decisions.md` §8?
+Bốn câu chặn nhất đã được chủ dự án trả lời. Tất cả đã ghi vào
+`docs/specifications/open-decisions.md` (bảng **Settled**, ngày 2026-11-30) —
+đó mới là nơi có thẩm quyền; mục này chỉ tóm tắt và nói hệ quả kỹ thuật.
 
-`open-decisions.md` ghi: _"Stock granularity: portion-level per variant (current
-design), or ingredient-level with recipes? **Ingredient stock is explicitly
-deferred.**"_ Master prompt yêu cầu đúng cái bị hoãn. **Xác nhận đảo ngược?**
+### 12.1 Mức chi tiết tồn kho — ✅ CHỐT: nguyên liệu + công thức
 
-### 12.2 Hai nguồn sự thật về "còn bán được không"
+Đảo ngược `open-decisions.md` §8. Nhưng **số suất vẫn ở trên**: xem 12.2.
 
-Sau khi có kho nguyên liệu sẽ có **hai** câu trả lời: `menu_items.available_quantity`
-(suất) và tồn kho nguyên liệu quy qua công thức. **Cái nào thắng?**
-💡 Đề xuất: số suất là giới hạn do người đặt (cứng), kho nguyên liệu là cảnh báo
-— cho tới khi dữ liệu công thức đủ tin cậy.
+### 12.2 Nguồn sự thật — ✅ CHỐT: số suất thắng
 
-### 12.3 Kho có **chặn** bán không?
+`menu_items.available_quantity` là giới hạn cứng. Tồn kho nguyên liệu chỉ
+**cảnh báo**, không bao giờ chặn.
 
-- **(a) Chỉ ghi nhận** — bán vẫn được, kho âm thì cảnh báo. Đơn giản, không đụng
-  `CreateOrder`. 💡 **Khuyến nghị cho MVP.**
-- **(b) Chặn bán** — phải giữ kho đồng bộ trong transaction của đơn, sửa
-  `CreateOrder`, thêm reservation + job hết hạn. Đắt hơn nhiều và chạm vào luồng
-  đặt hàng đang chạy ổn.
+> **Vì sao đây là lựa chọn đúng:** công thức của 27 món sẽ được nhập dần trong
+> nhiều tuần. Nếu kho nguyên liệu nắm quyền quyết định, một công thức nhập
+> thiếu sẽ làm món đó ngừng bán — lỗi dữ liệu biến thành mất doanh thu.
 
-### 12.4 Kiểu số cho đơn giá (§6.2) — `NUMERIC` hay `BIGINT` phần nghìn đồng?
+### 12.3 Chặn bán — ✅ CHỐT: chỉ ghi nhận, không chặn
 
-### 12.5 Lot & hạn sử dụng có trong MVP không?
+**Hệ quả kỹ thuật, rất lớn và rất tốt:**
 
-FEFO + lot kéo theo `inventory_lots` và làm mọi phép xuất kho phức tạp hơn hẳn.
-💡 Đề xuất: **không** trong Phase 1–3; chỉ cảnh báo hạn ở mức nguyên liệu.
+- **Không đụng vào `CreateOrder` và `TransitionOrder`.** Luồng đặt hàng đang
+  chạy ổn không có rủi ro hồi quy. Rủi ro R4 ở §13 **biến mất**.
+- **Không cần `inventory_reservations`**, không cần job hết hạn giữ kho,
+  không cần `STOCK_RESERVATION_TTL_MINUTES`. Bỏ được 1 bảng khỏi Phase 3.
+- Trừ kho chạy **bất đồng bộ** qua outbox `order.status-changed`, trễ tối đa
+  ~1 phút. Chấp nhận được vì không ai chờ nó để bán hàng.
+- Kho **được phép âm**. Kho âm là tín hiệu "công thức sai hoặc quên nhập hàng",
+  và phải hiện ra như một cảnh báo, không phải một lỗi chặn người dùng.
+  CHECK constraint `quantity >= 0` trên `inventory_balances` **bị loại bỏ**
+  khỏi task P1-11.
 
-### 12.6 Vai trò mới?
+### 12.4 Kiểu số — ✅ CHỐT: NUMERIC
 
-Master prompt §11 nhắc `Warehouse Staff` và `Accountant`. Hiện có **5 vai trò**.
-Thêm vai trò hay dùng permission mới trên vai trò cũ? 💡 Đề xuất: permission mới
-trên vai trò cũ trước, thêm vai trò khi có người thật.
+| Dữ liệu                   | Kiểu            |
+| ------------------------- | --------------- |
+| Đơn giá vốn               | `NUMERIC(18,6)` |
+| Số lượng                  | `NUMERIC(18,4)` |
+| Hệ số quy đổi             | `NUMERIC(18,6)` |
+| Tiền thật (COGS, chi phí) | `BIGINT` đồng   |
 
-### 12.7 Thuế & phí (`open-decisions.md` §9)
+Làm tròn **đúng một lần**, ở ranh giới quy ra tiền, theo một chính sách duy
+nhất có unit test. Đây là **mở rộng** quyết định 2026-11-09, không phải đảo
+ngược: tiền vẫn là `BIGINT` đồng nguyên.
 
-Chưa chốt → "lợi nhuận trước thuế" chưa thể đúng. Cần chốt trước Phase 4.
+⚠️ Hệ quả ở frontend: `lib/money.ts` chỉ xử lý đồng nguyên và `Math.round`
+mọi thứ. Nó **không dùng được** cho đơn giá và số lượng. Task P1-16 phải thêm
+`quantity()` và `unitCost()` riêng.
 
-### 12.8 Công nợ khách hàng
+### 12.5 Lot & hạn sử dụng — ✅ CHỐT: không trong MVP
 
-`open-decisions.md` §12 khuyến nghị MVP **không** cho một đơn nhiều payment.
-Master prompt lại yêu cầu theo dõi công nợ. **Mâu thuẫn — cần quyết.**
+Bỏ `inventory_lots` và FEFO khỏi Phase 1–5. Chỉ cảnh báo hạn ở mức nguyên
+liệu (một cột `shelf_life_days` trên `ingredients`). Mọi phép xuất kho giữ
+nguyên sự đơn giản: trừ vào một số dư duy nhất theo giá bình quân.
 
 ---
+
+## 12bis. Còn lại — 💡 đề xuất của tôi, chưa chặn Phase 1
+
+### 12.6 Vai trò mới — 💡 đề xuất: không thêm vai trò
+
+Thêm permission mới trên 5 vai trò đang có, không tạo `Warehouse Staff` /
+`Accountant` cho tới khi có người thật làm đúng việc đó.
+
+| Permission mới      | OWNER | MANAGER | CASHIER | KITCHEN |
+| ------------------- | ----- | ------- | ------- | ------- |
+| `ingredient.read`   | ✅    | ✅      | ❌      | ✅      |
+| `ingredient.manage` | ✅    | ✅      | ❌      | ❌      |
+| `purchase.manage`   | ✅    | ✅      | ❌      | ❌      |
+| `recipe.read`       | ✅    | ✅      | ❌      | ✅      |
+| `recipe.manage`     | ✅    | ✅      | ❌      | ❌      |
+| `cost.read`         | ✅    | ✅      | ❌      | **❌**  |
+| `expense.read`      | ✅    | ✅      | ❌      | ❌      |
+| `expense.manage`    | ✅    | ❌      | ❌      | ❌      |
+
+> **Điểm quan trọng: `recipe.read` ≠ `cost.read`.** Bếp cần xem định mức để
+> nấu, nhưng `KITCHEN_STAFF` theo định nghĩa trong seeder là "No payment or
+> pricing access". Resource của công thức phải **ẩn toàn bộ cột tiền** khi
+> người xem không có `cost.read` — đúng nguyên tắc `canSeeMoney` mà màn Thực
+> đơn vừa áp dụng.
+
+### 12.7 Thuế & phí — ⚠️ vẫn mở, chặn Phase 4
+
+`open-decisions.md` §9 chưa có câu trả lời, nên "lợi nhuận trước thuế" chưa
+thể đúng. Không chặn Phase 1–3. **Phải chốt trước khi bắt đầu Phase 4.**
+
+### 12.8 Công nợ khách hàng — 💡 đề xuất: không thêm gì mới
+
+Master prompt yêu cầu theo dõi công nợ; `open-decisions.md` §12 khuyến nghị MVP
+không cho một đơn có nhiều payment. Mâu thuẫn này **không cần giải ngay**: công
+nợ ở quy mô hiện tại suy được từ dữ liệu đã có — đơn đã `COMPLETED` mà payment
+chưa `PAID`, cộng với các dòng `payment_discrepancies` có
+`disposition = DEBT`. Báo cáo được mà không cần bảng mới và không cần đụng vào
+module Payment. Thanh toán nhiều lần thật sự để lại Phase 4 và quyết sau.
 
 ## 13. Risks & Mitigations
 
-| #   | Rủi ro                                                                                                   | Mức     | Giảm thiểu                                                                                               |
-| --- | -------------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------- |
-| R1  | **Sai số làm tròn tích luỹ** làm lệch giá trị tồn kho                                                    | **Cao** | `NUMERIC` cho đơn giá/số lượng, làm tròn một lần ở cuối, unit test bất biến                              |
-| R2  | **Chủ cửa hàng không nhập nổi dữ liệu nền** (công thức 27 món + giá nguyên liệu) → module đẹp nhưng rỗng | **Cao** | Phase 1 độc lập có giá trị; import Excel sớm; cho phép công thức thiếu và đánh dấu "giá vốn chưa đầy đủ" |
-| R3  | **Trừ kho hai lần** do outbox at-least-once                                                              | **Cao** | Unique constraint `(order_id)` trên `order_item_costs`; consumer idempotent                              |
-| R4  | Đụng vào `CreateOrder`/`TransitionOrder` làm hỏng luồng đặt hàng đang chạy                               | **Cao** | Nghe outbox thay vì sửa Action (§6.3); nếu phải chặn bán thì làm riêng một PR có test hồi quy đầy đủ     |
-| R5  | `AdminDataProvider` phình to, admin chậm dần                                                             | TB      | Hook độc lập (§9.1), không thêm vào context                                                              |
-| R6  | Hai nguồn sự thật về tồn (suất vs nguyên liệu) mâu thuẫn                                                 | TB      | §12.2 phải chốt trước Phase 3                                                                            |
-| R7  | Tranh chấp đồng thời khi hai nhân viên xuất cùng nguyên liệu                                             | TB      | `lockForUpdate` trên `inventory_balances` + CHECK không âm                                               |
-| R8  | Gánh nặng OpenAPI hai tài liệu cho mỗi endpoint mới                                                      | TB      | Thêm vào `openapi.yaml` **cùng lúc** với code; CI chặn nếu lệch                                          |
-| R9  | Phạm vi 13 module vượt xa nhu cầu một cửa hàng                                                           | TB      | §10 — dừng sau mỗi phase và đánh giá lại                                                                 |
+| #      | Rủi ro                                                                                                                            | Mức     | Giảm thiểu                                                                                               |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------- |
+| R1     | **Sai số làm tròn tích luỹ** làm lệch giá trị tồn kho                                                                             | **Cao** | `NUMERIC` cho đơn giá/số lượng, làm tròn một lần ở cuối, unit test bất biến                              |
+| R2     | **Chủ cửa hàng không nhập nổi dữ liệu nền** (công thức 27 món + giá nguyên liệu) → module đẹp nhưng rỗng                          | **Cao** | Phase 1 độc lập có giá trị; import Excel sớm; cho phép công thức thiếu và đánh dấu "giá vốn chưa đầy đủ" |
+| R3     | **Trừ kho hai lần** do outbox at-least-once                                                                                       | **Cao** | Unique constraint `(order_id)` trên `order_item_costs`; consumer idempotent                              |
+| ~~R4~~ | ~~Đụng vào `CreateOrder`/`TransitionOrder`~~ — **đã loại bỏ** bởi §12.3: kho không chặn bán nên không Action nào của Order bị sửa | —       | —                                                                                                        |
+| R5     | `AdminDataProvider` phình to, admin chậm dần                                                                                      | TB      | Hook độc lập (§9.1), không thêm vào context                                                              |
+| R6     | Hai nguồn sự thật về tồn (suất vs nguyên liệu) mâu thuẫn                                                                          | TB      | §12.2 phải chốt trước Phase 3                                                                            |
+| R7     | Tranh chấp đồng thời khi hai nhân viên xuất cùng nguyên liệu                                                                      | TB      | `lockForUpdate` trên `inventory_balances`. Không dùng CHECK không âm (§12.3) — số dư đúng là đủ          |
+| R8     | Gánh nặng OpenAPI hai tài liệu cho mỗi endpoint mới                                                                               | TB      | Thêm vào `openapi.yaml` **cùng lúc** với code; CI chặn nếu lệch                                          |
+| R9     | Phạm vi 13 module vượt xa nhu cầu một cửa hàng                                                                                    | TB      | §10 — dừng sau mỗi phase và đánh giá lại                                                                 |
 
 ---
 
@@ -550,10 +604,22 @@ Một task chỉ `DONE` khi (theo master prompt §19, đã đối chiếu với 
 
 ## 15. Việc tiếp theo
 
-Phase 0 dừng ở đây theo đúng yêu cầu. Chờ anh:
+Phase 0 dừng ở đây theo đúng yêu cầu của master prompt §20.
 
-1. Trả lời §12 (8 câu hỏi nghiệp vụ, quan trọng nhất là 12.1, 12.3, 12.4).
-2. Duyệt phạm vi MVP ở §10, hoặc chỉnh lại.
-3. Duyệt kiến trúc 4 module ở §6.1.
+**Đã chốt (2026-11-30):** toàn bộ §12 — mức chi tiết tồn kho, nguồn sự thật,
+kho không chặn bán, kiểu số, lô & hạn dùng. Đã ghi vào `open-decisions.md`.
 
-Sau khi được duyệt mới bắt đầu Phase 1 theo backlog §11.
+**Còn chờ anh duyệt trước khi code:**
+
+1. Phạm vi MVP ở §10 — lộ trình 5 phase, nhỏ hơn hẳn 13 module / 24 màn trong
+   master prompt.
+2. Kiến trúc 4 module ở §6.1 (Inventory, Recipe, Costing, Finance).
+3. Backlog Phase 1 ở §11 — 19 task.
+
+**Còn mở nhưng chưa chặn Phase 1:**
+
+- §12.6 vai trò và permission mới (đề xuất: không thêm vai trò).
+- §12.7 thuế & phí — **phải chốt trước Phase 4**.
+- §12.8 công nợ khách hàng (đề xuất: suy từ dữ liệu đã có, không thêm bảng).
+
+Sau khi ba mục trên được duyệt mới bắt đầu Phase 1.

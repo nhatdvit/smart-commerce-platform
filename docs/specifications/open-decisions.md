@@ -9,17 +9,22 @@ migration or module that implements it.
 
 ## Settled
 
-| Decision                | Answer                                                                                                                                                                              | Date       |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| MVP payment methods     | `CASH` and `BANK_TRANSFER` only. Dynamic VietQR with manual staff confirmation. No gateways, no automatic bank reconciliation.                                                      | 2026-11-09 |
-| Architecture            | Modular monolith, not microservices                                                                                                                                                 | 2026-11-09 |
-| Default store timezone  | `Asia/Ho_Chi_Minh`, configurable per store                                                                                                                                          | 2026-11-09 |
-| Currency representation | Whole VND in `BIGINT`, decimal string over the wire                                                                                                                                 | 2026-11-09 |
-| AI scope                | Not in MVP. Keep business use cases callable without HTTP.                                                                                                                          | 2026-11-09 |
-| Backend stack           | PHP 8.4 + Laravel 13, Eloquent, Laravel Queues + Horizon, Sanctum. Pinned in `apps/api/composer.lock`.                                                                              | 2026-11-09 |
-| Commerce scope          | Generic retail commerce is core; menus, modifiers, kitchen and daily portions are extensions. Bookings need a future module.                                                        | 2026-11-09 |
-| OpenAPI generator       | `dedoc/scramble` — derives the document from Form Requests, Resources and types, so docs cannot drift from code. Pinned `^0.13.53` despite being pre-1.0; see `docs/api/README.md`. | 2026-11-09 |
-| Test database           | Real PostgreSQL for every integration and feature test. SQLite is not used at any level.                                                                                            | 2026-11-09 |
+| Decision                 | Answer                                                                                                                                                                              | Date       |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| MVP payment methods      | `CASH` and `BANK_TRANSFER` only. Dynamic VietQR with manual staff confirmation. No gateways, no automatic bank reconciliation.                                                      | 2026-11-09 |
+| Architecture             | Modular monolith, not microservices                                                                                                                                                 | 2026-11-09 |
+| Default store timezone   | `Asia/Ho_Chi_Minh`, configurable per store                                                                                                                                          | 2026-11-09 |
+| Currency representation  | Whole VND in `BIGINT`, decimal string over the wire                                                                                                                                 | 2026-11-09 |
+| AI scope                 | Not in MVP. Keep business use cases callable without HTTP.                                                                                                                          | 2026-11-09 |
+| Backend stack            | PHP 8.4 + Laravel 13, Eloquent, Laravel Queues + Horizon, Sanctum. Pinned in `apps/api/composer.lock`.                                                                              | 2026-11-09 |
+| Commerce scope           | Generic retail commerce is core; menus, modifiers, kitchen and daily portions are extensions. Bookings need a future module.                                                        | 2026-11-09 |
+| OpenAPI generator        | `dedoc/scramble` — derives the document from Form Requests, Resources and types, so docs cannot drift from code. Pinned `^0.13.53` despite being pre-1.0; see `docs/api/README.md`. | 2026-11-09 |
+| Test database            | Real PostgreSQL for every integration and feature test. SQLite is not used at any level.                                                                                            | 2026-11-09 |
+| Stock granularity        | **Ingredient-level with recipes is adopted**, reversing the earlier deferral below. Portion-level stays and stays authoritative — see the next row.                                 | 2026-11-30 |
+| Stock authority          | `menu_items.available_quantity` (portions) is the hard limit on what may be sold. Ingredient stock is **advisory**: it warns, it never blocks, until recipe data is proven.         | 2026-11-30 |
+| Stock enforcement        | Inventory **records, it does not block**. Ordering is never refused for want of ingredients, so `CreateOrder` is untouched; consumption is posted asynchronously from the outbox.   | 2026-11-30 |
+| Unit cost representation | Unit costs are `NUMERIC(18,6)` and quantities `NUMERIC(18,4)`. Real money stays whole-đồng `BIGINT`, rounded once at the point it becomes money. A unit cost is a ratio, not money. | 2026-11-30 |
+| Lots and expiry          | **Not in MVP.** No `inventory_lots`, no FEFO. Expiry is warned at ingredient level only. Revisit once the ledger carries real data.                                                 | 2026-11-30 |
 
 ## Open — blocks implementation of the named feature
 
@@ -73,10 +78,19 @@ If two active menus list the same variant at different prices in the same time
 window, which wins? How is a schedule crossing midnight represented?
 **Blocks:** Menu availability resolution.
 
-### 8. Stock granularity
+### 8. Stock granularity — ~~open~~ **settled 2026-11-30**
 
-Portion-level per variant (current design), or ingredient-level with recipes?
-**Blocks:** Inventory depth. Ingredient stock is explicitly deferred.
+Portion-level per variant, or ingredient-level with recipes?
+
+**Answer: both, with portions on top.** Ingredient-level stock and recipes are
+adopted (`docs/specifications/inventory-costing-phase0.md`), but portions remain
+the authority on what may be sold, and ingredient stock never blocks an order.
+A wrong or missing recipe must not be able to stop the shop selling.
+
+The three rows added to **Settled** on 2026-11-30 — stock authority, stock
+enforcement and unit cost representation — are the operative form of this
+answer. Decisions 5 and 6 below are narrowed by it: with no blocking, there is
+nothing to reserve, so `STOCK_RESERVATION_TTL_MINUTES` is not needed yet.
 
 ### 9. Tax and fees
 
