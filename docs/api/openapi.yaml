@@ -2306,6 +2306,387 @@ paths:
   # basket is the other, and it belongs to checkout, which is not built. Until
   # then a code created here is a definition and nothing redeems it — the admin
   # screen says so rather than showing a counter that can only ever read zero.
+  /admin/units:
+    get:
+      operationId: listAdminUnits
+      tags: [Admin - Inventory]
+      summary: Units of measure
+      x-provisional: true
+      description: |
+        Permission `inventory.read`. Global reference data, so it is neither
+        paginated nor store-scoped: a kilogram means the same thing in every
+        shop, and every ingredient form needs the whole list at once.
+
+        Conversion *within* a dimension lives here, because one kilogram is a
+        thousand grams everywhere. Conversion *across* dimensions does not:
+        a tray holds thirty eggs and a tin of condensed milk weighs 380 g, but
+        neither is a fact about trays or tins. Those are declared per
+        ingredient instead.
+      responses:
+        '200':
+          description: Every unit, ordered by dimension then code.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Unit'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+
+  /admin/ingredients:
+    get:
+      operationId: listAdminIngredients
+      tags: [Admin - Inventory]
+      summary: Ingredients this store stocks
+      x-provisional: true
+      description: |
+        Permission `inventory.read`, which the kitchen holds: staff need to
+        see what is on the shelf in order to cook.
+
+        Carries no stock figure and no cost. What is on the shelf belongs to
+        the ledger and is read from `/admin/stock/balances`, so this response
+        can never become a second, staler answer to "how much is there?".
+
+        Defaults to ACTIVE. An archived ingredient is kept so old receipts
+        still read correctly, not so it clutters a shopping list.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          description: Repeatable. Restrict to these statuses.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/InventoryStatus'
+        - name: q
+          in: query
+          description: Partial, case-insensitive match on the name or the code.
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        '200':
+          description: A page of ingredients.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngredientPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+    post:
+      operationId: createAdminIngredient
+      tags: [Admin - Inventory]
+      summary: Add an ingredient
+      x-provisional: true
+      description: |
+        Permission `inventory.manage`. The kitchen may read ingredients but
+        not change them.
+
+        The name is normalised and the code upper-cased by the server, and
+        both must be unique among the live ingredients of this store.
+
+        `quantity` and `average_unit_cost` are **prohibited** rather than
+        ignored: a balance with no movement behind it is the one thing the
+        ledger cannot repair, so stock arrives through a goods receipt or a
+        recorded adjustment and never through this form.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngredientRequest'
+      responses:
+        '201':
+          description: The created ingredient.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingredient'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/ingredients/{ingredient}:
+    put:
+      operationId: updateAdminIngredient
+      tags: [Admin - Inventory]
+      summary: Edit an ingredient
+      x-provisional: true
+      description: |
+        Permission `inventory.manage`. An ingredient belonging to another
+        store answers 404, not 403: confirming the id exists elsewhere would
+        be an enumeration oracle.
+      parameters:
+        - name: ingredient
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngredientRequest'
+      responses:
+        '200':
+          description: The updated ingredient.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingredient'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/stock/balances:
+    get:
+      operationId: listAdminStockBalances
+      tags: [Admin - Inventory]
+      summary: What is on the shelf
+      x-provisional: true
+      description: |
+        Permission `inventory.read`.
+
+        `value_amount` and `average_unit_cost` are **absent**, not null, for a
+        viewer without `inventory.cost.read`, which is the kitchen. A null
+        would tell them a figure exists and is being withheld; an absent key
+        is the honest shape for "this is not yours to see".
+
+        Quantities can be negative. Inventory here records rather than blocks:
+        an order is never refused for want of ingredients, so a negative shelf
+        is the signal that a recipe is wrong or a delivery was never entered.
+      responses:
+        '200':
+          description: Every active ingredient and its current level.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockBalance'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+
+  /admin/stock/movements:
+    get:
+      operationId: listAdminStockMovements
+      tags: [Admin - Inventory]
+      summary: The stock ledger
+      x-provisional: true
+      description: |
+        Permission `inventory.read`. Append-only and newest first: a
+        correction is another movement, never an edit, so a shelf can always
+        be explained by replaying the rows that produced it.
+
+        `unit_cost` and `total_cost_amount` are omitted for a viewer without
+        `inventory.cost.read`, exactly as on `/admin/stock/balances`.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - name: ingredient_id
+          in: query
+          description: Restrict the ledger to one ingredient.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Movements, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockMovement'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+
+  /admin/purchase-receipts:
+    get:
+      operationId: listAdminPurchaseReceipts
+      tags: [Admin - Inventory]
+      summary: Goods receipts
+      x-provisional: true
+      description: |
+        Permission `inventory.cost.read`. A receipt is money the shop spent,
+        so reading one needs cost access rather than merely stock access, and
+        the kitchen is refused here.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          description: Repeatable. Restrict to these statuses.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/ReceiptStatus'
+      responses:
+        '200':
+          description: A page of receipts, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReceiptPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+    post:
+      operationId: createAdminPurchaseReceipt
+      tags: [Admin - Inventory]
+      summary: Record a delivery as a draft
+      x-provisional: true
+      description: |
+        Permission `inventory.manage`. Creating moves no stock and changes no
+        cost; posting does that. The split matches how a shop works: someone
+        types the invoice in, someone checks it against the goods, and only
+        then is it true.
+
+        `subtotal_amount` and `total_amount` are **prohibited**. They are
+        arithmetic over the lines, and accepting a version from the client
+        would let the stored header disagree with the lines that produced it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseReceiptRequest'
+      responses:
+        '201':
+          description: The created draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /admin/purchase-receipts/{receipt}:
+    get:
+      operationId: showAdminPurchaseReceipt
+      tags: [Admin - Inventory]
+      summary: One goods receipt
+      x-provisional: true
+      description: |
+        Permission `inventory.cost.read`. A receipt of another store answers
+        404, not 403.
+      parameters:
+        - name: receipt
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: The receipt and its lines.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/purchase-receipts/{receipt}/post:
+    post:
+      operationId: postAdminPurchaseReceipt
+      tags: [Admin - Inventory]
+      summary: Commit a draft receipt to stock
+      x-provisional: true
+      description: |
+        Permission `inventory.manage`. **This is the moment a purchase becomes
+        stock**: each line is converted into the unit its ingredient is
+        stocked in, freight is spread across the lines in proportion, and the
+        ledger recomputes the weighted average cost, all in one transaction.
+
+        Requires an `Idempotency-Key`, for the same reason confirming a
+        payment does: a retried request must replay its first outcome rather
+        than count a delivery twice. A *different* key on an already posted
+        receipt answers 409 from the state machine rather than posting again.
+
+        A line whose unit cannot be converted into the base unit of its
+        ingredient answers 422 and nothing is posted. The conversion is
+        refused rather than guessed, because a guessed factor would mis-cost
+        every dish that uses that ingredient.
+      parameters:
+        - name: receipt
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 8 to 255 characters of `[A-Za-z0-9._:-]`.
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 255
+      responses:
+        '200':
+          description: The posted receipt, with the resolved figures per line.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/PaymentConflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
   /admin/coupons:
     get:
       operationId: listAdminCoupons
@@ -5495,3 +5876,407 @@ components:
           type: [string, 'null']
           maxLength: 255
           description: Recorded as a stock movement, so a day's changes are explainable.
+
+    Quantity:
+      type: string
+      pattern: '^-?[0-9]+(\.[0-9]{1,4})?$'
+      description: |
+        An exact amount on a shelf, as a decimal string with up to four
+        places. Never a JSON number: a unit cost of 42857.142857 and a
+        quantity of 0.1 both survive this representation and neither survives
+        a float. Stored as NUMERIC(18,4).
+      examples: ['5000.0000', '-250.5000']
+
+    UnitCost:
+      type: string
+      pattern: '^[0-9]+(\.[0-9]{1,6})?$'
+      description: |
+        Đồng per base unit, to six decimal places. A **ratio, not money**:
+        seven kilos bought for 300.000đ is 42857.142857đ per kilo, a number
+        that does not exist in whole đồng. Rounding happens once, where a
+        ratio becomes an amount somebody is charged. Stored as NUMERIC(18,6).
+      examples: ['42857.142857', '107.000000']
+
+    UnitDimension:
+      type: string
+      enum: [MASS, VOLUME, COUNT]
+      description: |
+        What a unit measures. Each COUNT unit is its own base, because a quả
+        is not a cái and neither is a khay.
+
+    InventoryStatus:
+      type: string
+      enum: [ACTIVE, ARCHIVED]
+      description: |
+        There is no DELETED. An ingredient that has ever moved is part of what
+        a dish cost, so retiring one is a status change.
+
+    IngredientType:
+      type: string
+      enum: [RAW, SEMI_FINISHED, FINISHED, SEASONING, PACKAGING, CONSUMABLE]
+      description: |
+        SEMI_FINISHED matters most: pâté or chả ốc is produced by a recipe
+        from other ingredients, so its cost comes from a production batch
+        rather than from a purchase price.
+
+    ReceiptStatus:
+      type: string
+      enum: [DRAFT, POSTED, CANCELLED]
+      description: |
+        Only POSTED has moved stock. A posted receipt is never edited: its
+        figures are what the shop actually paid and ledger entries derive from
+        them, so a correction is a reversing entry.
+
+    MovementType:
+      type: string
+      enum:
+        [
+          PURCHASE_IN,
+          PRODUCTION_IN,
+          ADJUSTMENT_IN,
+          RETURN_IN,
+          SALE_OUT,
+          WASTE_OUT,
+          PRODUCTION_OUT,
+          ADJUSTMENT_OUT,
+          RETURN_OUT,
+        ]
+      description: |
+        Why stock moved. The sign is part of the meaning and the database
+        enforces the pairing: an `_IN` always carries a positive quantity and
+        an `_OUT` a negative one, so summing the column gives the balance.
+
+    Unit:
+      type: object
+      required: [id, code, name, dimension, factor_to_base, is_base]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+          examples: ['kg']
+        name:
+          type: string
+          examples: ['Kilogram']
+        dimension:
+          $ref: '#/components/schemas/UnitDimension'
+        base_unit_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+          description: Null when this unit is the base of its dimension.
+        factor_to_base:
+          $ref: '#/components/schemas/UnitCost'
+        is_base:
+          type: boolean
+
+    Ingredient:
+      type: object
+      required: [id, store_id, code, name, type, base_unit_id, status]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        store_id:
+          $ref: '#/components/schemas/Uuid'
+        category_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        code:
+          type: string
+          description: Upper-cased by the server. Unique among live ingredients.
+          examples: ['THIT-GA']
+        name:
+          type: string
+          examples: ['Thịt gà']
+        description:
+          type: [string, 'null']
+        type:
+          $ref: '#/components/schemas/IngredientType'
+        base_unit_id:
+          $ref: '#/components/schemas/Uuid'
+        purchase_unit_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+          description: What it is normally bought in, for prefilling a receipt line.
+        min_stock:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
+          description: Null means this ingredient never warns about being low.
+        max_stock:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
+        shelf_life_days:
+          type: [integer, 'null']
+          minimum: 1
+        storage_condition:
+          type: [string, 'null']
+        default_supplier_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        image_url:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/InventoryStatus'
+
+    IngredientRequest:
+      type: object
+      required: [code, name, type, base_unit_id, status]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 2
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]+$'
+        name:
+          type: string
+          maxLength: 160
+        description:
+          type: [string, 'null']
+          maxLength: 2000
+        type:
+          $ref: '#/components/schemas/IngredientType'
+        base_unit_id:
+          $ref: '#/components/schemas/Uuid'
+        purchase_unit_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        category_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        min_stock:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
+        max_stock:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
+        shelf_life_days:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 3650
+        storage_condition:
+          type: [string, 'null']
+          maxLength: 60
+        default_supplier_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/InventoryStatus'
+
+    IngredientPage:
+      type: object
+      required: [items, next_cursor, has_more]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ingredient'
+        next_cursor:
+          type: [string, 'null']
+        has_more:
+          type: boolean
+
+    StockBalance:
+      type: object
+      required:
+        [ingredient_id, ingredient_name, ingredient_code, base_unit_code, quantity, is_low]
+      description: |
+        `value_amount` and `average_unit_cost` are present only for a viewer
+        holding `inventory.cost.read`, and absent otherwise.
+      properties:
+        ingredient_id:
+          $ref: '#/components/schemas/Uuid'
+        ingredient_name:
+          type: string
+        ingredient_code:
+          type: string
+        base_unit_code:
+          type: string
+          examples: ['g']
+        quantity:
+          $ref: '#/components/schemas/Quantity'
+        min_stock:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
+        is_low:
+          type: boolean
+          description: False when no minimum is set; silence beats a guess.
+        value_amount:
+          type: string
+          pattern: '^-?[0-9]+$'
+          description: Whole đồng. Negative when the shelf is negative.
+        average_unit_cost:
+          $ref: '#/components/schemas/UnitCost'
+
+    StockMovement:
+      type: object
+      required: [id, ingredient_id, ingredient_name, type, quantity, balance_after, occurred_at]
+      description: |
+        `unit_cost` and `total_cost_amount` are present only for a viewer
+        holding `inventory.cost.read`.
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        ingredient_id:
+          $ref: '#/components/schemas/Uuid'
+        ingredient_name:
+          type: string
+        type:
+          $ref: '#/components/schemas/MovementType'
+        quantity:
+          $ref: '#/components/schemas/Quantity'
+        balance_after:
+          $ref: '#/components/schemas/Quantity'
+        reference_type:
+          type: [string, 'null']
+          examples: ['purchase_receipt']
+        reference_id:
+          type: [string, 'null']
+        note:
+          type: [string, 'null']
+        occurred_at:
+          type: string
+        unit_cost:
+          $ref: '#/components/schemas/UnitCost'
+        total_cost_amount:
+          type: string
+          pattern: '^-?[0-9]+$'
+
+    PurchaseReceiptLine:
+      type: object
+      required: [id, ingredient_id, quantity, unit_id, unit_price, line_total_amount]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        ingredient_id:
+          $ref: '#/components/schemas/Uuid'
+        quantity:
+          $ref: '#/components/schemas/Quantity'
+        unit_id:
+          $ref: '#/components/schemas/Uuid'
+        unit_price:
+          $ref: '#/components/schemas/UnitCost'
+        line_total_amount:
+          $ref: '#/components/schemas/Money'
+        base_quantity:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
+          description: |
+            The same amount in the unit the ingredient is stocked in. Null
+            until the receipt is posted, because the conversion is resolved
+            and frozen then, so a later edit to a conversion cannot rewrite
+            what a past delivery cost.
+        landed_cost_amount:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+          description: Line total plus its share of freight. Null until posted.
+
+    PurchaseReceipt:
+      type: object
+      required: [id, store_id, code, status, subtotal_amount, total_amount, items]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        store_id:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+          examples: ['PN-20261130-0001']
+        supplier_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/ReceiptStatus'
+        purchased_at:
+          type: [string, 'null']
+        received_at:
+          type: [string, 'null']
+        posted_at:
+          type: [string, 'null']
+        posted_by:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        subtotal_amount:
+          $ref: '#/components/schemas/Money'
+        discount_amount:
+          $ref: '#/components/schemas/Money'
+        shipping_amount:
+          $ref: '#/components/schemas/Money'
+        total_amount:
+          $ref: '#/components/schemas/Money'
+        note:
+          type: [string, 'null']
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseReceiptLine'
+
+    PurchaseReceiptRequest:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        supplier_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        purchased_at:
+          type: [string, 'null']
+        received_at:
+          type: [string, 'null']
+        discount_amount:
+          type: integer
+          minimum: 0
+        shipping_amount:
+          type: integer
+          minimum: 0
+          description: Freight, spread across the lines in proportion when posted.
+        note:
+          type: [string, 'null']
+          maxLength: 2000
+        items:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            required: [ingredient_id, quantity, unit_id, unit_price]
+            additionalProperties: false
+            properties:
+              ingredient_id:
+                $ref: '#/components/schemas/Uuid'
+              quantity:
+                $ref: '#/components/schemas/Quantity'
+              unit_id:
+                $ref: '#/components/schemas/Uuid'
+                description: The unit the invoice used, not necessarily the stocking unit.
+              unit_price:
+                $ref: '#/components/schemas/UnitCost'
+
+    PurchaseReceiptPage:
+      type: object
+      required: [items, next_cursor, has_more]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseReceipt'
+        next_cursor:
+          type: [string, 'null']
+        has_more:
+          type: boolean

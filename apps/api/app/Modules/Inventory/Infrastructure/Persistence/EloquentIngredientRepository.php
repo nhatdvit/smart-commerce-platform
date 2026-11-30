@@ -9,7 +9,6 @@ use App\Modules\Inventory\Domain\Entity\Ingredient;
 use App\Modules\Inventory\Domain\Enum\InventoryStatus;
 use App\Modules\Inventory\Domain\ValueObject\Quantity;
 use App\Modules\Inventory\Infrastructure\Persistence\Model\Ingredient as IngredientModel;
-use Illuminate\Contracts\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 

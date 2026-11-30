@@ -320,6 +320,226 @@
                 }
             }
         },
+        "/admin/units": {
+            "get": {
+                "operationId": "admin.units.index",
+                "description": "Reference data and global, so it is neither paginated nor store-scoped:\nthere are a dozen of them and every ingredient form needs all of them\nat once.",
+                "summary": "Every unit of measure",
+                "tags": [
+                    "AdminIngredient"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": []
+                                        }
+                                    },
+                                    "required": [
+                                        "items"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/admin/ingredients": {
+            "get": {
+                "operationId": "admin.ingredients.index",
+                "tags": [
+                    "AdminIngredient"
+                ],
+                "parameters": [
+                    {
+                        "name": "status[]",
+                        "in": "query",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "ACTIVE",
+                                    "ARCHIVED"
+                                ]
+                            },
+                            "maxItems": 2
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "maxLength": 120
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": []
+                                        },
+                                        "next_cursor": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "has_more": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "items",
+                                        "next_cursor",
+                                        "has_more"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "admin.ingredients.store",
+                "tags": [
+                    "AdminIngredient"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveIngredientRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "`IngredientResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/IngredientResource"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/admin/ingredients/{ingredient}": {
+            "put": {
+                "operationId": "admin.ingredients.update",
+                "tags": [
+                    "AdminIngredient"
+                ],
+                "parameters": [
+                    {
+                        "name": "ingredient",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveIngredientRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`IngredientResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/IngredientResource"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/admin/loyalty/summary": {
             "get": {
                 "operationId": "admin.loyalty.summary",
@@ -1657,6 +1877,193 @@
                 }
             }
         },
+        "/admin/purchase-receipts": {
+            "get": {
+                "operationId": "admin.purchase-receipts.index",
+                "tags": [
+                    "AdminPurchaseReceipt"
+                ],
+                "parameters": [
+                    {
+                        "name": "status[]",
+                        "in": "query",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "enum": [
+                                    "DRAFT",
+                                    "POSTED",
+                                    "CANCELLED"
+                                ]
+                            },
+                            "maxItems": 3
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": []
+                                        },
+                                        "next_cursor": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "has_more": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "items",
+                                        "next_cursor",
+                                        "has_more"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "admin.purchase-receipts.store",
+                "summary": "Records a delivery as a DRAFT. Moves no stock; posting does that",
+                "tags": [
+                    "AdminPurchaseReceipt"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SavePurchaseReceiptRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "`PurchaseReceiptResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PurchaseReceiptResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/admin/purchase-receipts/{receipt}": {
+            "get": {
+                "operationId": "admin.purchase-receipts.show",
+                "tags": [
+                    "AdminPurchaseReceipt"
+                ],
+                "parameters": [
+                    {
+                        "name": "receipt",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`PurchaseReceiptResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PurchaseReceiptResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/admin/purchase-receipts/{receipt}/post": {
+            "post": {
+                "operationId": "admin.purchase-receipts.post",
+                "description": "Idempotent at the route, because this is the one write here that money\ndepends on - a retried request must replay its first outcome rather\nthan count a delivery twice. The row lock inside the action covers two\ndifferent requests racing; the idempotency key covers the same request\narriving twice.",
+                "summary": "Commits a draft: stock moves, costs change",
+                "tags": [
+                    "AdminPurchaseReceipt"
+                ],
+                "parameters": [
+                    {
+                        "name": "receipt",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`PurchaseReceiptResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PurchaseReceiptResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/admin/loyalty/rewards": {
             "get": {
                 "operationId": "admin.loyalty.rewards.index",
@@ -1774,6 +2181,153 @@
                     },
                     "422": {
                         "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/admin/stock/balances": {
+            "get": {
+                "operationId": "admin.stock.balances",
+                "summary": "Every ingredient's current level, lowest relative to its floor first",
+                "tags": [
+                    "AdminStock"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "array",
+                                                "items": []
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "items"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/admin/stock/movements": {
+            "get": {
+                "operationId": "admin.stock.movements",
+                "summary": "The ledger for one ingredient, or the whole store, newest first",
+                "tags": [
+                    "AdminStock"
+                ],
+                "parameters": [
+                    {
+                        "name": "ingredient_id",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "ingredient_id": {
+                                                        "type": "string"
+                                                    },
+                                                    "ingredient_name": {
+                                                        "type": "string"
+                                                    },
+                                                    "type": {
+                                                        "type": "string"
+                                                    },
+                                                    "quantity": {
+                                                        "type": "string"
+                                                    },
+                                                    "balance_after": {
+                                                        "type": "string"
+                                                    },
+                                                    "reference_type": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "reference_id": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "note": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "occurred_at": {
+                                                        "type": "string"
+                                                    },
+                                                    "unit_cost": {
+                                                        "type": "string"
+                                                    },
+                                                    "total_cost_amount": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "ingredient_id",
+                                                    "ingredient_name",
+                                                    "type",
+                                                    "quantity",
+                                                    "balance_after",
+                                                    "reference_type",
+                                                    "reference_id",
+                                                    "note",
+                                                    "occurred_at",
+                                                    "unit_cost",
+                                                    "total_cost_amount"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "items"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
                     }
                 }
             }
@@ -3398,6 +3952,121 @@
                 ],
                 "title": "FlagPaymentRequest"
             },
+            "IngredientResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "store_id": {
+                        "type": "string"
+                    },
+                    "category_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "RAW",
+                            "SEMI_FINISHED",
+                            "FINISHED",
+                            "SEASONING",
+                            "PACKAGING",
+                            "CONSUMABLE"
+                        ]
+                    },
+                    "base_unit_id": {
+                        "type": "string"
+                    },
+                    "purchase_unit_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "min_stock": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Decimal strings, not JSON numbers - see UnitResource."
+                    },
+                    "max_stock": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "shelf_life_days": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "storage_condition": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "default_supplier_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "image_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ACTIVE",
+                            "ARCHIVED"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "store_id",
+                    "category_id",
+                    "code",
+                    "name",
+                    "description",
+                    "type",
+                    "base_unit_id",
+                    "purchase_unit_id",
+                    "min_stock",
+                    "max_stock",
+                    "shelf_life_days",
+                    "storage_condition",
+                    "default_supplier_id",
+                    "image_url",
+                    "status"
+                ],
+                "title": "IngredientResource"
+            },
             "LedgerEntryResource": {
                 "type": "object",
                 "properties": {
@@ -4279,6 +4948,149 @@
                 ],
                 "title": "ProductResource"
             },
+            "PurchaseReceiptResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "store_id": {
+                        "type": "string"
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "supplier_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "DRAFT",
+                            "POSTED",
+                            "CANCELLED"
+                        ]
+                    },
+                    "purchased_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "received_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "posted_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "posted_by": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "subtotal_amount": {
+                        "type": "object",
+                        "properties": {
+                            "amount": {
+                                "type": "string"
+                            },
+                            "currency": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "amount",
+                            "currency"
+                        ]
+                    },
+                    "discount_amount": {
+                        "type": "object",
+                        "properties": {
+                            "amount": {
+                                "type": "string"
+                            },
+                            "currency": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "amount",
+                            "currency"
+                        ]
+                    },
+                    "shipping_amount": {
+                        "type": "object",
+                        "properties": {
+                            "amount": {
+                                "type": "string"
+                            },
+                            "currency": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "amount",
+                            "currency"
+                        ]
+                    },
+                    "total_amount": {
+                        "type": "object",
+                        "properties": {
+                            "amount": {
+                                "type": "string"
+                            },
+                            "currency": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "amount",
+                            "currency"
+                        ]
+                    },
+                    "note": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": []
+                    }
+                },
+                "required": [
+                    "id",
+                    "store_id",
+                    "code",
+                    "supplier_id",
+                    "status",
+                    "purchased_at",
+                    "received_at",
+                    "posted_at",
+                    "posted_by",
+                    "subtotal_amount",
+                    "discount_amount",
+                    "shipping_amount",
+                    "total_amount",
+                    "note",
+                    "items"
+                ],
+                "title": "PurchaseReceiptResource"
+            },
             "RedeemRewardRequest": {
                 "type": "object",
                 "description": "Spends a member's points on a reward, recorded against the staff member who did it.",
@@ -4572,6 +5384,116 @@
                 ],
                 "title": "SaveCouponRequest"
             },
+            "SaveIngredientRequest": {
+                "type": "object",
+                "description": "Validates an ingredient, for both create and edit.\n\nShape only. Whether the numbers make sense together - a maximum above its\nminimum, a positive shelf life - is the entity's answer, because a seeder\nand a future Excel import have to be held to the same rules (CLAUDE.md §3).\n\nQuantities arrive as strings, deliberately. A JSON number would be parsed\nas a float by most clients and by PHP, and `0.1 + 0.2` would be back in the\nstock ledger within a release.",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]+$",
+                        "minLength": 2,
+                        "maxLength": 32
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 160
+                    },
+                    "description": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 2000
+                    },
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "RAW",
+                            "SEMI_FINISHED",
+                            "FINISHED",
+                            "SEASONING",
+                            "PACKAGING",
+                            "CONSUMABLE"
+                        ]
+                    },
+                    "base_unit_id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "purchase_unit_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid"
+                    },
+                    "category_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid"
+                    },
+                    "min_stock": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "pattern": "^\\d{1,14}(\\.\\d{1,4})?$"
+                    },
+                    "max_stock": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "pattern": "^\\d{1,14}(\\.\\d{1,4})?$"
+                    },
+                    "shelf_life_days": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 1,
+                        "maximum": 3650
+                    },
+                    "storage_condition": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 60
+                    },
+                    "default_supplier_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ACTIVE",
+                            "ARCHIVED"
+                        ]
+                    },
+                    "quantity": {
+                        "type": "string",
+                        "description": "The shelf is the ledger's to report, never a form field: letting\na client post a quantity here would be a balance with no\nmovement behind it."
+                    },
+                    "average_unit_cost": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "code",
+                    "name",
+                    "type",
+                    "base_unit_id",
+                    "status"
+                ],
+                "title": "SaveIngredientRequest"
+            },
             "SaveProductRequest": {
                 "type": "object",
                 "description": "Validates the `ProductRequest` payload for both create and update.\n\nOne class for both, because the designed contract has one request schema for\nboth and a rule that holds on create but not on update is not a rule.\n\nThese limits deliberately mirror the client-side rules in\n`apps/admin-web/src/lib/product-form.ts`. The client's copy exists to give\nimmediate feedback in the form; this one is the rule, because the server is\nthe only party that cannot be bypassed (CLAUDE.md section 6).",
@@ -4746,6 +5668,94 @@
                     "variants"
                 ],
                 "title": "SaveProductRequest"
+            },
+            "SavePurchaseReceiptRequest": {
+                "type": "object",
+                "description": "Validates a goods receipt and its lines.\n\n`subtotal_amount` and `total_amount` are prohibited rather than optional.\nThey are arithmetic over the lines, and accepting a client's version would\nlet the stored header disagree with the lines that produced it - which the\ntable's CHECK constraint would then reject with a 500 instead of a 422.",
+                "properties": {
+                    "supplier_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid"
+                    },
+                    "purchased_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "received_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "discount_amount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000000
+                    },
+                    "shipping_amount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000000
+                    },
+                    "note": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 2000
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "ingredient_id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "quantity": {
+                                    "type": "string",
+                                    "description": "Decimal string, never a JSON number - see SaveIngredientRequest.",
+                                    "pattern": "^\\d{1,14}(\\.\\d{1,4})?$"
+                                },
+                                "unit_id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "unit_price": {
+                                    "type": "string",
+                                    "description": "Dong per purchase unit. A ratio, so it keeps decimals.",
+                                    "pattern": "^\\d{1,14}(\\.\\d{1,6})?$"
+                                }
+                            },
+                            "required": [
+                                "ingredient_id",
+                                "quantity",
+                                "unit_id",
+                                "unit_price"
+                            ]
+                        },
+                        "minItems": 1,
+                        "maxItems": 200
+                    },
+                    "subtotal_amount": {
+                        "type": "string"
+                    },
+                    "total_amount": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "title": "SavePurchaseReceiptRequest"
             },
             "SaveRewardRequest": {
                 "type": "object",

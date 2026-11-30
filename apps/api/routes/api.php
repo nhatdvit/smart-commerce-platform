@@ -7,6 +7,9 @@ use App\Modules\Catalog\Presentation\Http\Controller\ProductImageController;
 use App\Modules\Identity\Presentation\Http\Controller\ProfileController;
 use App\Modules\Identity\Presentation\Http\Controller\RegistrationController;
 use App\Modules\Identity\Presentation\Http\Controller\SessionController;
+use App\Modules\Inventory\Presentation\Http\Controller\AdminIngredientController;
+use App\Modules\Inventory\Presentation\Http\Controller\AdminPurchaseReceiptController;
+use App\Modules\Inventory\Presentation\Http\Controller\AdminStockController;
 use App\Modules\Loyalty\Presentation\Http\Controller\AdminLoyaltyController;
 use App\Modules\Loyalty\Presentation\Http\Controller\AdminRewardController;
 use App\Modules\Loyalty\Presentation\Http\Controller\CustomerLoyaltyController;
@@ -292,6 +295,67 @@ Route::middleware(['auth:sanctum', 'store.resolve'])
          * separate grants and neither is a cashier's: promotion.manage sits
          * with the owner and the manager (see RolePermissionSeeder).
          */
+        /*
+         * Ingredients, goods receiving and the stock ledger.
+         *
+         * Reading what is on the shelf is 'inventory.read', which the kitchen
+         * already has: staff need to see stock to cook. Seeing what it COST
+         * is 'inventory.cost.read', which the kitchen deliberately does not
+         * have - KITCHEN_STAFF is defined in the seeder as having no pricing
+         * access, and an ingredient cost is pricing (see IngredientPolicy).
+         */
+        Route::get('/units', [AdminIngredientController::class, 'units'])
+            ->middleware('store.can:inventory.read')
+            ->name('units.index');
+
+        Route::get('/ingredients', [AdminIngredientController::class, 'index'])
+            ->middleware('store.can:inventory.read')
+            ->name('ingredients.index');
+
+        Route::post('/ingredients', [AdminIngredientController::class, 'store'])
+            ->middleware('store.can:inventory.manage')
+            ->name('ingredients.store');
+
+        Route::put('/ingredients/{ingredient}', [AdminIngredientController::class, 'update'])
+            ->middleware('store.can:inventory.manage')
+            ->whereUuid('ingredient')
+            ->name('ingredients.update');
+
+        Route::get('/stock/balances', [AdminStockController::class, 'balances'])
+            ->middleware('store.can:inventory.read')
+            ->name('stock.balances');
+
+        Route::get('/stock/movements', [AdminStockController::class, 'movements'])
+            ->middleware('store.can:inventory.read')
+            ->name('stock.movements');
+
+        /*
+         * A receipt is money the shop spent, so reading one needs cost
+         * access, not merely stock access.
+         *
+         * Posting is idempotent and rate-limited for the same reason
+         * confirming a payment is: it is the write that money depends on, and
+         * a retried request must replay its first outcome rather than count a
+         * delivery twice.
+         */
+        Route::get('/purchase-receipts', [AdminPurchaseReceiptController::class, 'index'])
+            ->middleware('store.can:inventory.cost.read')
+            ->name('purchase-receipts.index');
+
+        Route::get('/purchase-receipts/{receipt}', [AdminPurchaseReceiptController::class, 'show'])
+            ->middleware('store.can:inventory.cost.read')
+            ->whereUuid('receipt')
+            ->name('purchase-receipts.show');
+
+        Route::post('/purchase-receipts', [AdminPurchaseReceiptController::class, 'store'])
+            ->middleware(['store.can:inventory.manage', 'throttle:commerce-write'])
+            ->name('purchase-receipts.store');
+
+        Route::post('/purchase-receipts/{receipt}/post', [AdminPurchaseReceiptController::class, 'post'])
+            ->middleware(['store.can:inventory.manage', 'idempotent:inventory.receipt.post', 'throttle:commerce-write'])
+            ->whereUuid('receipt')
+            ->name('purchase-receipts.post');
+
         Route::get('/coupons', [AdminCouponController::class, 'index'])
             ->middleware('store.can:promotion.read')
             ->name('coupons.index');

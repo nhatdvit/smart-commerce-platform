@@ -187,6 +187,7 @@ final readonly class EloquentPurchaseReceiptRepository implements PurchaseReceip
             );
         })->values()->all();
 
+        /** @var list<PurchaseReceiptLine> $lines */
         return new PurchaseReceipt(
             $row->id,
             $row->store_id,

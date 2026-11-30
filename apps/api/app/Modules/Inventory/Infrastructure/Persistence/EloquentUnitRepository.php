@@ -21,13 +21,16 @@ final readonly class EloquentUnitRepository implements UnitRepository
     /** @return list<UnitOfMeasure> */
     public function all(): array
     {
-        return UnitModel::query()
+        /** @var list<UnitOfMeasure> $units */
+        $units = UnitModel::query()
             ->orderBy('dimension')
             ->orderBy('code')
             ->get()
             ->map(fn (UnitModel $row): UnitOfMeasure => $this->toEntity($row))
             ->values()
             ->all();
+
+        return $units;
     }
 
     /**
