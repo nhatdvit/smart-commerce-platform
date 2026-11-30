@@ -48,6 +48,7 @@ import {
   saveDailyPortions,
   saveMenuProductStock,
   updateMenuProduct,
+  type MenuInfo,
   type MenuProduct,
   type MenuSnapshot,
   type PreparedPortions,
@@ -114,6 +115,8 @@ interface AdminContextValue {
   /** Of this store's `PENDING_PAYMENT` orders, how many a customer has already reported as transferred. */
   readonly awaitingPaymentConfirmationCount: number;
   readonly products: readonly MenuProduct[];
+  /** The menu those products belong to, or null before it has been read. */
+  readonly menuInfo: MenuInfo | null;
   readonly coupons: readonly Coupon[];
   readonly loyaltySummary: LoyaltySummary | null;
   readonly loyaltyMembers: readonly LoyaltyMember[];
@@ -159,6 +162,8 @@ interface AdminContextValue {
   readonly customersBusy: boolean;
   readonly customersError: string;
   readonly hasMoreCustomers: boolean;
+  /** Re-reads the menu after a failed load; the "Thử lại" the menu screen offers. */
+  readonly reloadMenu: () => void;
   readonly openModal: (modal: AdminModal) => void;
   readonly closeModal: () => void;
   readonly setSidebarOpen: (open: boolean) => void;
@@ -1493,12 +1498,33 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
 
   const products = useMemo<readonly MenuProduct[]>(() => snapshot?.products ?? [], [snapshot]);
 
+  /**
+   * What the menu itself is, as opposed to what is on it.
+   *
+   * Name and status only. The menu also carries `schedules`, and a line
+   * saying whether this menu runs to a timetable would be useful - but
+   * `replaceMenu` currently posts `schedules: []` on every dish edit, so the
+   * app would be reporting a fact it quietly destroys. That bug is tracked
+   * separately (docs/specifications/admin-menu-redesign.md section 5.4); until
+   * it is fixed, this stays silent about schedules rather than lying.
+   */
+  const menuInfo = useMemo<MenuInfo | null>(
+    () => (snapshot === null ? null : { name: snapshot.menu.name, status: snapshot.menu.status }),
+    [snapshot],
+  );
+
+  const reloadMenu = useCallback((): void => {
+    void refreshMenu();
+  }, [refreshMenu]);
+
   const value = useMemo<AdminContextValue>(
     () => ({
       orders,
       orderCounts,
       awaitingPaymentConfirmationCount,
       products,
+      menuInfo,
+      reloadMenu,
       coupons,
       loyaltySummary,
       loyaltyMembers,
@@ -1588,6 +1614,8 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       orderCounts,
       awaitingPaymentConfirmationCount,
       products,
+      menuInfo,
+      reloadMenu,
       coupons,
       loyaltySummary,
       loyaltyMembers,
