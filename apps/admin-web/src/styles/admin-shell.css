@@ -42,6 +42,12 @@
   --muted: #8290a4;
   /* Secondary text: the one that has to stay legible, so it is darker. */
   --muted-strong: #64748b;
+  /*
+   * The same role, for text sitting directly on `--bg` rather than on a card.
+   * `--muted-strong` clears 4.5:1 on white but only reaches 4.44:1 on the page
+   * background, which is a fail at the sizes secondary text is set in.
+   */
+  --muted-on-bg: #5f6e82;
   --yellow: #f5b82e;
   --yellow-hover: #e5a51b;
   --yellow2: #fff3ce;
@@ -622,47 +628,6 @@ main {
   font-size: 15px;
   color: var(--navy);
 }
-.product-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 15px;
-}
-.product-card {
-  display: flex;
-  gap: 13px;
-  background: white;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 16px;
-  min-width: 0;
-}
-.product-card .food-thumb {
-  width: 60px;
-  height: 60px;
-  font-size: 32px;
-}
-.product-card h3 {
-  margin: 0 0 8px;
-  font-size: 12px;
-}
-.product-card p {
-  margin: 0 0 9px;
-  color: #98a3b1;
-  font-size: 10px;
-}
-.product-card b {
-  color: #dc6c31;
-  font-size: 12px;
-}
-.product-card .stock {
-  display: block;
-  margin-top: 8px;
-  color: #7c8b9e;
-  font-size: 10px;
-}
-.product-card .stock.low {
-  color: #d35454;
-}
 .inventory-list {
   display: grid;
   gap: 13px;
@@ -960,9 +925,6 @@ main {
   .metric strong {
     font-size: 23px;
   }
-  .product-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @media (max-width: 1024px) {
   .sidebar {
@@ -1074,9 +1036,6 @@ main {
   }
   .panel {
     padding: 17px;
-  }
-  .product-grid {
-    grid-template-columns: 1fr;
   }
   .inventory-item {
     grid-template-columns: 1fr 1fr;
@@ -1225,27 +1184,8 @@ main {
   color: #fff;
 }
 
-/* The row of links at the foot of a menu card. */
-.card-actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 10px;
-}
-
-.card-actions .table-action {
-  padding: 0;
-}
-
 .table-action.danger {
   color: var(--red);
-}
-
-/* Count above the grid: "6/8 món". */
-.result-count {
-  margin: 0 0 13px;
-  font-size: 11px;
-  color: var(--muted);
 }
 
 /* Price and portions sit side by side; stacks under the 760px breakpoint. */

@@ -194,6 +194,9 @@ export function validateProductForm(
       price,
       stock,
       capacity,
+      // The form always submits explicit numbers, so a dish saved through it
+      // is portion-counted from then on - including one that arrived untracked.
+      portionsTracked: true,
     },
   };
 }

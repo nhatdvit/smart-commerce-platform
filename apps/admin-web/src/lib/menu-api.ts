@@ -30,10 +30,22 @@ export interface MenuProduct {
   readonly imageUrl: string | null;
   /** Integer đồng, as the API sends it. */
   readonly price: number;
-  /** Portions still sellable today. */
+  /** Portions still sellable today. Zero when `portionsTracked` is false. */
   readonly stock: number;
-  /** Portions prepared today. */
+  /** Portions prepared today. Zero when `portionsTracked` is false. */
   readonly capacity: number;
+  /**
+   * Whether this dish is counted in portions at all.
+   *
+   * The API sends `null` - not `0` - for a dish that is sold without a daily
+   * limit, such as a bottled drink. The two mean opposite things: `0` is "we
+   * have run out", `null` is "there is nothing to run out of". `stock` and
+   * `capacity` collapse both to zero so the screens that only ever show a
+   * number keep working, which is exactly why this flag has to travel with
+   * them - without it a shop with 26 untracked drinks reads as 26 sold-out
+   * dishes.
+   */
+  readonly portionsTracked: boolean;
 }
 
 /**
@@ -178,6 +190,7 @@ function toMenuProduct(item: ApiMenuItem): MenuProductRecord {
     price: toAmount(item.price),
     stock: item.available_quantity ?? PORTIONS_FALLBACK,
     capacity: item.daily_capacity ?? item.available_quantity ?? PORTIONS_FALLBACK,
+    portionsTracked: item.available_quantity !== null || item.daily_capacity !== null,
     variantId: item.variant.id,
     menuItemId: item.id,
   };
@@ -212,6 +225,27 @@ export interface MenuSnapshot {
   readonly menu: ApiMenu;
   readonly products: readonly MenuProductRecord[];
 }
+
+/**
+ * The menu's own identity, for screens that show it above the dishes.
+ *
+ * Separate from `MenuSnapshot` because it is what a screen may render, not
+ * what a write needs: handing a component the whole `ApiMenu` would invite it
+ * to read `items` and build a second, divergent idea of the menu alongside
+ * `products`.
+ */
+export interface MenuInfo {
+  readonly name: string;
+  /** `DRAFT` | `ACTIVE` | `ARCHIVED`, as the Menu module defines them. */
+  readonly status: string;
+}
+
+/** What a menu's status is called on screen. */
+export const MENU_STATUS_LABELS: Readonly<Record<string, string>> = {
+  ACTIVE: 'đang áp dụng',
+  DRAFT: 'bản nháp, chưa áp dụng',
+  ARCHIVED: 'đã ngừng áp dụng',
+};
 
 /**
  * Loads the store's menu and the dishes on it.
