@@ -4,6 +4,7 @@ import {
   IconBell,
   IconBoxes,
   IconDashboard,
+  IconDownload,
   IconMenuBook,
   IconReceipt,
   IconSettings,
@@ -40,6 +41,15 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     ],
   },
   {
+    title: 'NGUYÊN LIỆU & KHO',
+    items: [
+      { href: '/stock', Icon: IconBoxes, label: 'Tổng quan kho' },
+      { href: '/stock/ingredients', Icon: IconMenuBook, label: 'Nguyên liệu' },
+      { href: '/stock/receipts', Icon: IconDownload, label: 'Nhập kho' },
+      { href: '/stock/ledger', Icon: IconReceipt, label: 'Nhật ký nhập xuất' },
+    ],
+  },
+  {
     title: 'KINH DOANH',
     items: [
       { href: '/payments', Icon: IconWallet, label: 'Thanh toán' },
@@ -59,7 +69,27 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 
 const ALL_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
 
-/** Breadcrumb label for a pathname; falls back to the dashboard. */
+/**
+ * Breadcrumb label for a pathname; falls back to the dashboard.
+ *
+ * Longest matching prefix, not an exact match. Exact matching was fine while
+ * every screen was a top-level route, but it labels `/stock/ingredients` as
+ * 'Tổng quan' - the dashboard - which is worse than no breadcrumb. Sorting by
+ * length first is what makes `/stock/ingredients` win over `/stock`.
+ *
+ * `/` is excluded from prefix matching for the obvious reason: it prefixes
+ * everything.
+ */
 export function navLabelFor(pathname: string): string {
-  return ALL_ITEMS.find((item) => item.href === pathname)?.label ?? 'Tổng quan';
+  const exact = ALL_ITEMS.find((item) => item.href === pathname);
+
+  if (exact !== undefined) {
+    return exact.label;
+  }
+
+  const nested = ALL_ITEMS.filter(
+    (item) => item.href !== '/' && pathname.startsWith(item.href + '/'),
+  ).sort((a, b) => b.href.length - a.href.length)[0];
+
+  return nested?.label ?? 'Tổng quan';
 }
