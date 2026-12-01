@@ -98,6 +98,8 @@ export interface StockMovement {
   readonly balance_after: string;
   readonly reference_type: string | null;
   readonly reference_id: string | null;
+  /** Who recorded it. Null for a movement the system posted. */
+  readonly actor_name: string | null;
   readonly note: string | null;
   readonly occurred_at: string;
   readonly unit_cost?: string;
@@ -231,7 +233,10 @@ export interface ReceiptLineDraft {
 }
 
 export interface ReceiptDraft {
+  readonly discount_amount: number;
   readonly shipping_amount: number;
+  /** Date only, `YYYY-MM-DD`, as the operator typed it. */
+  readonly purchased_at: string | null;
   readonly note: string | null;
   readonly items: readonly ReceiptLineDraft[];
 }

@@ -6157,6 +6157,11 @@ components:
           examples: ['purchase_receipt']
         reference_id:
           type: [string, 'null']
+        actor_name:
+          type: [string, 'null']
+          description: |
+            Who recorded the movement. Null for one the system posted, or when
+            the account has since been removed.
         note:
           type: [string, 'null']
         occurred_at:
