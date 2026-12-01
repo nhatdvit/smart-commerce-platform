@@ -7,6 +7,7 @@ import '@/styles/globals.css';
 import '@/styles/admin-shell.css';
 import '@/styles/dashboard.css';
 import '@/styles/menu.css';
+import '@/styles/stock.css';
 
 export const metadata: Metadata = {
   title: {

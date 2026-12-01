@@ -1,0 +1,336 @@
+/*
+ * The inventory screens.
+ *
+ * Loaded after admin-shell.css and dashboard.css, which already declare the
+ * tokens, `.sr-only`, `.skel`, `.panel`, `.data-table` and the modal frame.
+ * Nothing here redeclares them, and no colour, radius, spacing step or
+ * duration below is a literal unless it is geometry belonging to one
+ * component (docs/specifications/admin-menu-redesign.md section 2).
+ */
+
+/* ------------------------------------------------------------- state ramp
+ * Inbound and outbound, as a named pair rather than two literals. Both are
+ * measured against their own tint at the 11px the tag renders at, which is
+ * why the inks are darker than --green and --red.
+ */
+:root {
+  --move-in-bg: #e7f6ef;
+  --move-in-ink: #046c4e;
+  --move-out-bg: #fdeaea;
+  --move-out-ink: #a81c1c;
+  --stock-track: #eef1f6;
+}
+
+.stock-screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.stock-screen .page-heading {
+  margin-bottom: 0;
+}
+
+/* Quantities and money only line up column-wise with tabular figures. */
+.stock-screen .num,
+.stock-move-qty,
+.stock-move-cost,
+.stock-low-figures b {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+.stock-screen a:focus-visible,
+.stock-screen button:focus-visible,
+.stock-screen input:focus-visible,
+.stock-screen select:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+.stock-count {
+  margin: 0;
+  /* On the page background, where --muted-strong is only 4.44:1. */
+  color: var(--muted-on-bg);
+  font-size: 12px;
+}
+
+.stock-note {
+  margin: 0;
+  color: var(--muted-strong);
+  font-size: 13px;
+}
+
+.stock-screen .dim {
+  color: var(--muted-strong);
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------------ table */
+
+.stock-table th {
+  white-space: nowrap;
+}
+
+.stock-table td.num,
+.stock-table th:nth-child(n + 3) {
+  text-align: right;
+}
+
+.stock-table td:first-child,
+.stock-table th:first-child,
+.stock-table td:nth-child(2),
+.stock-table th:nth-child(2) {
+  text-align: left;
+}
+
+/* --------------------------------------------------------------- low list */
+
+.stock-low-list,
+.stock-move-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.stock-low-row,
+.stock-move-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.stock-low-row:first-child,
+.stock-move-row:first-child {
+  border-top: 0;
+}
+
+.stock-low-name,
+.stock-move-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stock-low-figures {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.stock-low-figures b {
+  color: var(--amber);
+  font-size: 13px;
+}
+
+.stock-low-figures small {
+  color: var(--muted-strong);
+  font-size: 11px;
+}
+
+/* ------------------------------------------------------------- movements */
+
+.stock-move-tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px var(--sp-3);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* The word is inside the tag, so the tint is reinforcement and never the
+   only signal (WCAG 1.4.1). */
+.stock-move-tag.is-in {
+  background: var(--move-in-bg);
+  color: var(--move-in-ink);
+}
+
+.stock-move-tag.is-out {
+  background: var(--move-out-bg);
+  color: var(--move-out-ink);
+}
+
+.stock-move-qty {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.stock-move-cost {
+  color: var(--muted-strong);
+  min-width: 90px;
+  text-align: right;
+}
+
+/* ------------------------------------------------------ receipt line form */
+
+.modal-wide {
+  max-width: 880px;
+  width: calc(100vw - var(--sp-7));
+}
+
+.receipt-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
+.receipt-line {
+  display: grid;
+  grid-template-columns: 2fr 1fr 0.8fr 1.2fr auto;
+  gap: var(--sp-3);
+  align-items: start;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--sp-3);
+  margin: 0;
+}
+
+.receipt-line-remove {
+  align-self: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted-strong);
+  padding: var(--sp-2);
+  border-radius: var(--r-sm);
+}
+
+.receipt-line-remove:hover:not(:disabled) {
+  color: var(--red);
+  background: var(--move-out-bg);
+}
+
+.receipt-total {
+  margin: var(--sp-4) 0 0;
+  font-size: 13px;
+  color: var(--muted-strong);
+}
+
+.receipt-total strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.receipt-total small {
+  display: block;
+  margin-top: var(--sp-1);
+  color: var(--muted-strong);
+  font-size: 11px;
+}
+
+/* ----------------------------------------------------------------- states */
+
+.stock-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.stock-skel-bar {
+  height: 54px;
+  margin-bottom: var(--sp-3);
+}
+
+.stock-skel-row {
+  height: 44px;
+  margin-bottom: var(--sp-2);
+}
+
+.stock-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  text-align: center;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: var(--sp-8) var(--sp-5);
+  box-shadow: var(--shadow);
+}
+
+.stock-placeholder-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--muted-strong);
+}
+
+.stock-placeholder strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.stock-placeholder p {
+  margin: 0 auto var(--sp-2);
+  max-width: 46ch;
+  color: var(--muted-strong);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* ------------------------------------------------------------ breakpoints */
+
+@media (max-width: 1024px) {
+  .receipt-line {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .receipt-line-remove {
+    grid-column: 2;
+    justify-self: end;
+  }
+}
+
+@media (max-width: 760px) {
+  .receipt-line {
+    grid-template-columns: 1fr;
+  }
+
+  .receipt-line-remove {
+    grid-column: 1;
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  /* Touch targets, including the destructive one. */
+  .stock-screen .btn,
+  .stock-screen .table-action,
+  .stock-screen .search,
+  .stock-screen .filter {
+    min-height: 44px;
+  }
+
+  .stock-move-row {
+    flex-wrap: wrap;
+  }
+
+  .stock-move-name {
+    flex-basis: 100%;
+    order: -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stock-screen *,
+  .receipt-line-remove {
+    transition: none;
+    animation: none;
+  }
+}

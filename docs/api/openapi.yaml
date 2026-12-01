@@ -6121,7 +6121,17 @@ components:
 
     StockMovement:
       type: object
-      required: [id, ingredient_id, ingredient_name, type, quantity, balance_after, occurred_at]
+      required:
+        [
+          id,
+          ingredient_id,
+          ingredient_name,
+          base_unit_code,
+          type,
+          quantity,
+          balance_after,
+          occurred_at,
+        ]
       description: |
         `unit_cost` and `total_cost_amount` are present only for a viewer
         holding `inventory.cost.read`.
@@ -6132,6 +6142,10 @@ components:
           $ref: '#/components/schemas/Uuid'
         ingredient_name:
           type: string
+        base_unit_code:
+          type: string
+          description: The unit `quantity` and `balance_after` are expressed in.
+          examples: ['g']
         type:
           $ref: '#/components/schemas/MovementType'
         quantity:

@@ -88,6 +88,10 @@ final class AdminStockController extends Controller
 
         $query = DB::table('inventory_movements as m')
             ->join('ingredients as i', 'i.id', '=', 'm.ingredient_id')
+            // The unit the quantities are in. Without it a client has to
+            // invent a label, and an invented unit on a cost figure is worse
+            // than no unit at all.
+            ->join('units as u', 'u.id', '=', 'i.base_unit_id')
             ->where('m.store_id', $storeId)
             ->orderByDesc('m.occurred_at')
             ->orderByDesc('m.id')
@@ -98,7 +102,7 @@ final class AdminStockController extends Controller
         }
 
         $items = $query->get([
-            'm.id', 'm.ingredient_id', 'i.name as ingredient_name', 'm.type',
+            'm.id', 'm.ingredient_id', 'i.name as ingredient_name', 'u.code as base_unit_code', 'm.type',
             'm.quantity', 'm.unit_cost', 'm.total_cost_amount', 'm.balance_after',
             'm.reference_type', 'm.reference_id', 'm.note', 'm.occurred_at',
         ])->map(static function (object $row) use ($canSeeCost): array {
@@ -106,6 +110,7 @@ final class AdminStockController extends Controller
                 'id' => (string) $row->id,
                 'ingredient_id' => (string) $row->ingredient_id,
                 'ingredient_name' => (string) $row->ingredient_name,
+                'base_unit_code' => (string) $row->base_unit_code,
                 'type' => (string) $row->type,
                 'quantity' => (string) $row->quantity,
                 'balance_after' => (string) $row->balance_after,
