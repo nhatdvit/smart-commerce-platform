@@ -2262,6 +2262,9 @@
                                                     "ingredient_name": {
                                                         "type": "string"
                                                     },
+                                                    "base_unit_code": {
+                                                        "type": "string"
+                                                    },
                                                     "type": {
                                                         "type": "string"
                                                     },
@@ -2303,6 +2306,7 @@
                                                     "id",
                                                     "ingredient_id",
                                                     "ingredient_name",
+                                                    "base_unit_code",
                                                     "type",
                                                     "quantity",
                                                     "balance_after",
