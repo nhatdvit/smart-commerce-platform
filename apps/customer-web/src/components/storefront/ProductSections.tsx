@@ -29,7 +29,7 @@ interface ProductCardProps {
   readonly liked: boolean;
   readonly onAdd: (card: MenuProductCard) => void;
   readonly onToggleFavorite: (productId: string) => void;
-  readonly onViewPhoto: (productId: string) => void;
+  readonly onViewProduct: (productId: string) => void;
 }
 
 /**
@@ -60,7 +60,7 @@ function HeartIcon({ filled }: { filled: boolean }) {
   );
 }
 
-function ProductCard({ card, liked, onAdd, onToggleFavorite, onViewPhoto }: ProductCardProps) {
+function ProductCard({ card, liked, onAdd, onToggleFavorite, onViewProduct }: ProductCardProps) {
   const subtitle = card.options.length <= 1 ? null : 'Nhiều quy cách đóng gói';
   const cheapest = card.options.reduce<number | null>(
     (min, option) => (min === null || option.price < min ? option.price : min),
@@ -76,23 +76,23 @@ function ProductCard({ card, liked, onAdd, onToggleFavorite, onViewPhoto }: Prod
   return (
     <article className={card.isSoldOut ? 'product sold-out' : 'product'}>
       <div className="product-photo">
-        {card.imageUrl === null ? (
-          <ProductPlaceholder
-            icon={card.icon}
-            categorySlug={card.category?.slug ?? null}
-            size={52}
-            variant="card"
-          />
-        ) : (
-          <button
-            type="button"
-            className="photo-open"
-            aria-label={`Xem ảnh ${card.name}`}
-            onClick={() => onViewPhoto(card.productId)}
-          >
+        <button
+          type="button"
+          className="photo-open"
+          aria-label={`Xem chi tiết ${card.name}`}
+          onClick={() => onViewProduct(card.productId)}
+        >
+          {card.imageUrl === null ? (
+            <ProductPlaceholder
+              icon={card.icon}
+              categorySlug={card.category?.slug ?? null}
+              size={52}
+              variant="card"
+            />
+          ) : (
             <img src={card.imageUrl} alt={card.name} loading="lazy" />
-          </button>
-        )}
+          )}
+        </button>
         <button
           type="button"
           className={liked ? 'heart liked' : 'heart'}
@@ -128,7 +128,7 @@ interface ProductSectionsProps {
   readonly onAdd: (card: MenuProductCard) => void;
   readonly onToggleFavorite: (productId: string) => void;
   readonly onSeeAll: (category: CategoryFilter) => void;
-  readonly onViewPhoto: (productId: string) => void;
+  readonly onViewProduct: (productId: string) => void;
   /** Which tab is active; decides whether the "Tất cả" layout below applies. */
   readonly categoryFilter: CategoryFilter;
 }
@@ -151,7 +151,7 @@ function section(
   onAdd: (card: MenuProductCard) => void,
   onToggleFavorite: (productId: string) => void,
   onSeeAll: (category: CategoryFilter) => void,
-  onViewPhoto: (productId: string) => void,
+  onViewProduct: (productId: string) => void,
   seeAllTarget: CategoryFilter,
   /** Set only for the one collection that gets editorial treatment (see below). */
   intro?: string,
@@ -187,7 +187,7 @@ function section(
             liked={favorites.includes(card.productId)}
             onAdd={onAdd}
             onToggleFavorite={onToggleFavorite}
-            onViewPhoto={onViewPhoto}
+            onViewProduct={onViewProduct}
           />
         ))}
       </div>
@@ -201,7 +201,7 @@ export function ProductSections({
   onAdd,
   onToggleFavorite,
   onSeeAll,
-  onViewPhoto,
+  onViewProduct,
   categoryFilter,
 }: ProductSectionsProps) {
   if (cards.length === 0) {
@@ -227,7 +227,7 @@ export function ProductSections({
               liked={favorites.includes(card.productId)}
               onAdd={onAdd}
               onToggleFavorite={onToggleFavorite}
-              onViewPhoto={onViewPhoto}
+              onViewProduct={onViewProduct}
             />
           ))}
         </div>
@@ -264,7 +264,7 @@ export function ProductSections({
             onAdd,
             onToggleFavorite,
             onSeeAll,
-            onViewPhoto,
+            onViewProduct,
             'all',
           )}
 
@@ -278,7 +278,7 @@ export function ProductSections({
           onAdd,
           onToggleFavorite,
           onSeeAll,
-          onViewPhoto,
+          onViewProduct,
           group.id,
           editorialIntro[group.slug],
         ),

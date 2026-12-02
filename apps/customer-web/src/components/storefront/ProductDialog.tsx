@@ -1,0 +1,189 @@
+'use client';
+
+import { useEffect, useId, useRef, useState } from 'react';
+
+import type { MenuProductCard } from '@/lib/menu-api';
+import { money } from '@/lib/money';
+
+import { IconBolt, IconCart, IconLeaf, IconScooter, IconShield } from './icons';
+import { ProductPlaceholder } from './ProductPlaceholder';
+
+/** Far above any real order; only stops a held-down button running away. */
+const MAX_QUANTITY = 99;
+
+interface ProductDialogProps {
+  readonly card: MenuProductCard;
+  readonly onClose: () => void;
+  readonly onAddToCart: (menuItemId: string, quantity: number) => void;
+  readonly onBuyNow: (menuItemId: string, quantity: number) => void;
+}
+
+/**
+ * Everything about one dish: its photo whole, its options, how many.
+ *
+ * Shows only what the menu actually knows. Ratings, units sold, a struck-out
+ * "was" price and extra photos have no source yet, and a made-up one would
+ * read to a customer as fact.
+ */
+export function ProductDialog({ card, onClose, onAddToCart, onBuyNow }: ProductDialogProps) {
+  const titleId = useId();
+  const optionName = useId();
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const [selectedId, setSelectedId] = useState(() => card.options[0]?.id ?? '');
+  const [quantity, setQuantity] = useState(1);
+
+  const selected = card.options.find((option) => option.id === selectedId);
+  const basePrice = card.options.reduce<number | null>(
+    (min, option) => (min === null || option.price < min ? option.price : min),
+    null,
+  );
+
+  useEffect(() => {
+    closeButton.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  return (
+    <div className="modal modal--product" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <button
+        ref={closeButton}
+        type="button"
+        className="close pd-close"
+        aria-label="Đóng"
+        onClick={onClose}
+      >
+        ✕
+      </button>
+
+      <div className="pd-photo">
+        {card.imageUrl === null ? (
+          <ProductPlaceholder
+            icon={card.icon}
+            categorySlug={card.category?.slug ?? null}
+            size={96}
+            variant="detail"
+          />
+        ) : (
+          <>
+            {/* Fills the frame around a photo of another shape, without cropping it. */}
+            <img className="pd-photo-backdrop" src={card.imageUrl} alt="" aria-hidden="true" />
+            <img className="pd-photo-main" src={card.imageUrl} alt={card.name} />
+          </>
+        )}
+      </div>
+
+      <div className="pd-info">
+        {card.category === null ? null : <span className="pd-tag">{card.category.name}</span>}
+        <h3 id={titleId}>{card.name}</h3>
+        <p className="pd-price" aria-live="polite">
+          {selected === undefined ? 'Hết hàng' : money(selected.price)}
+        </p>
+        {card.description === null || card.description === '' ? null : (
+          <p className="pd-description">{card.description}</p>
+        )}
+
+        {card.options.length > 1 ? (
+          <fieldset className="pd-options">
+            <legend>Chọn tùy chọn</legend>
+            {card.options.map((option) => (
+              <label
+                key={option.id}
+                className={option.id === selectedId ? 'pd-option is-selected' : 'pd-option'}
+              >
+                <input
+                  type="radio"
+                  name={optionName}
+                  value={option.id}
+                  checked={option.id === selectedId}
+                  onChange={() => setSelectedId(option.id)}
+                />
+                <span>{option.variantName}</span>
+                {basePrice === null || option.price === basePrice ? null : (
+                  <small>+ {money(option.price - basePrice)}</small>
+                )}
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
+
+        {selected === undefined ? null : (
+          <div className="pd-buybar">
+            <div className="pd-quantity">
+              <div className="pd-stepper">
+                <button
+                  type="button"
+                  aria-label="Giảm số lượng"
+                  disabled={quantity <= 1}
+                  onClick={() => setQuantity((current) => current - 1)}
+                >
+                  −
+                </button>
+                <output aria-label="Số lượng">{quantity}</output>
+                <button
+                  type="button"
+                  aria-label="Tăng số lượng"
+                  disabled={quantity >= MAX_QUANTITY}
+                  onClick={() => setQuantity((current) => current + 1)}
+                >
+                  +
+                </button>
+              </div>
+              <p className="pd-subtotal" aria-live="polite">
+                Tạm tính <strong>{money(selected.price * quantity)}</strong>
+              </p>
+            </div>
+
+            <div className="pd-actions">
+              <button
+                type="button"
+                className="pd-add"
+                onClick={() => onAddToCart(selected.id, quantity)}
+              >
+                <IconCart size={19} /> Thêm vào giỏ
+              </button>
+              <button
+                type="button"
+                className="pd-buy"
+                onClick={() => onBuyNow(selected.id, quantity)}
+              >
+                <IconBolt size={19} /> Mua ngay
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* The same three promises the hero already makes, no new ones. */}
+        <ul className="pd-promises">
+          <li>
+            <IconScooter size={24} />
+            Giao nhanh
+            <br />
+            đúng giờ
+          </li>
+          <li>
+            <IconShield size={24} />
+            An toàn
+            <br />
+            vệ sinh
+          </li>
+          <li>
+            <IconLeaf size={24} />
+            Tươi ngon
+            <br />
+            mỗi ngày
+          </li>
+        </ul>
+      </div>
+    </div>
+  );
+}

@@ -100,7 +100,7 @@ export function StorefrontApp() {
               onAdd={store.addToCart}
               onToggleFavorite={store.toggleFavorite}
               onSeeAll={store.setCategoryFilter}
-              onViewPhoto={(productId) => store.setModal({ kind: 'photo', productId })}
+              onViewProduct={(productId) => store.setModal({ kind: 'product', productId })}
               categoryFilter={store.categoryFilter}
             />
           )}
@@ -238,10 +238,11 @@ export function StorefrontApp() {
           checkoutBusy={store.checkoutBusy}
           checkoutError={store.checkoutError}
           onClose={store.closeLayers}
-          onAddMenuItem={(menuItemId) => {
-            store.addMenuItem(menuItemId);
+          onAddMenuItem={(menuItemId, quantity) => {
+            store.addMenuItem(menuItemId, quantity);
             store.closeLayers();
           }}
+          onBuyNow={store.buyNow}
           onPlaceOrder={(
             contactName,
             contactPhone,
