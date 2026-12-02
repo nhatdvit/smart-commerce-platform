@@ -173,7 +173,7 @@ function section(
           className="see-all"
           onClick={() => {
             onSeeAll(seeAllTarget);
-            scrollToSection('menu');
+            scrollToSection('categories');
           }}
         >
           Xem tất cả →

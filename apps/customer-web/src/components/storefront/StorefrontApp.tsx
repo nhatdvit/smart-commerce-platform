@@ -83,10 +83,8 @@ export function StorefrontApp() {
           <CategoryBar
             categories={store.categories}
             active={store.categoryFilter}
-            onSelect={(category) => {
-              store.setCategoryFilter(category);
-              scrollToSection('menu');
-            }}
+            // A tab: the list below changes and the page stays where it is.
+            onSelect={store.setCategoryFilter}
           />
 
           {store.menuError !== '' ? (
@@ -167,7 +165,7 @@ export function StorefrontApp() {
                       type="button"
                       onClick={() => {
                         store.setCategoryFilter(category.id);
-                        scrollToSection('menu');
+                        scrollToSection('categories');
                       }}
                     >
                       {category.name}

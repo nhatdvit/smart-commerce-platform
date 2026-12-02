@@ -83,6 +83,7 @@ select:focus-visible {
  * itself had before `usePinnedHeader`, just further down the page.
  */
 #menu,
+#categories,
 #promos,
 #rewards {
   scroll-margin-top: 96px;
@@ -2923,4 +2924,13 @@ body {
   .pd-info .pd-price {
     font-size: 27px;
   }
+}
+
+/*
+ * The category tiles are tabs. A tab with one dish would otherwise shorten
+ * the page enough for the browser to pull the scroll position back up, which
+ * looks like the very jump the tabs are meant not to make.
+ */
+#menu {
+  min-height: 70vh;
 }
