@@ -61,6 +61,7 @@ export interface CartTotals {
 
 export type ModalView =
   | { readonly kind: 'variants'; readonly productId: string }
+  | { readonly kind: 'photo'; readonly productId: string }
   | { readonly kind: 'checkout' }
   | { readonly kind: 'rewards' }
   | { readonly kind: 'login' }
