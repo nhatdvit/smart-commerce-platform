@@ -377,13 +377,14 @@ export function ReceiptEntryForm({
                 onChange={(event) => setDiscount(event.target.value)}
               />
               {/*
-               * Said plainly because it is a real limitation: the server
-               * spreads freight across the lines when the receipt is posted
-               * but does not spread a discount, so a discount lowers what was
-               * paid without lowering the recorded cost per unit.
+               * The two notes are deliberately parallel: freight is added to
+               * the cost of the goods and a discount is taken off it, both
+               * spread across the lines in proportion when the receipt is
+               * posted. Together they say why the landed cost of a line is
+               * not simply its invoice line.
                */}
               <small className="stock-field-note">
-                Giảm số tiền phải trả, chưa phân bổ vào giá vốn từng nguyên liệu.
+                Trừ vào giá vốn, phân bổ theo giá trị từng dòng khi ghi sổ.
               </small>
             </label>
             <label className="stock-field">
@@ -395,7 +396,9 @@ export function ReceiptEntryForm({
                 value={shipping}
                 onChange={(event) => setShipping(event.target.value)}
               />
-              <small className="stock-field-note">Phân bổ theo giá trị từng dòng khi ghi sổ.</small>
+              <small className="stock-field-note">
+                Cộng vào giá vốn, phân bổ theo giá trị từng dòng khi ghi sổ.
+              </small>
             </label>
           </div>
           <div className="stock-totalbox">
