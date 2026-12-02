@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 
 import type { CurrentCustomer, LoyaltyStanding } from '@/lib/auth-api';
@@ -19,7 +19,7 @@ import {
   IconUser,
   type FoodIconName,
 } from './icons';
-import { ProductPlaceholder } from './ProductPlaceholder';
+import { ProductDialog } from './ProductDialog';
 import { BankTransferPanel, CopyButton, TransferReportForm } from './payment-widgets';
 import type { CartTotals, ModalView } from './use-storefront';
 
@@ -46,21 +46,14 @@ interface ModalShellProps {
   /** Optional leading icon, shown before the title. */
   readonly icon?: ReactNode;
   readonly onClose: () => void;
-  /** Extra class on the dialog, for one that needs a different size. */
-  readonly className?: string;
   readonly children: ReactNode;
 }
 
-function ModalShell({ title, icon, onClose, className, children }: ModalShellProps) {
+function ModalShell({ title, icon, onClose, children }: ModalShellProps) {
   const titleId = useId();
 
   return (
-    <div
-      className={className === undefined ? 'modal' : `modal ${className}`}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-    >
+    <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <div className="modal-head">
         <h3 id={titleId}>
           {icon} {title}
@@ -71,83 +64,6 @@ function ModalShell({ title, icon, onClose, className, children }: ModalShellPro
       </div>
       <div>{children}</div>
     </div>
-  );
-}
-
-/** A dish's photo as uploaded: whole, not cropped to the shape of a card. */
-function PhotoViewer({
-  card,
-  onClose,
-}: {
-  readonly card: MenuProductCard & { readonly imageUrl: string };
-  readonly onClose: () => void;
-}) {
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    }
-    window.addEventListener('keydown', onKeyDown);
-
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
-  return (
-    <ModalShell title={card.name} className="modal--photo" onClose={onClose}>
-      <img className="photo-full" src={card.imageUrl} alt={card.name} />
-    </ModalShell>
-  );
-}
-
-interface VariantPickerProps {
-  readonly card: MenuProductCard;
-  readonly onConfirm: (menuItemId: string) => void;
-}
-
-function VariantPicker({ card, onConfirm }: VariantPickerProps) {
-  const [menuItemId, setMenuItemId] = useState(() => card.options[0]?.id ?? '');
-
-  return (
-    <>
-      {card.imageUrl === null ? (
-        <ProductPlaceholder
-          icon={card.icon}
-          categorySlug={card.category?.slug ?? null}
-          size={64}
-          variant="modal"
-        />
-      ) : (
-        <img
-          src={card.imageUrl}
-          alt={card.name}
-          style={{ width: '100%', height: 160, objectFit: 'cover', borderRadius: 12 }}
-        />
-      )}
-      <p>Chọn quy cách phù hợp:</p>
-      <div className="form-row">
-        <label htmlFor="variantChoice">Quy cách</label>
-        <select
-          id="variantChoice"
-          value={menuItemId}
-          onChange={(event) => setMenuItemId(event.target.value)}
-        >
-          {card.options.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.variantName} — {money(option.price)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <button
-        className="btn btn-yellow"
-        type="button"
-        disabled={menuItemId === ''}
-        onClick={() => onConfirm(menuItemId)}
-      >
-        Thêm vào giỏ →
-      </button>
-    </>
   );
 }
 
@@ -688,7 +604,8 @@ interface ModalLayerProps {
   readonly checkoutBusy: boolean;
   readonly checkoutError: string;
   readonly onClose: () => void;
-  readonly onAddMenuItem: (menuItemId: string) => void;
+  readonly onAddMenuItem: (menuItemId: string, quantity: number) => void;
+  readonly onBuyNow: (menuItemId: string, quantity: number) => void;
   readonly onPlaceOrder: (
     contactName: string,
     contactPhone: string,
@@ -722,6 +639,7 @@ export function ModalLayer({
   checkoutError,
   onClose,
   onAddMenuItem,
+  onBuyNow,
   onPlaceOrder,
   onInvalidCheckout,
   onRedeem,
@@ -732,26 +650,21 @@ export function ModalLayer({
   onLogout,
   onToast,
 }: ModalLayerProps) {
-  if (view.kind === 'variants') {
+  if (view.kind === 'product') {
     const card = cardsByProductId.get(view.productId);
     if (card === undefined) {
       return null;
     }
 
     return (
-      <ModalShell title={`Chọn quy cách · ${card.name}`} onClose={onClose}>
-        <VariantPicker card={card} onConfirm={onAddMenuItem} />
-      </ModalShell>
+      <ProductDialog
+        key={card.productId}
+        card={card}
+        onClose={onClose}
+        onAddToCart={onAddMenuItem}
+        onBuyNow={onBuyNow}
+      />
     );
-  }
-
-  if (view.kind === 'photo') {
-    const card = cardsByProductId.get(view.productId);
-    if (card === undefined || card.imageUrl === null) {
-      return null;
-    }
-
-    return <PhotoViewer card={{ ...card, imageUrl: card.imageUrl }} onClose={onClose} />;
   }
 
   if (view.kind === 'checkout') {

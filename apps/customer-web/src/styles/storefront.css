@@ -2697,10 +2697,10 @@ body {
   height: 66px;
   border-radius: 10px;
 }
-.photo-fallback.is-modal {
+.photo-fallback.is-detail {
   width: 100%;
-  height: 160px;
-  border-radius: 12px;
+  height: 100%;
+  min-height: 240px;
 }
 
 /* Tapping a dish's photo opens it whole. */
@@ -2717,17 +2717,348 @@ body {
   outline: 3px solid var(--navy);
   outline-offset: -3px;
 }
-.modal.modal--photo {
-  width: fit-content;
-  min-width: min(320px, calc(100% - 24px));
-  max-width: min(960px, calc(100% - 24px));
+/* The dish dialog: photo beside the choices, stacked on a narrow screen. */
+.modal.modal--product {
+  display: grid;
+  grid-template-columns: 315px minmax(0, 1fr);
+  gap: 22px;
+  width: min(800px, calc(100% - 24px));
+  max-height: 92vh;
+  padding: 18px;
 }
-.photo-full {
+.pd-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+}
+.pd-photo {
+  /*
+   * A fixed height close to what the details beside it take, so neither
+   * column leaves a band of empty dialog under it. 3:4 matches a phone photo.
+   */
+  align-self: start;
+  position: sticky;
+  top: 0;
+  height: min(420px, calc(92vh - 36px));
+  width: 100%;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #f7f4e9;
+}
+.pd-photo img {
+  position: absolute;
+  inset: 0;
   display: block;
-  max-width: 100%;
-  max-height: calc(90vh - 110px);
-  margin: 0 auto;
+  width: 100%;
+  height: 100%;
+}
+.pd-photo .pd-photo-backdrop {
+  object-fit: cover;
+  filter: blur(22px) brightness(1.05);
+  transform: scale(1.15);
+  opacity: 0.55;
+}
+.pd-photo .pd-photo-main {
+  object-fit: contain;
+}
+.pd-info {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 6px 4px 0;
+}
+.pd-info .pd-promises {
+  margin-top: auto;
+}
+.pd-info h3,
+.pd-info p {
+  margin: 0;
+}
+.pd-tag {
+  align-self: flex-start;
+  margin-right: 48px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #fff3df;
+  color: #9a4a00;
+  font-size: 12px;
+  font-weight: 800;
+}
+.pd-info h3 {
+  padding-right: 48px;
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.pd-info .pd-price {
+  color: #cf5200;
+  font-size: 32px;
+  font-weight: 900;
+}
+.pd-description {
+  color: #4a586e;
+  line-height: 1.6;
+}
+.pd-options {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.pd-options legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 10px;
+  font-size: 16px;
+  font-weight: 800;
+}
+.pd-option {
+  display: flex;
+  clear: both;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid #dfe4ec;
   border-radius: 12px;
+  cursor: pointer;
+}
+.pd-option.is-selected {
+  border-color: #f5b800;
+  background: #fff8e1;
+}
+.pd-option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #b88700;
+}
+.pd-option span {
+  flex: 1;
+  font-weight: 700;
+}
+.pd-option small {
+  color: #4a586e;
+  font-size: 13px;
+}
+.pd-buybar {
+  display: grid;
+  gap: 12px;
+}
+.pd-quantity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pd-info .pd-subtotal {
+  color: #4a586e;
+  font-size: 13px;
+  text-align: right;
+}
+.pd-subtotal strong {
+  display: block;
+  color: var(--navy);
+  font-size: 18px;
+}
+.pd-stepper {
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1.5px solid #dfe4ec;
+  border-radius: 12px;
+}
+.pd-stepper button {
+  width: 48px;
+  height: 44px;
+  border: 0;
+  background: #f1f3f7;
+  font-size: 20px;
+  font-weight: 800;
+}
+.pd-stepper button:disabled {
+  opacity: 0.4;
+}
+.pd-stepper output {
+  min-width: 56px;
+  text-align: center;
+  font-weight: 800;
+}
+.pd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pd-actions button {
+  display: inline-flex;
+  flex: 1 1 160px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 50px;
+  border: 1.5px solid #f5b800;
+  border-radius: 12px;
+  font-weight: 800;
+}
+.pd-add {
+  background: #fff8e1;
+  color: #6b4e00;
+}
+.pd-buy {
+  background: #ffbf00;
+  color: var(--navy);
+}
+.pd-promises {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+.pd-promises li + li {
+  border-left: 1px solid var(--line);
+}
+.pd-promises .storefront-icon {
+  display: block;
+  margin: 0 auto 6px;
+  color: #1f7a45;
+}
+/* Tablet: the same two columns, drawn tighter. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .modal.modal--product {
+    grid-template-columns: 275px minmax(0, 1fr);
+    gap: 18px;
+    width: min(720px, calc(100% - 32px));
+    padding: 14px;
+  }
+  .pd-photo {
+    height: min(366px, calc(92vh - 28px));
+  }
+  .pd-info {
+    gap: 12px;
+  }
+  .pd-info h3 {
+    font-size: 24px;
+  }
+  .pd-info .pd-price {
+    font-size: 27px;
+  }
+}
+
+/*
+ * Phone: a sheet from the bottom edge. The photo runs edge to edge, the
+ * details scroll, and quantity and the two buttons stay under the thumb.
+ */
+@media (max-width: 760px) {
+  .modal.modal--product {
+    display: block;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-height: 92vh;
+    max-height: 92dvh;
+    transform: none;
+    padding: 0;
+    border-radius: 20px 20px 0 0;
+    overscroll-behavior: contain;
+    z-index: 60;
+  }
+  /* Rides at the top of the sheet however far the details are scrolled. */
+  .pd-close {
+    position: sticky;
+    top: 10px;
+    float: right;
+    margin: 10px 10px -50px 0;
+    z-index: 3;
+    background: #fff;
+    box-shadow: 0 2px 10px #14243a33;
+  }
+  .pd-photo {
+    position: relative;
+    height: min(38vh, 340px);
+    border-radius: 0;
+  }
+  .pd-info {
+    gap: 8px;
+    padding: 14px 16px 0;
+  }
+  .pd-tag {
+    margin: 0;
+    padding: 3px 10px;
+    font-size: 11px;
+  }
+  .pd-info h3 {
+    padding: 0;
+    font-size: 21px;
+  }
+  .pd-info .pd-price {
+    font-size: 24px;
+  }
+  .pd-description {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .pd-options {
+    padding-top: 12px;
+  }
+  .pd-promises {
+    order: 1;
+    margin-top: 4px;
+    padding: 10px 0;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .pd-info .pd-promises {
+    margin-top: 4px;
+  }
+  .pd-promises li {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    text-align: left;
+    line-height: 1.25;
+  }
+  .pd-promises .storefront-icon {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+  }
+  .pd-buybar {
+    order: 2;
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    gap: 10px;
+    margin: 0 -16px;
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: #fff;
+    box-shadow: 0 -6px 16px #14243a0f;
+  }
+  .pd-actions {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .pd-actions button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    white-space: nowrap;
+  }
 }
 
 /*
