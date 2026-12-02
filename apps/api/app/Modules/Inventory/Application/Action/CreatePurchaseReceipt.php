@@ -41,6 +41,23 @@ final readonly class CreatePurchaseReceipt
                 );
             }
 
+            // A discount cannot exceed the goods it discounts. Stricter than
+            // the table's `total_amount >= 0` CHECK on purpose: posting
+            // spreads the discount across the lines, and a discount larger
+            // than the subtotal would take more off a line than the line is
+            // worth. Checked here for the same reason as the loop below - a
+            // 422 beats a 500 from a constraint.
+            if ($input->discount->amount > $input->subtotal()->amount) {
+                throw new BusinessRuleViolation(
+                    ErrorCode::ValidationFailed,
+                    'A discount cannot exceed the subtotal it applies to',
+                    [[
+                        'field' => 'discount_amount',
+                        'message' => 'Chiết khấu không được lớn hơn tổng tiền hàng.',
+                    ]],
+                );
+            }
+
             // Checked here rather than left to the foreign key: a 422 naming
             // the offending line is a better answer than a 500 from a
             // constraint, and it also proves the ingredient is THIS store's.
