@@ -160,6 +160,34 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
+  /session:
+    get:
+      operationId: getSession
+      tags: [Meta]
+      summary: Who is signed in, if anyone
+      description: |
+        Answers for guests too, with `user: null`. The customer app calls this
+        on first load, where being signed out is the normal case and must not
+        surface as a failed request. Callers that require a signed-in principal
+        use `GET /me`.
+      security: []
+      responses:
+        '200':
+          description: The signed-in user, or null for a guest.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    oneOf:
+                      - $ref: '#/components/schemas/CurrentUser'
+                      - type: 'null'
+
   /auth/login:
     post:
       operationId: login
