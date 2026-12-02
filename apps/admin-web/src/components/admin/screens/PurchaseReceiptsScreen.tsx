@@ -105,19 +105,6 @@ export function PurchaseReceiptsScreen() {
         description="Tạo phiếu nhập nguyên liệu. Ghi sổ là lúc tồn kho và giá vốn thay đổi."
       />
 
-      {/*
-       * V5's tab row. "Xuất kho" is not among them: no endpoint records a
-       * manual issue or adjustment yet, so the third tab would open nothing.
-       */}
-      <div className="stock-tabs">
-        <button type="button" className="btn is-current" aria-current="page">
-          <IconDownload size={15} /> Nhập kho
-        </button>
-        <Link className="btn" href="/stock/ledger">
-          <IconClock size={15} /> Lịch sử giao dịch
-        </Link>
-      </div>
-
       {status === 'error' ? (
         <StockError message={error} onRetry={reload} />
       ) : status === 'loading' && data === null ? (

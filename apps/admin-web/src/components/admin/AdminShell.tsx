@@ -18,7 +18,7 @@ import {
   IconPanelLeft,
   IconStorefront,
 } from './icons';
-import { NAV_GROUPS, navLabelFor } from './nav';
+import { NAV_GROUPS, isCurrentRoute, navLabelFor } from './nav';
 import { SignInPanel } from './SignInPanel';
 
 /** Where the collapsed/expanded choice is remembered. */
@@ -162,7 +162,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={item.href === pathname ? 'active' : undefined}
+                    /*
+                     * Prefix match, not equality: the ingredient area keeps its
+                     * four routes behind one row, and an exact comparison
+                     * would leave no row lit while any of the inner tabs is
+                     * open.
+                     */
+                    className={isCurrentRoute(item.href, pathname) ? 'active' : undefined}
+                    aria-current={isCurrentRoute(item.href, pathname) ? 'page' : undefined}
                     onClick={closeSidebar}
                     /*
                      * The collapsed rail's tooltip.
