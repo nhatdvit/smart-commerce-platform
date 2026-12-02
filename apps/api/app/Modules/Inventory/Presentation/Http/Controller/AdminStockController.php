@@ -92,6 +92,10 @@ final class AdminStockController extends Controller
             // invent a label, and an invented unit on a cost figure is worse
             // than no unit at all.
             ->join('units as u', 'u.id', '=', 'i.base_unit_id')
+            // Who did it. The column has always been written; it simply was
+            // not read back, so the ledger could not answer "who" - the one
+            // question an unexplained movement actually raises.
+            ->leftJoin('users as a', 'a.id', '=', 'm.actor_id')
             ->where('m.store_id', $storeId)
             ->orderByDesc('m.occurred_at')
             ->orderByDesc('m.id')
@@ -104,7 +108,7 @@ final class AdminStockController extends Controller
         $items = $query->get([
             'm.id', 'm.ingredient_id', 'i.name as ingredient_name', 'u.code as base_unit_code', 'm.type',
             'm.quantity', 'm.unit_cost', 'm.total_cost_amount', 'm.balance_after',
-            'm.reference_type', 'm.reference_id', 'm.note', 'm.occurred_at',
+            'm.reference_type', 'm.reference_id', 'm.note', 'm.occurred_at', 'a.full_name as actor_name',
         ])->map(static function (object $row) use ($canSeeCost): array {
             $shape = [
                 'id' => (string) $row->id,
@@ -116,6 +120,7 @@ final class AdminStockController extends Controller
                 'balance_after' => (string) $row->balance_after,
                 'reference_type' => $row->reference_type === null ? null : (string) $row->reference_type,
                 'reference_id' => $row->reference_id === null ? null : (string) $row->reference_id,
+                'actor_name' => $row->actor_name === null ? null : (string) $row->actor_name,
                 'note' => $row->note === null ? null : (string) $row->note,
                 'occurred_at' => (string) $row->occurred_at,
             ];

@@ -385,7 +385,11 @@ it('records the ledger entry behind a posted receipt', function (): void {
         ->assertJsonPath('items.0.balance_after', '2000.0000')
         // Every movement names the document that caused it.
         ->assertJsonPath('items.0.reference_type', 'purchase_receipt')
-        ->assertJsonPath('items.0.reference_id', $receipt['id']);
+        ->assertJsonPath('items.0.reference_id', $receipt['id'])
+        // And who posted it, joined from users - a column name that only the
+        // database can confirm, which is why it is asserted here rather than
+        // trusted to read correctly.
+        ->assertJsonPath('items.0.actor_name', $manager->full_name);
 });
 
 // --------------------------------------------------------- shared amounts

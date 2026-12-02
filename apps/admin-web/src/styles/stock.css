@@ -1,24 +1,44 @@
 /*
- * The inventory screens.
+ * The inventory screens, ported from the delivered `bep-nha-minh-inventory-ui`
+ * package.
  *
- * Loaded after admin-shell.css and dashboard.css, which already declare the
- * tokens, `.sr-only`, `.skel`, `.panel`, `.data-table` and the modal frame.
- * Nothing here redeclares them, and no colour, radius, spacing step or
- * duration below is a literal unless it is geometry belonging to one
- * component (docs/specifications/admin-menu-redesign.md section 2).
+ * What is taken from the package: the layout. Four summary tiles with a
+ * tinted glyph floated to the right of the title, a 1.5fr/1fr split under
+ * them, dense tables with a tinted header row and a muted sub-line under the
+ * first cell, pill tags for state, and the two breakpoints it chose (1100 and
+ * 700).
+ *
+ * What is NOT taken: its palette. Every secondary grey in the package fails
+ * WCAG AA on its own background - measured: `.card small` #7d8b9e is 3.47:1,
+ * `p` #78869a is 3.70:1, `td small` #8290a3 is 3.25:1, `.navlabel` #8995a5 is
+ * 3.04:1, all against the 4.5:1 the dashboard and menu redesigns were fixed
+ * to meet. Importing them verbatim would quietly undo that work, so the
+ * shapes below are built on the project's own tokens, which pass.
+ *
+ * Also not taken: the package's Segoe UI stack (the app uses Be Vietnam Pro),
+ * its sidebar and header (the shell already has them), and its donut, whose
+ * `conic-gradient` is a hard-coded set of percentages - a picture of nothing.
+ *
+ * Loaded after admin-shell.css and dashboard.css, which declare the tokens,
+ * `.sr-only`, `.skel`, `.panel` and `.data-table`.
  */
 
 /* ------------------------------------------------------------- state ramp
- * Inbound and outbound, as a named pair rather than two literals. Both are
- * measured against their own tint at the 11px the tag renders at, which is
- * why the inks are darker than --green and --red.
+ * The tag colours, as a named set rather than literals scattered below. Each
+ * ink was measured against its own tint at the 12px the tag renders at, so
+ * every pair clears 4.5:1 - the package's own tag colours do not.
  */
 :root {
-  --move-in-bg: #e7f6ef;
-  --move-in-ink: #046c4e;
-  --move-out-bg: #fdeaea;
-  --move-out-ink: #a81c1c;
+  --tag-ok-bg: #e7f6ef;
+  --tag-ok-ink: #046c4e;
+  --tag-low-bg: #fdf0dd;
+  --tag-low-ink: #9a5b06;
+  --tag-out-bg: #fdeaea;
+  --tag-out-ink: #a81c1c;
+  --tag-info-bg: #e7efff;
+  --tag-info-ink: #22489a;
   --stock-track: #eef1f6;
+  --stock-head-bg: #f4f6f9;
 }
 
 .stock-screen {
@@ -31,11 +51,11 @@
   margin-bottom: 0;
 }
 
-/* Quantities and money only line up column-wise with tabular figures. */
+/* Quantities and money line up column-wise only with tabular figures. */
 .stock-screen .num,
-.stock-move-qty,
-.stock-move-cost,
-.stock-low-figures b {
+.stock-card-value,
+.stock-value-money,
+.stock-table td.num {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
 }
@@ -43,6 +63,7 @@
 .stock-screen a:focus-visible,
 .stock-screen button:focus-visible,
 .stock-screen input:focus-visible,
+.stock-screen textarea:focus-visible,
 .stock-screen select:focus-visible {
   outline: 2px solid var(--navy);
   outline-offset: 2px;
@@ -50,8 +71,9 @@
 }
 
 .stock-count {
-  margin: 0;
-  /* On the page background, where --muted-strong is only 4.44:1. */
+  margin: 0 0 var(--sp-3);
+  /* On a white panel here, but --muted-on-bg also survives the page
+     background, which is where this line sits on some screens. */
   color: var(--muted-on-bg);
   font-size: 12px;
 }
@@ -67,10 +89,254 @@
   font-weight: 500;
 }
 
-/* ------------------------------------------------------------------ table */
+/* ------------------------------------------------------------ summary tiles */
+
+.stock-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+.stock-card {
+  position: relative;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: var(--sp-5);
+  box-shadow: var(--shadow);
+}
+
+/* The package floats the glyph; absolute keeps it out of the text flow so a
+   long Vietnamese title wraps under it rather than around it. */
+.stock-card-symbol {
+  position: absolute;
+  top: var(--sp-4);
+  right: var(--sp-4);
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-sm);
+  background: var(--yellow2);
+  color: var(--gold-text);
+}
+
+.stock-card.tone-warn .stock-card-symbol {
+  background: var(--tag-low-bg);
+  color: var(--tag-low-ink);
+}
+
+.stock-card.tone-danger .stock-card-symbol {
+  background: var(--tag-out-bg);
+  color: var(--tag-out-ink);
+}
+
+.stock-card-title {
+  margin: 0;
+  padding-right: 44px;
+  color: var(--muted-strong);
+  font-size: 13px;
+}
+
+.stock-card-value {
+  display: block;
+  margin: var(--sp-3) 0 var(--sp-1);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.6px;
+  color: var(--ink);
+}
+
+.stock-card-foot {
+  color: var(--muted-strong);
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------------ split */
+
+.stock-split {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+/* A kitchen account sees one panel in this row; it should fill it. */
+.stock-split > :only-child {
+  grid-column: 1 / -1;
+}
+
+.stock-panel-title {
+  margin: 0 0 var(--sp-4);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.stock-panel-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--sp-4);
+}
+
+/* ------------------------------------------------------------- line lists */
+
+.stock-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.stock-line,
+.stock-value-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.stock-lines > :last-child {
+  border-bottom: 0;
+}
+
+.stock-line-main {
+  min-width: 0;
+}
+
+.stock-line-main b {
+  color: var(--ink);
+}
+
+.stock-line-main p {
+  margin: 2px 0 0;
+  color: var(--muted-strong);
+  font-size: 12px;
+}
+
+.stock-value-name {
+  flex: 0 0 34%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* The package's share bar, on the brand gold. */
+.stock-value-bar {
+  flex: 1;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--stock-track);
+  overflow: hidden;
+}
+
+.stock-value-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--yellow);
+}
+
+.stock-value-money {
+  flex: 0 0 auto;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* -------------------------------------------------------------------- tags */
+
+.stock-tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-sm);
+  padding: 4px var(--sp-3);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The word is inside the tag, so the tint reinforces and never carries the
+   meaning on its own (WCAG 1.4.1). */
+.stock-tag.is-ok,
+.stock-tag.is-in {
+  background: var(--tag-ok-bg);
+  color: var(--tag-ok-ink);
+}
+
+.stock-tag.is-low {
+  background: var(--tag-low-bg);
+  color: var(--tag-low-ink);
+}
+
+.stock-tag.is-out {
+  background: var(--tag-out-bg);
+  color: var(--tag-out-ink);
+}
+
+.stock-tag.is-info {
+  background: var(--tag-info-bg);
+  color: var(--tag-info-ink);
+}
+
+/* ----------------------------------------------------------------- toolbar */
+
+.stock-toolbar {
+  display: flex;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-4);
+}
+
+.stock-toolbar .search {
+  flex: 1;
+  min-width: 180px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  border-radius: var(--r-md);
+  padding: var(--sp-3) var(--sp-4);
+  color: var(--ink);
+  outline: 0;
+}
+
+.stock-toolbar .search::placeholder {
+  color: var(--muted-strong);
+}
+
+.stock-toolbar .search:focus {
+  border-color: var(--yellow);
+}
+
+.stock-toolbar .filter {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--white);
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------------ tables */
+
+.stock-table {
+  white-space: nowrap;
+}
 
 .stock-table th {
+  background: var(--stock-head-bg);
+  color: var(--muted-on-bg);
+  font-size: 12px;
+  text-align: left;
   white-space: nowrap;
+}
+
+.stock-table td,
+.stock-table th {
+  padding: 15px 12px;
 }
 
 .stock-table td.num,
@@ -85,93 +351,13 @@
   text-align: left;
 }
 
-/* --------------------------------------------------------------- low list */
-
-.stock-low-list,
-.stock-move-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.stock-low-row,
-.stock-move-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-3) 0;
-  border-top: 1px solid var(--line);
-  font-size: 13px;
-}
-
-.stock-low-row:first-child,
-.stock-move-row:first-child {
-  border-top: 0;
-}
-
-.stock-low-name,
-.stock-move-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.stock-low-figures {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-}
-
-.stock-low-figures b {
-  color: var(--amber);
-  font-size: 13px;
-}
-
-.stock-low-figures small {
+/* The package's sub-line under the first cell. */
+.stock-table .cell-sub {
+  display: block;
+  margin-top: 3px;
   color: var(--muted-strong);
-  font-size: 11px;
-}
-
-/* ------------------------------------------------------------- movements */
-
-.stock-move-tag {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  padding: 2px var(--sp-3);
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-/* The word is inside the tag, so the tint is reinforcement and never the
-   only signal (WCAG 1.4.1). */
-.stock-move-tag.is-in {
-  background: var(--move-in-bg);
-  color: var(--move-in-ink);
-}
-
-.stock-move-tag.is-out {
-  background: var(--move-out-bg);
-  color: var(--move-out-ink);
-}
-
-.stock-move-qty {
-  color: var(--ink);
-  font-weight: 700;
-}
-
-.stock-move-cost {
-  color: var(--muted-strong);
-  min-width: 90px;
-  text-align: right;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 /* ------------------------------------------------------ receipt line form */
@@ -210,7 +396,7 @@
 
 .receipt-line-remove:hover:not(:disabled) {
   color: var(--red);
-  background: var(--move-out-bg);
+  background: var(--tag-out-bg);
 }
 
 .receipt-total {
@@ -259,7 +445,13 @@
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   padding: var(--sp-8) var(--sp-5);
-  box-shadow: var(--shadow);
+}
+
+.panel .stock-placeholder {
+  /* Already inside a card; a card in a card is the nesting the brief forbids. */
+  border: 0;
+  padding: var(--sp-7) var(--sp-4);
+  background: transparent;
 }
 
 .stock-placeholder-icon {
@@ -285,9 +477,19 @@
   line-height: 1.6;
 }
 
-/* ------------------------------------------------------------ breakpoints */
+/* ------------------------------------------------------------ breakpoints
+ * The package's own two steps: tiles halve at 1100, everything stacks at 700.
+ */
 
-@media (max-width: 1024px) {
+@media (max-width: 1100px) {
+  .stock-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stock-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .receipt-line {
     grid-template-columns: 1fr 1fr;
   }
@@ -298,32 +500,30 @@
   }
 }
 
-@media (max-width: 760px) {
-  .receipt-line {
-    grid-template-columns: 1fr;
+@media (max-width: 700px) {
+  .stock-cards {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .receipt-line-remove {
-    grid-column: 1;
-    min-height: 44px;
-    min-width: 44px;
+  .stock-card-value {
+    font-size: 20px;
+  }
+
+  .receipt-line {
+    grid-template-columns: 1fr;
   }
 
   /* Touch targets, including the destructive one. */
   .stock-screen .btn,
   .stock-screen .table-action,
-  .stock-screen .search,
-  .stock-screen .filter {
+  .stock-toolbar .search,
+  .stock-toolbar .filter,
+  .receipt-line-remove {
     min-height: 44px;
   }
 
-  .stock-move-row {
-    flex-wrap: wrap;
-  }
-
-  .stock-move-name {
-    flex-basis: 100%;
-    order: -1;
+  .stock-value-name {
+    flex-basis: 40%;
   }
 }
 
@@ -332,5 +532,562 @@
   .receipt-line-remove {
     transition: none;
     animation: none;
+  }
+}
+
+/* ==========================================================================
+ * V5 of the delivered package: the dashboard-shaped overview and the
+ * full-page goods-receipt entry screen.
+ *
+ * Same rule as the section above - the shapes are the package's, the colours
+ * are the project's. V5 ships its own `:root` (`--ink:#101d39`,
+ * `--muted:#697386`, `--gold:#ffc21c`, `--line:#e9edf2`, `--bg:#f5f6f9`)
+ * which is close enough to the app's tokens to look identical and far enough
+ * to drift from them on the next change, so none of it is imported.
+ *
+ * The package's breakpoints move to 1250 and 760 at V5; the two already in
+ * this file (1100, 700) are kept for what was built against them and the new
+ * layouts get their own.
+ * ========================================================================== */
+
+/* -------------------------------------------------------------- six tiles */
+
+.stock-cards.is-six {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.stock-cards.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* ---------------------------------------------------------- dashboard grid
+ * V5's two rows: chart / donut / alerts, then the shortfall table beside the
+ * consumption ranking. The ratios are the package's own.
+ */
+
+.stock-dash-top,
+.stock-dash-bottom {
+  display: grid;
+  gap: var(--sp-5);
+  align-items: start;
+}
+
+.stock-dash-top {
+  grid-template-columns: 1.35fr 1fr 1fr;
+}
+
+.stock-dash-bottom {
+  grid-template-columns: 1.3fr 1fr;
+}
+
+/* A panel in a dashboard row fills its cell, so three panels of unequal
+   content still line up along the bottom. */
+.stock-dash-top > .panel,
+.stock-dash-bottom > .panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* A panel footer in a dashboard row sits on the floor, so the three panels
+   line their links up with each other. */
+.stock-dash-top .stock-panel-foot {
+  margin-top: auto;
+}
+
+/* ---------------------------------------------------------------- the line
+ * An inline SVG rather than a chart library, the way the dashboard's own
+ * sparkline is drawn. The series is a reconstruction from the ledger, so the
+ * axis labels are real figures and the whole thing carries a text summary
+ * for anyone who cannot see it.
+ */
+
+.stock-chart {
+  width: 100%;
+  height: 210px;
+  overflow: visible;
+}
+
+.stock-chart text {
+  font-size: 10px;
+  fill: var(--muted-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-chart .grid-line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.stock-chart .area {
+  fill: var(--yellow2);
+}
+
+.stock-chart .line {
+  fill: none;
+  stroke: var(--gold-text);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.stock-chart .dot {
+  fill: var(--yellow);
+  stroke: var(--white);
+  stroke-width: 1.5;
+}
+
+/* ---------------------------------------------------------------- the ring
+ * A conic-gradient, as the package draws it - but the stops are computed
+ * from the balances, so unlike the package's version it is a picture of
+ * something. The legend beside it carries every label and percentage as
+ * text, which is what makes the ring legible without colour.
+ */
+
+.stock-composition {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-5);
+  flex: 1;
+}
+
+.stock-donut {
+  position: relative;
+  flex: 0 0 132px;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+/* The hole. An inset box-shadow would tint oddly over the gradient. */
+.stock-donut::before {
+  content: '';
+  position: absolute;
+  inset: 26px;
+  background: var(--white);
+  border-radius: 50%;
+}
+
+.stock-donut > div {
+  position: relative;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.stock-donut b {
+  display: block;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.stock-donut small {
+  font-size: 11px;
+  color: var(--muted-strong);
+}
+
+.stock-legend {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.stock-legend-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: 13px;
+}
+
+.stock-legend-row > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--muted-strong);
+}
+
+.stock-legend-swatch {
+  flex: 0 0 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.stock-legend-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stock-legend-row > b {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+/* --------------------------------------------------------------- the ranks */
+
+.stock-ranks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  flex: 1;
+}
+
+.stock-rank-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.stock-rank-head b {
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-rank-track,
+.stock-bar-track {
+  background: var(--stock-track);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.stock-rank-track {
+  height: 8px;
+}
+
+.stock-rank-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--yellow);
+}
+
+/* The in-cell bar under an ingredient's quantity. Narrow on purpose: it is a
+   hint about headroom beside a number that is the real answer. */
+.stock-bar-track {
+  height: 5px;
+  width: 72px;
+  margin-top: 5px;
+  margin-left: auto;
+}
+
+.stock-bar-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tag-ok-ink);
+}
+
+.stock-bar-track.is-low > span {
+  background: var(--tag-low-ink);
+}
+
+.stock-bar-track.is-out > span {
+  background: var(--tag-out-ink);
+}
+
+.stock-subtle {
+  margin-top: auto;
+  padding-top: var(--sp-3);
+  font-size: 12px;
+  color: var(--muted-on-bg);
+}
+
+/* -------------------------------------------------------------- alert rows
+ * V5 puts a thumbnail and a chevron on each warning row. There are no
+ * ingredient images in the data (`image_url` is null everywhere), so the row
+ * leads with its name and the chevron becomes a real link to receiving.
+ */
+
+.stock-alert-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.stock-alert-row:last-of-type {
+  border-bottom: 0;
+}
+
+.stock-alert-row > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.stock-alert-row b {
+  display: block;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.stock-alert-row p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted-strong);
+}
+
+/* ------------------------------------------------------------------- tabs */
+
+.stock-tabs {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.stock-tabs > .is-current {
+  background: var(--yellow);
+  border-color: var(--yellow);
+  color: #243046;
+  font-weight: 600;
+}
+
+/* --------------------------------------------------------- receipt entry
+ * V5 replaces the modal with a page: the receipt and its lines on the left,
+ * the running total and the confirm step on the right. That is the better
+ * shape for the job - typing in a delivery of ten lines inside a dialog
+ * means a scroll container inside a scroll container - so the modal goes.
+ */
+
+.stock-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--sp-5);
+  align-items: start;
+}
+
+.stock-entry-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.stock-entry-side {
+  position: sticky;
+  top: var(--sp-5);
+}
+
+.stock-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+.stock-fields.is-one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.stock-fields.is-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* A form-level problem, set at reading size rather than at the 10px a
+   per-field message uses: it is the one message that stops the submit. */
+.stock-form-error {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--red);
+}
+
+/* The admin shell flags an invalid field by border as well as by message,
+   but scopes that to `.form-field`; the entry table's cells need it too, or
+   the only signal on a bad line is a 10px note. */
+.stock-entry-table input[aria-invalid='true'],
+.stock-entry-table select[aria-invalid='true'] {
+  border-color: var(--red);
+  background: #fffafa;
+}
+
+.stock-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-strong);
+}
+
+.stock-field > input,
+.stock-field > select,
+.stock-field > textarea {
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--ink);
+  padding: 9px 11px;
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--white);
+  width: 100%;
+}
+
+.stock-field > input:read-only {
+  background: var(--stock-head-bg);
+  color: var(--muted-strong);
+}
+
+.stock-field-note {
+  font-weight: 400;
+  color: var(--muted-on-bg);
+}
+
+/* The line table's own inputs sit inside cells, so they are tighter than the
+   header fields but keep the same focus ring. */
+.stock-entry-table input,
+.stock-entry-table select {
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--ink);
+  width: 100%;
+  min-width: 72px;
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--white);
+}
+
+.stock-entry-table .is-figure {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-entry-table td {
+  vertical-align: middle;
+}
+
+.stock-total-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: 13.5px;
+  color: var(--muted-strong);
+  padding: 7px 0;
+}
+
+.stock-total-row b {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.stock-totalbox {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+  padding: 13px 15px;
+  border-radius: var(--r-sm);
+  background: var(--yellow2);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.stock-totalbox strong {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-check {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.stock-check p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted-strong);
+}
+
+.stock-check p:first-of-type {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.stock-entry-actions {
+  display: flex;
+  gap: var(--sp-3);
+}
+
+.stock-entry-actions > * {
+  flex: 1;
+  justify-content: center;
+}
+
+/* --------------------------------------------------------------- responsive
+ * V5's own two steps. The side column drops under the lines at 1250, and
+ * everything goes to one column at 760.
+ */
+
+@media (max-width: 1250px) {
+  .stock-cards.is-six {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stock-dash-top,
+  .stock-dash-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stock-entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stock-entry-side {
+    position: static;
+  }
+
+  .stock-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .stock-cards.is-six,
+  .stock-cards.is-three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stock-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stock-composition {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .stock-donut {
+    align-self: center;
+  }
+
+  .stock-entry-actions {
+    flex-direction: column;
+  }
+
+  /* Touch targets on every control the entry screen adds. */
+  .stock-field > input,
+  .stock-field > select,
+  .stock-field > textarea,
+  .stock-entry-table input,
+  .stock-entry-table select,
+  .stock-tabs > button,
+  .stock-tabs > a {
+    min-height: 44px;
   }
 }

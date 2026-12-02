@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 
 import { useIdentity } from '@/hooks/useIdentity';
-import { useIngredients } from '@/hooks/useInventory';
+import { useIngredients, useStockOverview } from '@/hooks/useInventory';
 import { ApiError } from '@/lib/api-client';
 import {
   INGREDIENT_TYPE_LABELS,
@@ -11,46 +11,76 @@ import {
   updateIngredient,
   type Ingredient,
   type IngredientDraft,
+  type IngredientType,
+  type StockBalance,
   type Unit,
 } from '@/lib/inventory-api';
-import { quantity } from '@/lib/numbers';
-import { canManageMenu } from '@/lib/session-api';
+import { moneyFromString, quantity, unitCost } from '@/lib/numbers';
+import { canManageMenu, canSeeMoney } from '@/lib/session-api';
+import { downloadCsv, fillAgainstMinimum } from '@/lib/stock-view';
 
 import { useAdminData } from '../AdminDataProvider';
-import { IconPlus } from '../icons';
+import { IconDownload, IconPlus } from '../icons';
 import { PageHeading } from '../primitives';
 import { IngredientFormDialog } from '../stock/IngredientFormDialog';
+import { StatusTag, stockState } from '../stock/StatusTag';
 import { StockEmpty, StockError, StockSkeleton } from '../stock/states';
 
 /**
- * What the shop stocks.
+ * What the shop stocks, with what is on the shelf beside it.
  *
- * Shows no quantity: that belongs to the ledger and is on the overview and
- * the ledger screens. Two screens reporting the same stock figure is how
- * they start disagreeing, so this one is deliberately about what a thing IS.
+ * Both numbers come from the one `/stock/balances` read the overview uses,
+ * so there is a single source for stock even though two screens show it.
+ *
+ * V5 groups the list by an ingredient category and puts a photo on each row.
+ * Neither is available: `ingredient_categories` exists as a table with no
+ * endpoint and no rows, and `image_url` is null everywhere with no upload to
+ * fill it. The ingredient's TYPE is real data and answers the same question
+ * one level coarser, so the "Nhóm" column and its filter are driven by that
+ * instead of being left permanently empty.
  */
 export function IngredientsScreen() {
   const identity = useIdentity();
   const { notify } = useAdminData();
-  const { data, status, error, reload } = useIngredients();
+  const catalogue = useIngredients();
+  const shelf = useStockOverview();
   const [query, setQuery] = useState('');
+  const [type, setType] = useState('');
   const [editing, setEditing] = useState<Ingredient | null>(null);
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // `catalog.manage` is the grant that decides what is sold and for how
-  // much; stocking is the same decision one step earlier.
   const canManage = identity !== null && canManageMenu(identity.role);
+  const showMoney = identity !== null && canSeeMoney(identity.role);
 
-  const ingredients = data?.ingredients ?? [];
-  const units = data?.units ?? [];
+  const ingredients = catalogue.data?.ingredients ?? [];
+  const units = catalogue.data?.units ?? [];
+  const balances = shelf.data?.balances ?? [];
+
+  const balanceById = useMemo(
+    () => new Map(balances.map((row) => [row.ingredient_id, row] as const)),
+    [balances],
+  );
   const unitsById = useMemo(() => new Map(units.map((unit) => [unit.id, unit] as const)), [units]);
+
+  // Only the types actually in use, with their counts - a filter listing six
+  // types for a shop that stocks two is a menu of dead ends.
+  const typesInUse = useMemo(() => {
+    const counts = new Map<IngredientType, number>();
+
+    for (const row of ingredients) {
+      counts.set(row.type, (counts.get(row.type) ?? 0) + 1);
+    }
+
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [ingredients]);
 
   const needle = query.trim().toLocaleLowerCase('vi');
   const visible = ingredients.filter(
     (row) =>
-      row.name.toLocaleLowerCase('vi').includes(needle) ||
-      row.code.toLocaleLowerCase('vi').includes(needle),
+      (type === '' || row.type === type) &&
+      (row.name.toLocaleLowerCase('vi').includes(needle) ||
+        row.code.toLocaleLowerCase('vi').includes(needle)),
   );
 
   async function save(draft: IngredientDraft): Promise<void> {
@@ -65,7 +95,8 @@ export function IngredientsScreen() {
       }
       setAdding(false);
       setEditing(null);
-      reload();
+      catalogue.reload();
+      shelf.reload();
     } catch (cause: unknown) {
       // The server's own message, which names the field that clashed - a
       // generic "save failed" would hide "mã này đã tồn tại".
@@ -79,11 +110,42 @@ export function IngredientsScreen() {
     }
   }
 
+  /**
+   * The rows on screen, as a file.
+   *
+   * Built from what is displayed, filter included, rather than from a new
+   * endpoint: the figures are exactly the ones being looked at, and no
+   * server work is needed to be truthful about that.
+   */
+  function exportCsv(): void {
+    const head = ['Mã', 'Tên', 'Loại', 'Đơn vị', 'Tồn kho', 'Tồn tối thiểu'];
+    const rows = visible.map((row) => {
+      const balance = balanceById.get(row.id);
+
+      return [
+        row.code,
+        row.name,
+        INGREDIENT_TYPE_LABELS[row.type],
+        unitsById.get(row.base_unit_id)?.code ?? '',
+        balance === undefined ? '0' : balance.quantity,
+        row.min_stock ?? '',
+        ...(showMoney ? [balance?.average_unit_cost ?? '', balance?.value_amount ?? ''] : []),
+      ];
+    });
+
+    downloadCsv('nguyen-lieu.csv', [
+      showMoney ? [...head, 'Giá vốn TB', 'Giá trị tồn'] : head,
+      ...rows,
+    ]);
+  }
+
+  const status = catalogue.status;
+
   return (
     <div className="stock-screen">
       <PageHeading
-        title="Nguyên liệu"
-        description="Danh mục những thứ cửa hàng mua, giữ và chế biến."
+        title="Danh sách nguyên liệu"
+        description="Quản lý nguyên liệu, theo dõi tồn kho và giá vốn."
         actions={
           canManage ? (
             <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
@@ -94,8 +156,8 @@ export function IngredientsScreen() {
       />
 
       {status === 'error' ? (
-        <StockError message={error} onRetry={reload} />
-      ) : status === 'loading' && data === null ? (
+        <StockError message={catalogue.error} onRetry={catalogue.reload} />
+      ) : status === 'loading' && catalogue.data === null ? (
         <StockSkeleton />
       ) : ingredients.length === 0 ? (
         <StockEmpty title="Chưa có nguyên liệu nào">
@@ -104,16 +166,32 @@ export function IngredientsScreen() {
             : 'Hãy nhờ chủ cửa hàng hoặc quản lý thêm nguyên liệu.'}
         </StockEmpty>
       ) : (
-        <>
-          <div className="search-row">
+        <section className="panel">
+          <div className="stock-toolbar">
             <input
               className="search"
               type="search"
-              placeholder="Tìm tên hoặc mã nguyên liệu..."
+              placeholder="Tìm tên, mã nguyên liệu..."
               aria-label="Tìm nguyên liệu"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
+            <select
+              className="filter"
+              aria-label="Lọc theo loại nguyên liệu"
+              value={type}
+              onChange={(event) => setType(event.target.value)}
+            >
+              <option value="">Tất cả loại · {ingredients.length}</option>
+              {typesInUse.map(([value, count]) => (
+                <option key={value} value={value}>
+                  {INGREDIENT_TYPE_LABELS[value]} · {count}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn" onClick={exportCsv}>
+              <IconDownload size={15} /> Xuất CSV
+            </button>
           </div>
 
           <p className="stock-count" aria-live="polite">
@@ -122,18 +200,21 @@ export function IngredientsScreen() {
 
           {visible.length === 0 ? (
             <StockEmpty title="Không có nguyên liệu nào phù hợp">
-              Thử một từ khoá khác, hoặc xoá ô tìm kiếm.
+              Thử một từ khoá khác, bỏ bộ lọc, hoặc xoá ô tìm kiếm.
             </StockEmpty>
           ) : (
             <div className="table-wrap">
               <table className="data-table stock-table">
                 <thead>
                   <tr>
-                    <th>MÃ</th>
-                    <th>TÊN</th>
-                    <th>PHÂN LOẠI</th>
+                    <th>NGUYÊN LIỆU</th>
+                    <th>LOẠI</th>
                     <th>ĐƠN VỊ</th>
+                    <th>TỒN KHO</th>
                     <th>TỒN TỐI THIỂU</th>
+                    {showMoney ? <th>GIÁ VỐN TB</th> : null}
+                    {showMoney ? <th>GIÁ TRỊ TỒN</th> : null}
+                    <th>TRẠNG THÁI</th>
                     {canManage ? <th /> : null}
                   </tr>
                 </thead>
@@ -142,7 +223,9 @@ export function IngredientsScreen() {
                     <IngredientRow
                       key={row.id}
                       row={row}
+                      balance={balanceById.get(row.id)}
                       unit={unitsById.get(row.base_unit_id)}
+                      showMoney={showMoney}
                       canManage={canManage}
                       onEdit={() => setEditing(row)}
                     />
@@ -151,7 +234,7 @@ export function IngredientsScreen() {
               </table>
             </div>
           )}
-        </>
+        </section>
       )}
 
       {adding || editing !== null ? (
@@ -172,26 +255,42 @@ export function IngredientsScreen() {
 
 function IngredientRow({
   row,
+  balance,
   unit,
+  showMoney,
   canManage,
   onEdit,
 }: {
   readonly row: Ingredient;
+  readonly balance: StockBalance | undefined;
   readonly unit: Unit | undefined;
+  readonly showMoney: boolean;
   readonly canManage: boolean;
   readonly onEdit: () => void;
 }) {
+  const state = balance === undefined ? 'out' : stockState(balance);
+  const fill = balance === undefined ? null : fillAgainstMinimum(balance.quantity, row.min_stock);
+
   return (
     <tr>
       <td>
-        <strong>{row.code}</strong>
-      </td>
-      <td>
         <strong>{row.name}</strong>
-        {row.status === 'ARCHIVED' ? <span className="status gone">Ngừng dùng</span> : null}
+        <small className="cell-sub">{row.code}</small>
       </td>
       <td>{INGREDIENT_TYPE_LABELS[row.type]}</td>
       <td>{unit?.name ?? '—'}</td>
+      <td className="num">
+        {balance === undefined ? '0' : quantity(balance.quantity)}
+        {/* V5's in-cell bar. Decoration over the number beside it, which is
+            why it is hidden from assistive tech: it shows headroom against
+            twice the shop's own minimum, and the status word in the last
+            column is what actually carries the state. */}
+        {fill === null ? null : (
+          <span className={`stock-bar-track is-${state}`} aria-hidden="true">
+            <span style={{ width: `${fill}%` }} />
+          </span>
+        )}
+      </td>
       <td className="num">
         {row.min_stock === null ? (
           // No threshold means this ingredient never warns, and saying so
@@ -199,6 +298,29 @@ function IngredientRow({
           <span className="dim">chưa đặt</span>
         ) : (
           quantity(row.min_stock)
+        )}
+      </td>
+      {showMoney ? (
+        <td className="num">
+          {balance?.average_unit_cost === undefined ? (
+            <span className="dim">—</span>
+          ) : (
+            unitCost(balance.average_unit_cost, balance.base_unit_code)
+          )}
+        </td>
+      ) : null}
+      {showMoney ? (
+        <td className="num">
+          <strong>
+            {balance?.value_amount === undefined ? '—' : moneyFromString(balance.value_amount)}
+          </strong>
+        </td>
+      ) : null}
+      <td>
+        {balance === undefined ? (
+          <span className="stock-tag is-out">Hết hàng</span>
+        ) : (
+          <StatusTag row={balance} />
         )}
       </td>
       {canManage ? (

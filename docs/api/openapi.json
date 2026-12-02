@@ -2286,6 +2286,12 @@
                                                             "null"
                                                         ]
                                                     },
+                                                    "actor_name": {
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
                                                     "note": {
                                                         "type": [
                                                             "string",
@@ -2312,6 +2318,7 @@
                                                     "balance_after",
                                                     "reference_type",
                                                     "reference_id",
+                                                    "actor_name",
                                                     "note",
                                                     "occurred_at",
                                                     "unit_cost",
