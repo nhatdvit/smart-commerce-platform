@@ -3,7 +3,8 @@
 import type { CurrentCustomer, LoyaltyStanding } from '@/lib/auth-api';
 
 import { CartLines, CartTotalsRows } from './CartContents';
-import { IconCart, IconGift, IconLeaf, IconScooter, IconShield, IconTicket } from './icons';
+import { CouponEntry } from './CouponEntry';
+import { IconCart, IconGift, IconLeaf, IconScooter, IconShield } from './icons';
 import type { CartKey, CartLine, CartTotals } from './use-storefront';
 
 interface SidePanelsProps {
@@ -14,7 +15,7 @@ interface SidePanelsProps {
   readonly couponInput: string;
   readonly couponMessage: string;
   readonly onCouponInputChange: (value: string) => void;
-  readonly onApplyCoupon: (code?: string) => void;
+  readonly onApplyCoupon: () => void;
   readonly onChangeQuantity: (key: CartKey, delta: number) => void;
   readonly onClearCart: () => void;
   readonly onCheckout: () => void;
@@ -39,7 +40,7 @@ export function SidePanels({
   onOpenLogin,
 }: SidePanelsProps) {
   return (
-    <aside className="right-column" aria-label="Giỏ hàng và ưu đãi">
+    <aside className="right-column" aria-label="Giỏ hàng và điểm thưởng">
       <div className="panel cart-panel">
         <div className="panel-title">
           <h3>
@@ -54,28 +55,12 @@ export function SidePanels({
           <CartLines lines={lines} onChangeQuantity={onChangeQuantity} />
         </div>
 
-        <div className="coupon-entry">
-          <label htmlFor="couponInput">
-            <IconTicket size={15} /> Mã ưu đãi
-          </label>
-          <div className="coupon-row">
-            <input
-              id="couponInput"
-              placeholder="Nhập mã giảm giá"
-              value={couponInput}
-              onChange={(event) => onCouponInputChange(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  onApplyCoupon();
-                }
-              }}
-            />
-            <button type="button" onClick={() => onApplyCoupon()}>
-              Áp dụng
-            </button>
-          </div>
-          <small>{couponMessage}</small>
-        </div>
+        <CouponEntry
+          value={couponInput}
+          message={couponMessage}
+          onChange={onCouponInputChange}
+          onApply={onApplyCoupon}
+        />
 
         <CartTotalsRows totals={totals} />
 
@@ -124,20 +109,6 @@ export function SidePanels({
             ) : null}
             <button type="button" className="reward-link" onClick={onOpenRewards}>
               Đổi điểm lấy món ngon →
-            </button>
-          </div>
-
-          <div className="panel promo-panel" id="promos">
-            <h3>
-              <IconTicket size={17} /> Ưu đãi hôm nay
-            </h3>
-            <strong>GIẢM 10%</strong>
-            <p>cho đơn từ 100.000đ</p>
-            <span className="promo-badge" aria-hidden="true">
-              <IconTicket size={22} />
-            </span>
-            <button type="button" onClick={() => onApplyCoupon('SANG10')}>
-              Sử dụng ngay →
             </button>
           </div>
         </>

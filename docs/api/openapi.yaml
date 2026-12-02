@@ -700,9 +700,14 @@ paths:
         are Inventory module work (CLAUDE.md section 15 leaves the reservation
         policy open); today only the already-built `is_available` flag is
         checked, answering `OUT_OF_STOCK` for a sold-out item but not for a
-        race on the last one. Likewise, no coupon/discount is applied here yet
-        — Pricing's coupon module has no action that prices an order against
-        one.
+        race on the last one.
+
+        **Discount codes.** `coupon_code` is checked and priced inside the
+        order's own transaction, holding the code's row, so two checkouts
+        cannot both take its last use. A code that does not apply fails the
+        whole order with `COUPON_NOT_APPLICABLE`. Cancelling or expiring the
+        order gives the use back. A bank transfer for a total of zero is
+        refused; there is nothing to transfer.
 
         A guest order answers with a one-time `guest_order_token`, needed for
         every later read of that order. An order is never addressable by id
@@ -735,6 +740,40 @@ paths:
           $ref: '#/components/responses/InvalidStoreContext'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/CheckoutConflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /orders/quote:
+    post:
+      operationId: quoteOrder
+      tags: [Order]
+      summary: Price a basket with a discount code
+      description: |
+        What the code would take off, priced from the live menu. Reserves
+        nothing and uses nothing up: checkout checks the code again. Rate
+        limited per caller so codes cannot be guessed in bulk.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteOrderRequest'
+      responses:
+        '200':
+          description: The code and the totals it produces.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderQuote'
+        '400':
+          $ref: '#/components/responses/InvalidStoreContext'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -3426,6 +3465,7 @@ components:
         - MENU_UNAVAILABLE
         - PAYMENT_ALREADY_CONFIRMED
         - PAYMENT_AMOUNT_MISMATCH
+        - COUPON_NOT_APPLICABLE
         - RATE_LIMITED
         - INTERNAL_ERROR
         - DEPENDENCY_UNAVAILABLE
@@ -4364,8 +4404,8 @@ components:
         redeemed_count:
           type: integer
           description: |
-            Zero for every coupon until checkout starts counting redemptions.
-            Read it as "not counted yet", not as "nobody wanted it".
+            Orders currently using the code. A cancelled or expired order gives
+            its use back.
         remaining_uses:
           type: [integer, 'null']
         starts_at:
@@ -4979,6 +5019,62 @@ components:
             different from the server's total, checkout fails with
             `PRICE_CHANGED` instead of charging a number the customer never
             agreed to. It is a consent check, never an input to pricing.
+        coupon_code:
+          type: [string, 'null']
+          maxLength: 32
+          description: |
+            A discount code, in any case. The server decides whether it applies
+            and what it is worth.
+
+    QuoteOrderRequest:
+      type: object
+      required: [coupon_code, items]
+      additionalProperties: false
+      properties:
+        coupon_code:
+          type: string
+          maxLength: 32
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [menu_item_id, quantity]
+            additionalProperties: false
+            properties:
+              menu_item_id:
+                $ref: '#/components/schemas/Uuid'
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 20
+
+    OrderQuote:
+      type: object
+      required: [coupon, totals]
+      additionalProperties: false
+      properties:
+        coupon:
+          type: object
+          required: [code, description]
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+            description:
+              type: [string, 'null']
+        totals:
+          type: object
+          required: [subtotal, discount, total]
+          additionalProperties: false
+          properties:
+            subtotal:
+              $ref: '#/components/schemas/Money'
+            discount:
+              $ref: '#/components/schemas/Money'
+            total:
+              $ref: '#/components/schemas/Money'
 
     CreateOrderItemRequest:
       type: object

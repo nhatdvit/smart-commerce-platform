@@ -7,6 +7,7 @@ namespace App\Modules\Order\Application\Action;
 use App\Modules\Order\Domain\Contract\OrderRepository;
 use App\Modules\Order\Domain\Entity\Order;
 use App\Modules\Order\Domain\Enum\OrderStatus;
+use App\Modules\Pricing\Application\Action\ApplyCoupon;
 use App\Shared\Application\Audit\AuditEntry;
 use App\Shared\Application\Contract\RecordsAuditTrail;
 use App\Shared\Application\Contract\RecordsDomainEvents;
@@ -50,6 +51,7 @@ final readonly class CancelOrder
         private OrderRepository $orders,
         private RecordsAuditTrail $audit,
         private RecordsDomainEvents $events,
+        private ApplyCoupon $coupons,
     ) {}
 
     public function handle(string $storeId, string $orderId, ?string $actorId, ?string $reason): Order
@@ -82,6 +84,11 @@ final readonly class CancelOrder
             $reason = $this->normalizeReason($reason);
 
             $saved = $this->orders->recordTransition($moved, $order->status, $actorId, $reason);
+
+            // An order that will never be served gives its discount code use back.
+            if ($saved->status === OrderStatus::Cancelled || $saved->status === OrderStatus::Expired) {
+                $this->coupons->release($storeId, $orderId);
+            }
 
             $this->audit->record(
                 AuditEntry::for('order.order.cancel', 'order', $orderId, [

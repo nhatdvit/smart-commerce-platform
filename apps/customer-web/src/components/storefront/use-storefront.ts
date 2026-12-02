@@ -29,6 +29,7 @@ import {
   createOrder,
   newIdempotencyKey,
 } from '@/lib/order-api';
+import { useCoupon } from './use-coupon';
 
 /**
  * Which section of the menu is showing.
@@ -57,6 +58,8 @@ export interface CartTotals {
   readonly count: number;
   readonly discount: number;
   readonly total: number;
+  /** The server is still working out a discount for this basket. */
+  readonly discountPending: boolean;
 }
 
 export type ModalView =
@@ -68,7 +71,6 @@ export type ModalView =
   | { readonly kind: 'order-confirmed'; readonly confirmation: OrderConfirmation };
 
 const FAVORITES_KEY = 'pq-v5-favorites';
-const COUPON_CODES = ['SANG10', 'GIAM5K'] as const;
 
 function readStored(key: string): unknown {
   try {
@@ -85,27 +87,12 @@ function asFavorites(value: unknown): readonly string[] {
   return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
 }
 
-function discountFor(code: string, subtotal: number): number {
-  if (code === 'SANG10' && subtotal >= 100000) {
-    return Math.round(subtotal * 0.1);
-  }
-  if (code === 'GIAM5K' && subtotal >= 50000) {
-    return 5000;
-  }
-
-  return 0;
-}
-
 /**
  * All storefront interaction state.
  *
- * The menu, checkout and a signed-in customer's own profile/loyalty are
- * real. The cart itself (which lines, what quantity) stays in the browser -
- * there is no persisted Cart module yet - and the demo coupon still applies
- * only to the number shown here, never to what checkout actually charges:
- * the server reprices every line from the live menu and knows nothing of a
- * coupon yet (CLAUDE.md section 6, and `CreateOrder`'s own doc comment on
- * the backend).
+ * The menu, checkout, discount codes and a signed-in customer's own
+ * profile/loyalty are real. The cart itself (which lines, what quantity) stays
+ * in the browser - there is no persisted Cart module yet.
  */
 export function useStorefront() {
   const [items, setItems] = useState<readonly MenuItem[]>([]);
@@ -218,10 +205,6 @@ export function useStorefront() {
   const [favorites, setFavorites] = useState<readonly string[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
-  const [coupon, setCoupon] = useState('');
-  const [couponInput, setCouponInput] = useState('');
-  const [couponMessage, setCouponMessage] = useState('Thử mã SANG10 hoặc GIAM5K');
-
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [search, setSearch] = useState('');
 
@@ -282,6 +265,12 @@ export function useStorefront() {
     return result;
   }, [cart, itemsById, cardsByProductId]);
 
+  const orderItems = useMemo(
+    () => lines.map((line) => ({ menuItemId: line.key, quantity: line.quantity })),
+    [lines],
+  );
+  const coupon = useCoupon(orderItems, toast);
+
   const totals = useMemo<CartTotals>(() => {
     let subtotal = 0;
     let count = 0;
@@ -289,10 +278,16 @@ export function useStorefront() {
       subtotal += line.item.price * line.quantity;
       count += line.quantity;
     }
-    const discount = discountFor(coupon, subtotal);
+    const discount = Math.min(coupon.discount, subtotal);
 
-    return { subtotal, count, discount, total: Math.max(0, subtotal - discount) };
-  }, [lines, coupon]);
+    return {
+      subtotal,
+      count,
+      discount,
+      total: subtotal - discount,
+      discountPending: coupon.pending,
+    };
+  }, [lines, coupon.discount, coupon.pending]);
 
   /** Adds a specific sellable variant directly - what the variant picker calls once a choice is made. */
   const addMenuItem = useCallback(
@@ -363,8 +358,8 @@ export function useStorefront() {
       return;
     }
     setCart({});
-    setCoupon('');
-  }, [totals.count]);
+    coupon.reset();
+  }, [totals.count, coupon.reset]);
 
   const toggleFavorite = useCallback((productId: string) => {
     setFavorites((current) =>
@@ -373,36 +368,6 @@ export function useStorefront() {
         : [...current, productId],
     );
   }, []);
-
-  const applyCoupon = useCallback(
-    (rawCode?: string) => {
-      const code = (rawCode ?? couponInput).trim().toUpperCase();
-      if (rawCode !== undefined) {
-        setCouponInput(code);
-      }
-
-      if (code === '') {
-        setCoupon('');
-        setCouponMessage('Đã bỏ mã ưu đãi');
-
-        return;
-      }
-      if (!COUPON_CODES.some((valid) => valid === code)) {
-        setCoupon('');
-        setCouponMessage('Mã không hợp lệ');
-
-        return;
-      }
-
-      setCoupon(code);
-      const applies = discountFor(code, totals.subtotal) > 0;
-      setCouponMessage(
-        applies ? `Đã áp dụng ${code}` : 'Đã nhập mã, nhưng đơn chưa đủ giá trị tối thiểu',
-      );
-      toast(applies ? 'Áp dụng ưu đãi thành công' : 'Chưa đủ điều kiện áp dụng');
-    },
-    [couponInput, totals.subtotal, toast],
-  );
 
   const openCheckout = useCallback(() => {
     if (totals.count === 0) {
@@ -416,12 +381,9 @@ export function useStorefront() {
 
   /**
    * Real checkout: `POST /orders`. The server reprices every line from the
-   * live menu itself (CLAUDE.md section 6) - `expectedTotalAmount` is only
-   * the subtotal, matching what the server will compute with no discount,
-   * delivery fee or tax applied yet, so a stale cart surfaces as
-   * PRICE_CHANGED rather than silently charging a different total. The
-   * demo coupon above is not sent: there is no coupon-pricing action to
-   * call yet (see CreateOrder's own doc comment on the backend).
+   * live menu and works out the discount itself (CLAUDE.md section 6);
+   * `expectedTotalAmount` is only the total the customer was shown, so a stale
+   * cart surfaces as PRICE_CHANGED rather than silently charging another.
    */
   const placeOrder = useCallback(
     async (
@@ -441,24 +403,25 @@ export function useStorefront() {
             contactName,
             contactPhone,
             deliveryAddressLine,
-            items: lines.map((line) => ({ menuItemId: line.key, quantity: line.quantity })),
-            expectedTotalAmount: totals.subtotal,
+            items: orderItems,
+            couponCode: coupon.acceptedCode,
+            expectedTotalAmount: totals.total,
           },
           newIdempotencyKey(),
         );
 
         setCart({});
-        setCoupon('');
-        setCouponInput('');
+        coupon.reset();
         setModal({ kind: 'order-confirmed', confirmation });
         toast('Đặt hàng thành công!');
       } catch (error) {
         setCheckoutError(authErrorMessage(error));
+        coupon.refresh();
       } finally {
         setCheckoutBusy(false);
       }
     },
-    [lines, totals.subtotal, toast],
+    [orderItems, totals.total, coupon.acceptedCode, coupon.reset, coupon.refresh, toast],
   );
 
   /** Demo redemption: a local-only preview against the real balance, never sent to the server. */
@@ -586,8 +549,8 @@ export function useStorefront() {
     lines,
     totals,
     favorites,
-    couponInput,
-    couponMessage,
+    couponInput: coupon.input,
+    couponMessage: coupon.message,
     categoryFilter,
     search,
     modal,
@@ -604,7 +567,7 @@ export function useStorefront() {
     loyaltyBalance,
     checkoutBusy,
     checkoutError,
-    setCouponInput,
+    setCouponInput: coupon.setInput,
     setCategoryFilter,
     setSearch,
     setModal,
@@ -615,7 +578,7 @@ export function useStorefront() {
     changeQuantity,
     clearCart,
     toggleFavorite,
-    applyCoupon,
+    applyCoupon: coupon.apply,
     openCheckout,
     placeOrder,
     redeemReward,

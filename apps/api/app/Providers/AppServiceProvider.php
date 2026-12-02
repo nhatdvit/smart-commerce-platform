@@ -154,6 +154,12 @@ final class AppServiceProvider extends ServiceProvider
             (int) config('commerce.rate_limits.write_per_minute', 20),
         )->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
 
+        // A cart asks again whenever it changes, so this is looser than a
+        // write, and still far too slow to try codes at random.
+        RateLimiter::for('coupon-quote', static fn (Request $request): Limit => Limit::perMinute(
+            (int) config('commerce.rate_limits.coupon_quote_per_minute'),
+        )->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
+
         // Authentication is limited per credential AND per IP, so neither a
         // single account nor a single host can be brute-forced cheaply. The
         // credential is whichever identity field the attempt sent - a phone

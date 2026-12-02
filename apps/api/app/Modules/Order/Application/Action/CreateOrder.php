@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Modules\Order\Application\Action;
 
-use App\Modules\Menu\Application\ComposeTodayMenu;
-use App\Modules\Menu\Application\DTO\MenuItemView;
 use App\Modules\Order\Application\DTO\CreateOrderInput;
 use App\Modules\Order\Application\DTO\CreateOrderResult;
-use App\Modules\Order\Domain\Entity\OrderItem as OrderItemEntity;
+use App\Modules\Order\Application\PriceOrderLines;
 use App\Modules\Order\Domain\Enum\OrderStatus;
 use App\Modules\Order\Domain\ValueObject\OrderContact;
 use App\Modules\Order\Domain\ValueObject\OrderTotals;
@@ -19,6 +17,7 @@ use App\Modules\Payment\Application\Action\GenerateBankTransferInstructions;
 use App\Modules\Payment\Application\Action\InitiatePayment;
 use App\Modules\Payment\Domain\Contract\PaymentMethodRepository;
 use App\Modules\Payment\Domain\Enum\PaymentMethod;
+use App\Modules\Pricing\Application\Action\ApplyCoupon;
 use App\Shared\Domain\Exception\BusinessRuleViolation;
 use App\Shared\Presentation\Http\ErrorCode;
 use Carbon\CarbonImmutable;
@@ -41,10 +40,6 @@ use Illuminate\Support\Str;
  *     would prevent overselling the last portion are Inventory module work
  *     that does not exist yet (CLAUDE.md section 15 leaves the reservation
  *     policy open); only the already-built `is_available` flag is checked.
- *   - No discount/coupon application. Pricing's coupon module validates and
- *     stores codes but has no action that prices an order against one yet;
- *     wiring that in here would invent the resolution policy CLAUDE.md
- *     section 15 leaves open (stacking, minimum spend enforcement point).
  *   - No persisted Cart. The designed contract is cart-based
  *     (`POST /carts` -> `POST /carts/{cart}/items` -> `POST /orders`), but no
  *     Cart module exists; this accepts line items directly, which is the
@@ -56,7 +51,8 @@ use Illuminate\Support\Str;
 final readonly class CreateOrder
 {
     public function __construct(
-        private ComposeTodayMenu $todayMenu,
+        private PriceOrderLines $priceLines,
+        private ApplyCoupon $coupons,
         private PaymentMethodRepository $paymentMethods,
         private InitiatePayment $initiatePayment,
         private GenerateBankTransferInstructions $generateBankTransferInstructions,
@@ -66,32 +62,7 @@ final readonly class CreateOrder
     {
         $this->assertPaymentMethodEnabled($storeId, $input->paymentMethod);
 
-        $menu = $this->todayMenu->forStore($storeId);
-
-        if ($menu === null) {
-            throw new BusinessRuleViolation(ErrorCode::ResourceNotFound, 'No menu is currently available');
-        }
-
-        $byMenuItemId = [];
-        foreach ($menu->items as $view) {
-            if ($view->item->id !== null) {
-                $byMenuItemId[$view->item->id] = $view;
-            }
-        }
-
-        $lines = $this->priceLines($input->items, $byMenuItemId);
-        $totals = OrderTotals::fromLines($lines);
-
-        if ($input->expectedTotalAmount !== null && ! $input->expectedTotalAmount->equals($totals->total)) {
-            throw new BusinessRuleViolation(
-                ErrorCode::PriceChanged,
-                'The order total has changed since it was last shown',
-                [[
-                    'field' => 'expected_total_amount',
-                    'message' => 'Giá đơn hàng đã thay đổi, vui lòng kiểm tra lại giỏ hàng.',
-                ]],
-            );
-        }
+        $lines = $this->priceLines->handle($storeId, $input->items);
 
         $contact = OrderContact::create($input->contactName, $input->contactPhone, $input->contactEmail);
         $now = CarbonImmutable::now();
@@ -103,12 +74,28 @@ final readonly class CreateOrder
             $input,
             $contact,
             $lines,
-            $totals,
             $status,
             $orderCode,
             $now,
             $customerId,
         ): CreateOrderResult {
+            // Priced in here because claiming a code locks its row until the
+            // order that uses it is committed.
+            $coupon = $input->couponCode === null || trim($input->couponCode) === ''
+                ? null
+                : $this->coupons->claim($storeId, $input->couponCode, OrderTotals::fromLines($lines)->subtotal);
+            $totals = OrderTotals::fromLines($lines, $coupon?->discount);
+
+            $this->assertPriceWasAgreed($input, $totals);
+
+            if ($input->paymentMethod === PaymentMethod::BankTransfer && $totals->total->isZero()) {
+                throw new BusinessRuleViolation(
+                    ErrorCode::ValidationFailed,
+                    'There is nothing to transfer for a free order',
+                    [['field' => 'payment_method', 'message' => 'Đơn 0đ không cần chuyển khoản, vui lòng chọn tiền mặt.']],
+                );
+            }
+
             $guestAccessToken = $customerId === null ? Str::random(40) : null;
 
             /** @var OrderModel $order */
@@ -157,6 +144,10 @@ final readonly class CreateOrder
                 ]);
             }
 
+            if ($coupon !== null) {
+                $this->coupons->redeem($storeId, $coupon, (string) $order->id);
+            }
+
             OrderStatusChangeModel::query()->create([
                 'store_id' => $storeId,
                 'order_id' => $order->id,
@@ -192,51 +183,21 @@ final readonly class CreateOrder
         });
     }
 
-    /**
-     * @param  list<\App\Modules\Order\Application\DTO\CreateOrderLineInput>  $requested
-     * @param  array<string, MenuItemView>  $byMenuItemId
-     * @return list<OrderItemEntity>
-     */
-    private function priceLines(array $requested, array $byMenuItemId): array
+    /** Against the total after any discount: that is the number the customer was shown. */
+    private function assertPriceWasAgreed(CreateOrderInput $input, OrderTotals $totals): void
     {
-        $lines = [];
-
-        foreach ($requested as $sortOrder => $line) {
-            $view = $byMenuItemId[$line->menuItemId] ?? null;
-
-            if ($view === null) {
-                throw new BusinessRuleViolation(
-                    ErrorCode::MenuUnavailable,
-                    'An item in the cart is no longer on the menu',
-                    [['field' => sprintf('items.%d.menu_item_id', $sortOrder), 'message' => 'Món này không còn trong thực đơn.']],
-                );
-            }
-
-            if (! $view->item->isAvailable) {
-                throw new BusinessRuleViolation(
-                    ErrorCode::OutOfStock,
-                    'An item in the cart is sold out',
-                    [[
-                        'field' => sprintf('items.%d.menu_item_id', $sortOrder),
-                        'message' => sprintf('"%s" hiện đã hết.', $view->variant->productName),
-                    ]],
-                );
-            }
-
-            $lines[] = OrderItemEntity::create(
-                id: null,
-                productId: $view->variant->productId,
-                variantId: $view->variant->variantId,
-                productName: $view->variant->productName,
-                variantName: $view->variant->variantName,
-                quantity: $line->quantity,
-                unitPrice: $view->item->price,
-                sortOrder: $sortOrder,
-                note: $line->note,
-            );
+        if ($input->expectedTotalAmount === null || $input->expectedTotalAmount->equals($totals->total)) {
+            return;
         }
 
-        return $lines;
+        throw new BusinessRuleViolation(
+            ErrorCode::PriceChanged,
+            'The order total has changed since it was last shown',
+            [[
+                'field' => 'expected_total_amount',
+                'message' => 'Giá đơn hàng đã thay đổi, vui lòng kiểm tra lại giỏ hàng.',
+            ]],
+        );
     }
 
     private function assertPaymentMethodEnabled(string $storeId, PaymentMethod $method): void

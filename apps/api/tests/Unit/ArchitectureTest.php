@@ -103,6 +103,18 @@ arch('the payment module does not depend on the order module')
     ->expect('App\Modules\Payment')
     ->not->toUse('App\Modules\Order');
 
+arch('the order module applies discounts only through pricing application services')
+    ->expect('App\Modules\Order')
+    ->not->toUse([
+        'App\Modules\Pricing\Domain',
+        'App\Modules\Pricing\Infrastructure',
+        'App\Modules\Pricing\Presentation',
+    ]);
+
+arch('the pricing module does not depend on the order module')
+    ->expect('App\Modules\Pricing')
+    ->not->toUse('App\Modules\Order');
+
 /*
  * Order reads other modules only through their application services.
  *

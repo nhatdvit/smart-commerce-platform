@@ -63,6 +63,7 @@ return [
     'rate_limits' => [
         'read_per_minute' => (int) env('COMMERCE_RATE_LIMIT_READ', 120),
         'write_per_minute' => (int) env('COMMERCE_RATE_LIMIT_WRITE', 20),
+        'coupon_quote_per_minute' => (int) env('COMMERCE_RATE_LIMIT_COUPON_QUOTE', 60),
     ],
 
     /*

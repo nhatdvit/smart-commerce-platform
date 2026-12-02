@@ -5,7 +5,6 @@ import Link from 'next/link';
 
 import type { CurrentCustomer, LoyaltyStanding } from '@/lib/auth-api';
 import type { MenuProductCard } from '@/lib/menu-api';
-import { money } from '@/lib/money';
 import { type FulfillmentType, type OrderConfirmation, type PaymentMethod } from '@/lib/order-api';
 import { ORDER_STATUS_LABELS } from '@/lib/order-status-labels';
 
@@ -21,6 +20,7 @@ import {
 } from './icons';
 import { ProductDialog } from './ProductDialog';
 import { BankTransferPanel, CopyButton, TransferReportForm } from './payment-widgets';
+import { CartTotalsRows } from './CartContents';
 import type { CartTotals, ModalView } from './use-storefront';
 
 /**
@@ -183,8 +183,13 @@ function CheckoutForm({
         </select>
       </div>
       {error === '' ? null : <p className="notice">{error}</p>}
-      <div className="modal-total">{money(totals.subtotal)}</div>
-      <button className="btn btn-yellow" type="button" disabled={busy} onClick={submit}>
+      <CartTotalsRows totals={totals} />
+      <button
+        className="btn btn-yellow"
+        type="button"
+        disabled={busy || totals.discountPending}
+        onClick={submit}
+      >
         {busy ? 'Đang xử lý...' : 'Xác nhận đặt món →'}
       </button>
     </>

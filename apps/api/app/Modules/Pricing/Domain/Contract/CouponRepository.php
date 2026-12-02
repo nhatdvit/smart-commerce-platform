@@ -22,6 +22,12 @@ interface CouponRepository
     /** Null when the code does not exist, or belongs to another store. */
     public function findInStore(string $storeId, string $couponId): ?Coupon;
 
+    /** By what a customer typed, in any case. Null when this store has no such code. */
+    public function findByCode(string $storeId, string $code): ?Coupon;
+
+    /** The same, holding the row until the surrounding transaction ends. */
+    public function lockByCode(string $storeId, string $code): ?Coupon;
+
     /**
      * A page of this store's codes, newest first.
      *
