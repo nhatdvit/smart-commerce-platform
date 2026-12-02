@@ -2680,3 +2680,25 @@ body {
     flex-direction: row;
   }
 }
+
+/* A dish without a photo: see ProductPlaceholder. */
+.photo-fallback {
+  display: grid;
+  place-items: center;
+  background: #f7f4e9;
+  color: #b08a2e;
+}
+.photo-fallback.is-card {
+  width: 100%;
+  height: 100%;
+}
+.photo-fallback.is-thumb {
+  width: 66px;
+  height: 66px;
+  border-radius: 10px;
+}
+.photo-fallback.is-modal {
+  width: 100%;
+  height: 160px;
+  border-radius: 12px;
+}

@@ -532,9 +532,9 @@ function IconComboThumb({ size }: IconProps) {
 }
 
 /**
- * Renders the thumbnail icon a dish is tagged with, falling back to the gift
- * box for anything the server sends that is not one of the known names - a
- * category this storefront does not know about yet must still show something.
+ * Renders the thumbnail icon a dish is tagged with, falling back to a plain
+ * dish for no name, or one this storefront does not know yet. Not the gift
+ * box: that reads as a promotion on something that is just a dish.
  */
 export function FoodIcon({ name, size }: { readonly name: string | null } & IconProps) {
   switch (name) {
@@ -548,7 +548,9 @@ export function FoodIcon({ name, size }: { readonly name: string | null } & Icon
       return <IconDrinkThumb size={size} />;
     case 'combo':
       return <IconComboThumb size={size} />;
-    default:
+    case 'gift':
       return <IconGift size={size} />;
+    default:
+      return <IconDish size={size} />;
   }
 }
