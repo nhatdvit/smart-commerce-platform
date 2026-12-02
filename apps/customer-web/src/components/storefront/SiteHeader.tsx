@@ -4,15 +4,7 @@ import type { ReactNode } from 'react';
 
 import type { CurrentCustomer } from '@/lib/auth-api';
 
-import {
-  IconCart,
-  IconHome,
-  IconMenuList,
-  IconSearch,
-  IconStar,
-  IconTicket,
-  IconUser,
-} from './icons';
+import { IconCart, IconHome, IconMenuList, IconSearch, IconStar, IconUser } from './icons';
 import { scrollToSection, scrollToTop } from './scroll';
 
 // "Đặt trước" (preorder) is left out: that is Phase 2 scope (CLAUDE.md
@@ -24,7 +16,6 @@ const NAV_ITEMS: readonly {
 }[] = [
   { label: 'Trang chủ', target: 'top', icon: <IconHome size={16} /> },
   { label: 'Thực đơn', target: 'menu', icon: <IconMenuList size={16} /> },
-  { label: 'Ưu đãi', target: 'promos', icon: <IconTicket size={16} /> },
   { label: 'Tích điểm', target: 'rewards', icon: <IconStar size={16} /> },
 ];
 

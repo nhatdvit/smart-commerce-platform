@@ -129,12 +129,7 @@ export function StorefrontApp() {
           couponInput={store.couponInput}
           couponMessage={store.couponMessage}
           onCouponInputChange={store.setCouponInput}
-          onApplyCoupon={(code) => {
-            store.applyCoupon(code);
-            if (code !== undefined) {
-              store.toast(`Đã chọn mã ${code}`);
-            }
-          }}
+          onApplyCoupon={store.applyCoupon}
           onChangeQuantity={store.changeQuantity}
           onClearCart={store.clearCart}
           onCheckout={store.openCheckout}
@@ -216,6 +211,10 @@ export function StorefrontApp() {
         <CartDrawer
           lines={store.lines}
           totals={store.totals}
+          couponInput={store.couponInput}
+          couponMessage={store.couponMessage}
+          onCouponInputChange={store.setCouponInput}
+          onApplyCoupon={store.applyCoupon}
           onChangeQuantity={store.changeQuantity}
           onCheckout={store.openCheckout}
           onClose={store.closeLayers}

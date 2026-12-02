@@ -29,5 +29,7 @@ final readonly class CreateOrderInput
         public array $items,
         /** A consent check against the price the client last showed, never an input to pricing. */
         public ?Money $expectedTotalAmount,
+        /** As typed. Pricing decides whether it applies and what it is worth. */
+        public ?string $couponCode = null,
     ) {}
 }

@@ -2937,6 +2937,118 @@
                 }
             }
         },
+        "/orders/quote": {
+            "post": {
+                "operationId": "orders.quote",
+                "tags": [
+                    "OrderQuote"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/QuoteOrderRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "coupon": {
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string"
+                                                },
+                                                "description": {
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "code",
+                                                "description"
+                                            ]
+                                        },
+                                        "totals": {
+                                            "type": "object",
+                                            "properties": {
+                                                "subtotal": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "amount": {
+                                                            "type": "string"
+                                                        },
+                                                        "currency": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "amount",
+                                                        "currency"
+                                                    ]
+                                                },
+                                                "discount": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "amount": {
+                                                            "type": "string"
+                                                        },
+                                                        "currency": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "amount",
+                                                        "currency"
+                                                    ]
+                                                },
+                                                "total": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "amount": {
+                                                            "type": "string"
+                                                        },
+                                                        "currency": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "amount",
+                                                        "currency"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "subtotal",
+                                                "discount",
+                                                "total"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "coupon",
+                                        "totals"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/media/products/{store}/{file}": {
             "get": {
                 "operationId": "media.product-image",
@@ -3837,6 +3949,13 @@
                         ],
                         "description": "A decimal string, matching Money's own transport format - never\nan input to pricing, only a consent check against it.",
                         "pattern": "^\\d+$"
+                    },
+                    "coupon_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 32
                     }
                 },
                 "required": [
@@ -5101,6 +5220,43 @@
                     "items"
                 ],
                 "title": "PurchaseReceiptResource"
+            },
+            "QuoteOrderRequest": {
+                "type": "object",
+                "properties": {
+                    "coupon_code": {
+                        "type": "string",
+                        "maxLength": 32
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "menu_item_id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "quantity": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 20
+                                }
+                            },
+                            "required": [
+                                "menu_item_id",
+                                "quantity"
+                            ]
+                        },
+                        "minItems": 1,
+                        "maxItems": 50
+                    }
+                },
+                "required": [
+                    "coupon_code",
+                    "items"
+                ],
+                "title": "QuoteOrderRequest"
             },
             "RedeemRewardRequest": {
                 "type": "object",

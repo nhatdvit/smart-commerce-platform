@@ -22,6 +22,7 @@ export interface CreateOrderInput {
   readonly deliveryAddressLine?: string;
   readonly note?: string;
   readonly items: readonly CreateOrderLine[];
+  readonly couponCode?: string;
   /** A consent check against the server's own total - never an input to pricing. */
   readonly expectedTotalAmount: number;
 }
@@ -197,6 +198,29 @@ export async function getOrderPayment(
   return toOrderPayment(data);
 }
 
+export interface CouponQuote {
+  readonly code: string;
+  readonly discount: number;
+}
+
+interface ApiOrderQuote {
+  readonly coupon: { readonly code: string };
+  readonly totals: { readonly discount: ApiMoney };
+}
+
+/** What the server would take off this basket. Uses nothing up. */
+export async function quoteOrder(
+  couponCode: string,
+  items: readonly CreateOrderLine[],
+): Promise<CouponQuote> {
+  const data = await api.post<ApiOrderQuote>('/orders/quote', {
+    coupon_code: couponCode,
+    items: items.map((line) => ({ menu_item_id: line.menuItemId, quantity: line.quantity })),
+  });
+
+  return { code: data.coupon.code, discount: toAmount(data.totals.discount) };
+}
+
 /** A fresh key for one checkout attempt - a new one per submit, including a retry after a genuine failure. */
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
@@ -220,6 +244,7 @@ export async function createOrder(
       ...(line.note === undefined ? {} : { note: line.note }),
     })),
     expected_total_amount: String(input.expectedTotalAmount),
+    ...(input.couponCode === undefined ? {} : { coupon_code: input.couponCode }),
   };
 
   const data = await api.post<ApiOrderCreated>('/orders', body, {

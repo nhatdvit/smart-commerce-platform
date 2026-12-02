@@ -47,6 +47,8 @@ enum ErrorCode: string
     case MenuUnavailable = 'MENU_UNAVAILABLE';
     case PaymentAlreadyConfirmed = 'PAYMENT_ALREADY_CONFIRMED';
     case PaymentAmountMismatch = 'PAYMENT_AMOUNT_MISMATCH';
+    /** Unknown, expired, used up, or the order does not qualify. */
+    case CouponNotApplicable = 'COUPON_NOT_APPLICABLE';
 
     // 429
     case RateLimited = 'RATE_LIMITED';
@@ -59,7 +61,8 @@ enum ErrorCode: string
     public function httpStatus(): int
     {
         return match ($this) {
-            self::ValidationFailed => 422,
+            self::ValidationFailed,
+            self::CouponNotApplicable => 422,
             self::InvalidStoreContext => 400,
             self::Unauthenticated => 401,
             self::Forbidden, self::StoreScopeDenied => 403,

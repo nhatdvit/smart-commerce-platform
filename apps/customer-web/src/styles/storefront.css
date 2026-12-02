@@ -84,7 +84,6 @@ select:focus-visible {
  */
 #menu,
 #categories,
-#promos,
 #rewards {
   scroll-margin-top: 96px;
 }
@@ -637,29 +636,6 @@ select:focus-visible {
   padding: 0;
   color: #0860cc;
   font-weight: 800;
-}
-.promo-panel {
-  background: linear-gradient(125deg, #fff8e5, #ffe0cf);
-}
-.promo-panel h3 {
-  margin-bottom: 9px;
-}
-.promo-panel > strong {
-  display: block;
-  font-size: 27px;
-  color: #ad0d0a;
-}
-.promo-panel p {
-  margin: 0 0 12px;
-  color: #9e180d;
-  font-weight: 800;
-}
-.promo-panel button {
-  border: 1px solid #f6ad00;
-  border-radius: 25px;
-  background: #fff8ef;
-  padding: 8px 15px;
-  font-weight: 700;
 }
 .trust-panel {
   display: flex;
@@ -1552,8 +1528,8 @@ body {
  * it. The markup now matches: see StorefrontApp.tsx.
  *
  * Deviation: the delivered `.cart-panel{position:sticky;top:84px}` is
- * dropped. Cart, loyalty, promo and trust are four stacked panels in the
- * same column, so a sticky first panel rides over the other three as the
+ * dropped. Cart, loyalty and trust are stacked panels in the
+ * same column, so a sticky first panel rides over the others as the
  * page scrolls rather than leaving room for them - visible on first
  * scroll, not on the static mock. The cart panel scrolls in flow instead.
  * ================================================================
@@ -1744,24 +1720,6 @@ body {
 .panel {
   border-radius: 18px;
   padding: 18px;
-}
-.promo-panel {
-  position: relative;
-  background: #fff4d9;
-  overflow: hidden;
-}
-.promo-badge {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: #ffe2a8;
-  color: #ad6a00;
-  display: grid;
-  place-items: center;
-  transform: rotate(-12deg);
 }
 .trust-panel {
   background: #eef3fa;
@@ -2680,6 +2638,24 @@ body {
     grid-column: 1;
     flex-direction: row;
   }
+}
+
+/* In the drawer the code field is a finger target; 16px keeps iOS from zooming in. */
+.drawer .coupon-entry {
+  margin: 12px 0;
+  border-top: 0;
+  padding-top: 0;
+}
+.drawer .coupon-row input {
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+.drawer .coupon-row button {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding-inline: 16px;
+  white-space: nowrap;
 }
 
 /* A dish without a photo: see ProductPlaceholder. */

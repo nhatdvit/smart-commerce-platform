@@ -1,12 +1,17 @@
 'use client';
 
 import { CartLines, CartTotalsRows } from './CartContents';
+import { CouponEntry } from './CouponEntry';
 import { IconCart } from './icons';
 import type { CartKey, CartLine, CartTotals } from './use-storefront';
 
 interface CartDrawerProps {
   readonly lines: readonly CartLine[];
   readonly totals: CartTotals;
+  readonly couponInput: string;
+  readonly couponMessage: string;
+  readonly onCouponInputChange: (value: string) => void;
+  readonly onApplyCoupon: () => void;
   readonly onChangeQuantity: (key: CartKey, delta: number) => void;
   readonly onCheckout: () => void;
   readonly onClose: () => void;
@@ -16,6 +21,10 @@ interface CartDrawerProps {
 export function CartDrawer({
   lines,
   totals,
+  couponInput,
+  couponMessage,
+  onCouponInputChange,
+  onApplyCoupon,
   onChangeQuantity,
   onCheckout,
   onClose,
@@ -32,6 +41,12 @@ export function CartDrawer({
       </div>
       <div>
         <CartLines lines={lines} onChangeQuantity={onChangeQuantity} />
+        <CouponEntry
+          value={couponInput}
+          message={couponMessage}
+          onChange={onCouponInputChange}
+          onApply={onApplyCoupon}
+        />
         <CartTotalsRows totals={totals} alwaysShowDiscount />
         <button
           type="button"

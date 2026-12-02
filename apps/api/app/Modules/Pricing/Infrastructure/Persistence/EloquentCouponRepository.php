@@ -31,6 +31,23 @@ final class EloquentCouponRepository implements CouponRepository
         return $row === null ? null : $this->toEntity($row);
     }
 
+    public function findByCode(string $storeId, string $code): ?Coupon
+    {
+        $row = $this->baseQuery($storeId)->where('code', strtoupper(trim($code)))->first();
+
+        return $row === null ? null : $this->toEntity($row);
+    }
+
+    public function lockByCode(string $storeId, string $code): ?Coupon
+    {
+        $row = $this->baseQuery($storeId)
+            ->where('code', strtoupper(trim($code)))
+            ->lockForUpdate()
+            ->first();
+
+        return $row === null ? null : $this->toEntity($row);
+    }
+
     public function paginate(string $storeId, CouponCriteria $criteria): array
     {
         $limit = max(1, min($criteria->limit, self::MAX_LIMIT));
