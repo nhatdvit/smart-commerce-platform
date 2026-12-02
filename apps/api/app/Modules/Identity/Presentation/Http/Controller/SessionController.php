@@ -104,6 +104,30 @@ final class SessionController extends Controller
         return (new CurrentUserResource($user, $this->storeNames($user)))->response();
     }
 
+    /**
+     * `GET /session`: who, if anyone, this browser is signed in as.
+     *
+     * The storefront asks on every first load, and most of its visitors are
+     * guests. To it "nobody" is an ordinary answer rather than a refusal, and
+     * a 401 here would be logged as an error in every guest's console. Reads
+     * the same guard as `GET /me`, which stays strict for callers that
+     * require a signed-in principal.
+     */
+    public function current(Request $request): JsonResponse
+    {
+        $user = $request->user('sanctum');
+
+        if (! $user instanceof User) {
+            return new JsonResponse(['user' => null]);
+        }
+
+        $user->load(['globalRoles', 'storeMemberships.role']);
+
+        return new JsonResponse([
+            'user' => new CurrentUserResource($user, $this->storeNames($user)),
+        ]);
+    }
+
     /** Idempotent: calling it twice, or with a session already gone, is not an error. */
     public function logout(Request $request): JsonResponse
     {
