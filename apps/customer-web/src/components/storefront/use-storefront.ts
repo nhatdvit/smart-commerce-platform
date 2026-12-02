@@ -60,8 +60,7 @@ export interface CartTotals {
 }
 
 export type ModalView =
-  | { readonly kind: 'variants'; readonly productId: string }
-  | { readonly kind: 'photo'; readonly productId: string }
+  | { readonly kind: 'product'; readonly productId: string }
   | { readonly kind: 'checkout' }
   | { readonly kind: 'rewards' }
   | { readonly kind: 'login' }
@@ -297,20 +296,20 @@ export function useStorefront() {
 
   /** Adds a specific sellable variant directly - what the variant picker calls once a choice is made. */
   const addMenuItem = useCallback(
-    (menuItemId: string) => {
+    (menuItemId: string, quantity = 1) => {
       const item = itemsById.get(menuItemId);
 
       if (item === undefined) {
         return;
       }
 
-      setCart((current) => ({ ...current, [menuItemId]: (current[menuItemId] ?? 0) + 1 }));
+      setCart((current) => ({ ...current, [menuItemId]: (current[menuItemId] ?? 0) + quantity }));
       toast(`Đã thêm ${item.productName} vào giỏ hàng`);
     },
     [itemsById, toast],
   );
 
-  /** Adds a dish card: straight to the cart with one option, or opens the picker with more than one. */
+  /** Adds a dish card: straight to the cart with one option, or opens the dish to choose with more than one. */
   const addToCart = useCallback(
     (card: MenuProductCard) => {
       const [onlyOption] = card.options;
@@ -323,7 +322,21 @@ export function useStorefront() {
 
         return;
       }
-      setModal({ kind: 'variants', productId: card.productId });
+      setModal({ kind: 'product', productId: card.productId });
+    },
+    [addMenuItem],
+  );
+
+  /**
+   * "Mua ngay": into the cart, then straight to checkout. Does not go through
+   * `openCheckout`, whose empty-cart guard still sees the cart from before
+   * this add. Checkout covers the whole cart, not only this dish.
+   */
+  const buyNow = useCallback(
+    (menuItemId: string, quantity: number) => {
+      addMenuItem(menuItemId, quantity);
+      setDrawerOpen(false);
+      setModal({ kind: 'checkout' });
     },
     [addMenuItem],
   );
@@ -598,6 +611,7 @@ export function useStorefront() {
     setDrawerOpen,
     addToCart,
     addMenuItem,
+    buyNow,
     changeQuantity,
     clearCart,
     toggleFavorite,

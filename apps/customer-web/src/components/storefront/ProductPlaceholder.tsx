@@ -6,7 +6,7 @@ interface ProductPlaceholderProps {
   readonly categorySlug: string | null;
   readonly size: number;
   /** Which square it stands in for; sets the box it is centred inside. */
-  readonly variant: 'card' | 'thumb' | 'modal';
+  readonly variant: 'card' | 'thumb' | 'detail';
 }
 
 /**

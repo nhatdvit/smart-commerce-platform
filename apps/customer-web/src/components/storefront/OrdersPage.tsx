@@ -248,7 +248,7 @@ function OrderCard({
       <div className="order-info">
         <div className="order-id">{order.orderCode}</div>
         <small>
-          <IconCalendar size={13} /> Đặt lúc {timeLabel(placedAt)} · {formatOrderDate(placedAt)}
+          <IconCalendar size={13} /> Đặt lúc {formatOrderDate(placedAt)}
         </small>
         <div className="order-payline">
           {order.paymentMethod === 'BANK_TRANSFER' ? 'VietQR' : 'Tiền mặt'}
@@ -267,14 +267,12 @@ function OrderCard({
           </div>
           <div className="order-step">Hoàn thành</div>
         </div>
-      ) : (
-        <div className="order-product">
-          {order.items.slice(0, 1).map((item) => (
-            <FoodIcon key={item.productName} name={null} size={28} />
-          ))}
-          <b>{order.items.map((item) => `${item.productName} ×${item.quantity}`).join(', ')}</b>
-        </div>
-      )}
+      ) : null}
+
+      <div className={group === 'confirmed' ? 'order-product is-narrow-only' : 'order-product'}>
+        <FoodIcon name={null} size={28} />
+        <b>{order.items.map((item) => `${item.productName} ×${item.quantity}`).join(', ')}</b>
+      </div>
 
       <div className="order-total">
         <small>Tổng tiền</small>
@@ -456,6 +454,8 @@ function DetailModal({ order, onClose }: DetailModalProps) {
     order.paymentStatus === null
       ? '—'
       : (PAYMENT_LABELS[order.paymentStatus] ?? order.paymentStatus);
+  const paymentTone =
+    order.paymentStatus === null ? 'unpaid' : (PAYMENT_TONE[order.paymentStatus] ?? 'unpaid');
 
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label="Chi tiết đơn hàng">
@@ -465,21 +465,53 @@ function DetailModal({ order, onClose }: DetailModalProps) {
           ✕
         </button>
       </div>
-      <p>
-        <strong>{order.orderCode}</strong> · {ORDER_STATUS_LABELS[order.status] ?? order.status}
-      </p>
-      <p className="modal-note">{formatOrderDate(order.placedAt ?? order.createdAt)}</p>
-      <p>{order.items.map((item) => `${item.productName} ×${item.quantity}`).join(', ')}</p>
-      <p>Phương thức: {order.paymentMethod === 'BANK_TRANSFER' ? 'VietQR' : 'Tiền mặt'}</p>
-      <p>
-        Tổng tiền: <strong>{money(order.total)}</strong>
-      </p>
-      <p>Thanh toán: {paymentLabel}</p>
-      <div className="modal-actions">
-        <button type="button" className="btn" onClick={onClose}>
-          Đóng
-        </button>
+
+      <div className="od-head">
+        <div>
+          <strong>{order.orderCode}</strong>
+          <small>{formatOrderDate(order.placedAt ?? order.createdAt)}</small>
+        </div>
+        <span className={`badge od-status tone-${groupFor(order.status)}`}>
+          {ORDER_STATUS_LABELS[order.status] ?? order.status}
+        </span>
       </div>
+
+      <ul className="od-items">
+        {order.items.map((item, index) => (
+          <li key={`${item.productName}-${item.variantName}-${index}`}>
+            <span>
+              {item.productName}
+              <small>{item.variantName}</small>
+            </span>
+            <b>×{item.quantity}</b>
+          </li>
+        ))}
+      </ul>
+
+      <dl className="od-facts">
+        <div>
+          <dt>Nhận hàng</dt>
+          <dd>{order.fulfillmentType === 'DELIVERY' ? 'Giao tận nơi' : 'Đến lấy'}</dd>
+        </div>
+        <div>
+          <dt>Phương thức</dt>
+          <dd>{order.paymentMethod === 'BANK_TRANSFER' ? 'VietQR' : 'Tiền mặt'}</dd>
+        </div>
+        <div>
+          <dt>Thanh toán</dt>
+          <dd>
+            <span className={`badge tone-${paymentTone}`}>{paymentLabel}</span>
+          </dd>
+        </div>
+        <div className="od-total">
+          <dt>Tổng tiền</dt>
+          <dd>{money(order.total)}</dd>
+        </div>
+      </dl>
+
+      <button type="button" className="btn btn-yellow od-close" onClick={onClose}>
+        Đóng
+      </button>
     </div>
   );
 }
@@ -773,6 +805,9 @@ export function OrdersPage() {
 
           <main className="orders-main">
             <section className="orders-hero">
+              <Link href="/" className="orders-back" aria-label="Về trang chủ">
+                <IconChevronRight size={20} />
+              </Link>
               <div>
                 <h1>
                   <IconBox size={28} /> Đơn hàng của tôi

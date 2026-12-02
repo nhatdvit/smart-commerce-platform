@@ -13,7 +13,7 @@ import { ProductSections } from './ProductSections';
 import { SidePanels } from './SidePanels';
 import { SiteHeader } from './SiteHeader';
 import { IconGift, IconHome, IconLeaf, IconMenuList, IconScooter, IconStar } from './icons';
-import { scrollToSection, scrollToTop } from './scroll';
+import { revealStart, scrollToSection, scrollToTop } from './scroll';
 import { usePinnedHeader } from './use-pinned-header';
 import { useStorefront } from './use-storefront';
 
@@ -77,8 +77,12 @@ export function StorefrontApp() {
           <CategoryBar
             categories={store.categories}
             active={store.categoryFilter}
-            // A tab: the list below changes and the page stays where it is.
-            onSelect={store.setCategoryFilter}
+            // A tab: the list below changes under the bar. The page only moves
+            // when the reader is far down the old list, back to the new one's start.
+            onSelect={(category) => {
+              store.setCategoryFilter(category);
+              revealStart('menu');
+            }}
           />
 
           {store.menuError !== '' ? (
@@ -94,7 +98,7 @@ export function StorefrontApp() {
               onAdd={store.addToCart}
               onToggleFavorite={store.toggleFavorite}
               onSeeAll={store.setCategoryFilter}
-              onViewPhoto={(productId) => store.setModal({ kind: 'photo', productId })}
+              onViewProduct={(productId) => store.setModal({ kind: 'product', productId })}
               categoryFilter={store.categoryFilter}
             />
           )}
@@ -159,7 +163,7 @@ export function StorefrontApp() {
                       type="button"
                       onClick={() => {
                         store.setCategoryFilter(category.id);
-                        scrollToSection('categories');
+                        scrollToSection('menu');
                       }}
                     >
                       {category.name}
@@ -233,10 +237,11 @@ export function StorefrontApp() {
           checkoutBusy={store.checkoutBusy}
           checkoutError={store.checkoutError}
           onClose={store.closeLayers}
-          onAddMenuItem={(menuItemId) => {
-            store.addMenuItem(menuItemId);
+          onAddMenuItem={(menuItemId, quantity) => {
+            store.addMenuItem(menuItemId, quantity);
             store.closeLayers();
           }}
+          onBuyNow={store.buyNow}
           onPlaceOrder={(
             contactName,
             contactPhone,

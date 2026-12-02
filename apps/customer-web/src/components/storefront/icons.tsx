@@ -237,6 +237,15 @@ export function IconShield({ size }: IconProps) {
   );
 }
 
+/** Mua ngay. */
+export function IconBolt({ size }: IconProps) {
+  return (
+    <Icon size={size}>
+      <path d="M13 2.8 5.5 13.6h5.2L10 21.2l8-11.3h-5.4Z" />
+    </Icon>
+  );
+}
+
 export function IconGift({ size }: IconProps) {
   return (
     <Icon size={size}>
