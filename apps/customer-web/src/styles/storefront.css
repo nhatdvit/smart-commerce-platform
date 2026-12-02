@@ -2697,10 +2697,10 @@ body {
   height: 66px;
   border-radius: 10px;
 }
-.photo-fallback.is-modal {
+.photo-fallback.is-detail {
   width: 100%;
-  height: 160px;
-  border-radius: 12px;
+  height: 100%;
+  min-height: 240px;
 }
 
 /* Tapping a dish's photo opens it whole. */
@@ -2717,15 +2717,210 @@ body {
   outline: 3px solid var(--navy);
   outline-offset: -3px;
 }
-.modal.modal--photo {
-  width: fit-content;
-  min-width: min(320px, calc(100% - 24px));
-  max-width: min(960px, calc(100% - 24px));
+/* The dish dialog: photo beside the choices, stacked on a narrow screen. */
+.modal.modal--product {
+  display: grid;
+  grid-template-columns: 315px minmax(0, 1fr);
+  gap: 22px;
+  width: min(800px, calc(100% - 24px));
+  max-height: 92vh;
+  padding: 18px;
 }
-.photo-full {
+.pd-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+}
+.pd-photo {
+  /*
+   * A fixed height close to what the details beside it take, so neither
+   * column leaves a band of empty dialog under it. 3:4 matches a phone photo.
+   */
+  align-self: start;
+  position: sticky;
+  top: 0;
+  height: min(420px, calc(92vh - 36px));
+  width: 100%;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #f7f4e9;
+}
+.pd-photo img {
   display: block;
-  max-width: 100%;
-  max-height: calc(90vh - 110px);
-  margin: 0 auto;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.pd-info {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 6px 4px 0;
+}
+.pd-info .pd-promises {
+  margin-top: auto;
+}
+.pd-info h3,
+.pd-info p {
+  margin: 0;
+}
+.pd-tag {
+  align-self: flex-start;
+  margin-right: 48px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #fff3df;
+  color: #9a4a00;
+  font-size: 12px;
+  font-weight: 800;
+}
+.pd-info h3 {
+  padding-right: 48px;
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.pd-info .pd-price {
+  color: #cf5200;
+  font-size: 32px;
+  font-weight: 900;
+}
+.pd-description {
+  color: #4a586e;
+  line-height: 1.6;
+}
+.pd-options {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.pd-options legend,
+.pd-label {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 10px;
+  font-size: 16px;
+  font-weight: 800;
+}
+.pd-option {
+  display: flex;
+  clear: both;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid #dfe4ec;
   border-radius: 12px;
+  cursor: pointer;
+}
+.pd-option.is-selected {
+  border-color: #f5b800;
+  background: #fff8e1;
+}
+.pd-option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #b88700;
+}
+.pd-option span {
+  flex: 1;
+  font-weight: 700;
+}
+.pd-option small {
+  color: #4a586e;
+  font-size: 13px;
+}
+.pd-stepper {
+  display: inline-flex;
+  clear: both;
+  align-items: center;
+  overflow: hidden;
+  border: 1.5px solid #dfe4ec;
+  border-radius: 12px;
+}
+.pd-stepper button {
+  width: 48px;
+  height: 44px;
+  border: 0;
+  background: #f1f3f7;
+  font-size: 20px;
+  font-weight: 800;
+}
+.pd-stepper button:disabled {
+  opacity: 0.4;
+}
+.pd-stepper output {
+  min-width: 56px;
+  text-align: center;
+  font-weight: 800;
+}
+.pd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pd-actions button {
+  display: inline-flex;
+  flex: 1 1 160px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 50px;
+  border: 1.5px solid #f5b800;
+  border-radius: 12px;
+  font-weight: 800;
+}
+.pd-add {
+  background: #fff8e1;
+  color: #6b4e00;
+}
+.pd-buy {
+  background: #ffbf00;
+  color: var(--navy);
+}
+.pd-promises {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+.pd-promises li + li {
+  border-left: 1px solid var(--line);
+}
+.pd-promises .storefront-icon {
+  display: block;
+  margin: 0 auto 6px;
+  color: #1f7a45;
+}
+@media (max-width: 720px) {
+  .modal.modal--product {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+  }
+  .pd-photo {
+    position: relative;
+    height: 46vh;
+  }
+  .pd-info h3 {
+    padding-right: 0;
+    font-size: 23px;
+  }
+  .pd-info .pd-price {
+    font-size: 27px;
+  }
 }
