@@ -2771,8 +2771,9 @@ body {
   width: 100%;
 }
 
-/* On a phone or tablet every dialog is a sheet that slides up from the bottom. */
+/* On a phone or tablet every dialog, and the cart, is a sheet that slides up from the bottom. */
 @media (max-width: 1024px) {
+  .drawer,
   .modal {
     top: auto;
     right: 0;
@@ -2794,6 +2795,7 @@ body {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .drawer,
   .modal {
     animation: none;
   }
