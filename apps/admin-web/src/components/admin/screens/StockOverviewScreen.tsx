@@ -93,7 +93,7 @@ export function StockOverviewScreen() {
   return (
     <div className="stock-screen">
       <PageHeading
-        title="Tổng quan kho"
+        title="Tồn kho nguyên liệu"
         description="Theo dõi tồn kho, cảnh báo nguyên liệu và hiệu quả sử dụng."
         actions={
           canManage ? (

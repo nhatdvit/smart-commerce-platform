@@ -1091,3 +1091,15 @@
     min-height: 44px;
   }
 }
+
+/* ------------------------------------------------- ingredient area layout
+ * The four ingredient screens share one sidebar row and one tab strip (see
+ * app/stock/layout.tsx). This is the gap between the strip and whichever
+ * screen is below it; `.stock-screen` owns its own internal rhythm.
+ */
+
+.stock-area {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}

@@ -18,8 +18,8 @@ export function InventoryScreen() {
   return (
     <>
       <PageHeading
-        title="Số suất & tồn kho"
-        description="Kiểm soát số lượng chuẩn bị để tránh nhận đơn vượt khả năng phục vụ."
+        title="Số suất bán hôm nay"
+        description="Số suất mỗi món còn có thể bán trong hôm nay. Nguyên liệu trong kho nằm ở màn Kho nguyên liệu."
         actions={
           <button
             type="button"
