@@ -83,7 +83,6 @@ select:focus-visible {
  * itself had before `usePinnedHeader`, just further down the page.
  */
 #menu,
-#categories,
 #promos,
 #rewards {
   scroll-margin-top: 96px;
@@ -3069,4 +3068,34 @@ body {
  */
 #menu {
   min-height: 70vh;
+}
+
+/*
+ * The category tabs stay under the header while the list scrolls, so changing
+ * category never means scrolling back up to find them.
+ */
+:root {
+  --header-height: 72px;
+}
+.categories {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 19;
+  margin-bottom: 8px;
+  padding: 10px 0;
+  background: #f8fafc;
+}
+/* Where a jump to the list has to stop to clear both stuck bars. */
+#menu {
+  scroll-margin-top: calc(var(--header-height) + 118px);
+  /* Keeps the last row of dishes off the panel below it. */
+  padding-bottom: 24px;
+}
+@media (max-width: 760px) {
+  :root {
+    --header-height: 64px;
+  }
+  #menu {
+    scroll-margin-top: calc(var(--header-height) + 100px);
+  }
 }
