@@ -102,6 +102,7 @@ export function StorefrontApp() {
               onAdd={store.addToCart}
               onToggleFavorite={store.toggleFavorite}
               onSeeAll={store.setCategoryFilter}
+              onViewPhoto={(productId) => store.setModal({ kind: 'photo', productId })}
               categoryFilter={store.categoryFilter}
             />
           )}

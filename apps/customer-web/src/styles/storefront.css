@@ -2702,3 +2702,30 @@ body {
   height: 160px;
   border-radius: 12px;
 }
+
+/* Tapping a dish's photo opens it whole. */
+.photo-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.photo-open:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: -3px;
+}
+.modal.modal--photo {
+  width: fit-content;
+  min-width: min(320px, calc(100% - 24px));
+  max-width: min(960px, calc(100% - 24px));
+}
+.photo-full {
+  display: block;
+  max-width: 100%;
+  max-height: calc(90vh - 110px);
+  margin: 0 auto;
+  border-radius: 12px;
+}

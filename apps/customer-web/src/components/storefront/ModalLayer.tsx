@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 
 import type { CurrentCustomer, LoyaltyStanding } from '@/lib/auth-api';
@@ -46,14 +46,21 @@ interface ModalShellProps {
   /** Optional leading icon, shown before the title. */
   readonly icon?: ReactNode;
   readonly onClose: () => void;
+  /** Extra class on the dialog, for one that needs a different size. */
+  readonly className?: string;
   readonly children: ReactNode;
 }
 
-function ModalShell({ title, icon, onClose, children }: ModalShellProps) {
+function ModalShell({ title, icon, onClose, className, children }: ModalShellProps) {
   const titleId = useId();
 
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div
+      className={className === undefined ? 'modal' : `modal ${className}`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+    >
       <div className="modal-head">
         <h3 id={titleId}>
           {icon} {title}
@@ -64,6 +71,32 @@ function ModalShell({ title, icon, onClose, children }: ModalShellProps) {
       </div>
       <div>{children}</div>
     </div>
+  );
+}
+
+/** A dish's photo as uploaded: whole, not cropped to the shape of a card. */
+function PhotoViewer({
+  card,
+  onClose,
+}: {
+  readonly card: MenuProductCard & { readonly imageUrl: string };
+  readonly onClose: () => void;
+}) {
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  return (
+    <ModalShell title={card.name} className="modal--photo" onClose={onClose}>
+      <img className="photo-full" src={card.imageUrl} alt={card.name} />
+    </ModalShell>
   );
 }
 
@@ -710,6 +743,15 @@ export function ModalLayer({
         <VariantPicker card={card} onConfirm={onAddMenuItem} />
       </ModalShell>
     );
+  }
+
+  if (view.kind === 'photo') {
+    const card = cardsByProductId.get(view.productId);
+    if (card === undefined || card.imageUrl === null) {
+      return null;
+    }
+
+    return <PhotoViewer card={{ ...card, imageUrl: card.imageUrl }} onClose={onClose} />;
   }
 
   if (view.kind === 'checkout') {
