@@ -68,6 +68,10 @@ Route::get('/me', [SessionController::class, 'me'])
     ->middleware('auth:sanctum')
     ->name('api.me');
 
+// Public: answers `{"user": null}` to a guest instead of refusing.
+Route::get('/session', [SessionController::class, 'current'])
+    ->name('api.session');
+
 /*
  * Session lifecycle for the first-party web apps (cookie authentication).
  * Rate limited per credential and per IP by the `login` limiter.

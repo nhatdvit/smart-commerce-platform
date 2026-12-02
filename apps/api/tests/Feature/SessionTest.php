@@ -254,3 +254,28 @@ it("reports the signed-in principal's name, phone and roles on GET /me", functio
         ->assertJsonCount(0, 'roles')
         ->assertJsonCount(0, 'store_memberships');
 });
+
+it('tells a guest on GET /session that nobody is signed in, without refusing', function (): void {
+    $this->withHeaders(DASHBOARD_HEADERS)
+        ->getJson('/api/v1/session')
+        ->assertOk()
+        ->assertExactJson(['user' => null]);
+
+    // The strict endpoint keeps refusing.
+    $this->withHeaders(DASHBOARD_HEADERS)
+        ->getJson('/api/v1/me')
+        ->assertUnauthorized();
+});
+
+it('describes the signed-in principal on GET /session', function (): void {
+    $customer = User::factory()->phoneOnly()->create(['phone' => '0909555011', 'full_name' => 'Khách B']);
+
+    $this->actingAs($customer, 'web')
+        ->withHeaders(DASHBOARD_HEADERS)
+        ->getJson('/api/v1/session')
+        ->assertOk()
+        ->assertJsonPath('user.id', $customer->id)
+        ->assertJsonPath('user.name', 'Khách B')
+        ->assertJsonPath('user.phone', '0909555011')
+        ->assertJsonMissingPath('user.password');
+});

@@ -3401,6 +3401,51 @@
                 }
             }
         },
+        "/session": {
+            "get": {
+                "operationId": "session",
+                "description": "The storefront asks on every first load, and most of its visitors are\nguests. To it \"nobody\" is an ordinary answer rather than a refusal, and\na 401 here would be logged as an error in every guest's console. Reads\nthe same guard as `GET /me`, which stays strict for callers that\nrequire a signed-in principal.",
+                "summary": "`GET /session`: who, if anyone, this browser is signed in as",
+                "tags": [
+                    "Session"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "user": {
+                                                    "$ref": "#/components/schemas/CurrentUserResource"
+                                                }
+                                            },
+                                            "required": [
+                                                "user"
+                                            ]
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "user": {
+                                                    "type": "null"
+                                                }
+                                            },
+                                            "required": [
+                                                "user"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/auth/login": {
             "post": {
                 "operationId": "auth.login",
