@@ -391,3 +391,111 @@ it('records the ledger entry behind a posted receipt', function (): void {
         // trusted to read correctly.
         ->assertJsonPath('items.0.actor_name', $manager->full_name);
 });
+
+// --------------------------------------------------------- shared amounts
+
+it('puts exactly what the shop paid onto the shelf', function (): void {
+    /*
+     * The invariant that ties the two halves of a receipt together.
+     *
+     * Freight is added to the cost of the goods and a discount is taken off
+     * it, both spread across the lines in proportion. So the landed costs -
+     * the figures the weighted average is computed from - must sum to the
+     * receipt total, which is what left the till. Any other sum means the
+     * shelf is worth more or less than the shop paid, for good, with nothing
+     * in the ledger to explain the gap.
+     */
+    [$store, $manager] = storeWithStaff();
+    $chicken = anIngredientRow($store->id, 'THIT-GA');
+    $bread = anIngredientRow($store->id, 'BANH-MI');
+
+    $receipt = $this->actingAs($manager, 'sanctum')
+        ->postJson('/api/v1/admin/purchase-receipts', [
+            'discount_amount' => 20_000,
+            'shipping_amount' => 15_000,
+            'items' => [
+                [
+                    'ingredient_id' => $chicken->id,
+                    'quantity' => '2', 'unit_id' => kiloId(), 'unit_price' => '100000',
+                ],
+                [
+                    'ingredient_id' => $bread->id,
+                    'quantity' => '1', 'unit_id' => kiloId(), 'unit_price' => '100000',
+                ],
+            ],
+        ])->assertCreated()->json();
+
+    // 300.000 goods - 20.000 discount + 15.000 freight.
+    expect($receipt['total_amount']['amount'])->toBe('295000');
+
+    $posted = $this->actingAs($manager, 'sanctum')
+        ->withHeader('Idempotency-Key', 'discount-1')
+        ->postJson("/api/v1/admin/purchase-receipts/{$receipt['id']}/post")
+        ->assertOk()
+        ->json();
+
+    $landed = array_sum(array_map(
+        static fn (array $line): int => (int) $line['landed_cost_amount']['amount'],
+        $posted['items'],
+    ));
+
+    expect($landed)->toBe(295_000);
+
+    // And the shelf agrees: two thirds of the receipt went to the chicken.
+    $balances = $this->actingAs($manager, 'sanctum')
+        ->getJson('/api/v1/admin/stock/balances')
+        ->assertOk()
+        ->json('items');
+
+    $value = array_sum(array_map(
+        static fn (array $row): int => (int) $row['value_amount'],
+        $balances,
+    ));
+
+    expect($value)->toBe(295_000);
+});
+
+it('refuses a discount larger than the goods it applies to', function (): void {
+    // A 422 naming the field, not a 500 from the table's CHECK on
+    // total_amount - and stricter than that CHECK, because posting spreads
+    // the discount over the lines.
+    [$store, $manager] = storeWithStaff();
+    $ingredient = anIngredientRow($store->id);
+
+    $this->actingAs($manager, 'sanctum')
+        ->postJson('/api/v1/admin/purchase-receipts', [
+            'discount_amount' => 150_000,
+            'items' => [[
+                'ingredient_id' => $ingredient->id,
+                'quantity' => '1', 'unit_id' => kiloId(), 'unit_price' => '100000',
+            ]],
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'VALIDATION_FAILED')
+        ->assertJsonPath('details.0.field', 'discount_amount');
+});
+
+it('allows a discount that takes the receipt to nothing', function (): void {
+    // The boundary: goods given free but invoiced, which a shop does record.
+    [$store, $manager] = storeWithStaff();
+    $ingredient = anIngredientRow($store->id);
+
+    $receipt = $this->actingAs($manager, 'sanctum')
+        ->postJson('/api/v1/admin/purchase-receipts', [
+            'discount_amount' => 100_000,
+            'items' => [[
+                'ingredient_id' => $ingredient->id,
+                'quantity' => '1', 'unit_id' => kiloId(), 'unit_price' => '100000',
+            ]],
+        ])->assertCreated()->json();
+
+    expect($receipt['total_amount']['amount'])->toBe('0');
+
+    $posted = $this->actingAs($manager, 'sanctum')
+        ->withHeader('Idempotency-Key', 'discount-free')
+        ->postJson("/api/v1/admin/purchase-receipts/{$receipt['id']}/post")
+        ->assertOk()
+        ->json();
+
+    expect($posted['items'][0]['landed_cost_amount']['amount'])->toBe('0');
+});

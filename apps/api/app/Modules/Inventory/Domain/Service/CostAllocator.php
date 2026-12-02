@@ -7,7 +7,7 @@ namespace App\Modules\Inventory\Domain\Service;
 use App\Shared\Domain\ValueObject\Money;
 
 /**
- * Spreads a shared cost - freight, handling - across the lines that caused it.
+ * Spreads a shared amount - freight, a discount - across the lines it belongs to.
  *
  * Why this is its own class rather than three lines inside the posting
  * action: allocation is where money quietly disappears. Dividing 10.000d of
@@ -16,10 +16,11 @@ use App\Shared\Domain\ValueObject\Money;
  * shelf drifts below what the shop actually paid, with nothing in the ledger
  * to explain the gap.
  *
- * So the remainder is not dropped: it is given to the largest line, which is
- * the line least distorted by receiving it. The guarantee this class makes,
- * and that its test asserts, is that the allocations always sum to exactly
- * the amount handed in.
+ * So the remainder is not dropped: it goes to the lines that came closest to
+ * earning another dong. The two guarantees this class makes, both asserted by
+ * its tests, are that the allocations sum to exactly the amount handed in,
+ * and that no line is allocated more than its own weight - which is what lets
+ * the same method subtract a discount as safely as it adds freight.
  *
  * Framework-free (CLAUDE.md section 3).
  */
@@ -54,20 +55,68 @@ final readonly class CostAllocator
 
         $allocated = [];
 
-        foreach ($weights as $weight) {
-            // intdiv-style floor on a non-negative product: every line gets
-            // its whole share and never more, so the remainder is always
-            // non-negative and can be given away below.
-            $allocated[] = (int) floor($total->amount * $weight / $sum);
+        /** @var array<int, numeric-string> $fractions how close each line came to another dong */
+        $fractions = [];
+
+        foreach ($weights as $index => $weight) {
+            // bcmath rather than `$total * $weight`, which silently becomes a
+            // float once the product passes 2^63 and starts rounding. Both
+            // factors are allowed up to ten billion dong, so that product is
+            // reachable on a large enough receipt.
+            $product = bcmul((string) $total->amount, (string) $weight);
+
+            // Floor: every line gets its whole share and never more, so the
+            // remainder below is always non-negative.
+            $allocated[$index] = (int) bcdiv($product, (string) $sum, 0);
+
+            /** @var numeric-string $fraction bcmod of two numeric strings is one */
+            $fraction = bcmod($product, (string) $sum);
+            $fractions[$index] = $fraction;
         }
 
         $remainder = $total->amount - array_sum($allocated);
 
-        if ($remainder !== 0) {
-            $allocated[self::largestIndex($weights)] += $remainder;
+        foreach (self::byLargestFraction($fractions) as $index) {
+            if ($remainder <= 0) {
+                break;
+            }
+
+            $allocated[$index]++;
+            $remainder--;
         }
 
         return array_values($allocated);
+    }
+
+    /**
+     * The order in which lines receive the leftover dong.
+     *
+     * Largest fractional part first - the line that came closest to earning
+     * another dong gets it. The obvious alternative, handing the whole
+     * remainder to the biggest line, is safe when the shared cost is ADDED
+     * but not when it is subtracted: a discount spread over many tiny lines
+     * can floor to nothing everywhere, and dumping the remainder on one line
+     * would take more off it than the line is worth, leaving a negative cost
+     * on the shelf. This way no line is ever allocated more than its own
+     * weight, so a discount within the subtotal can never do that.
+     *
+     * Ties go to the earlier line, so the result is stable rather than
+     * dependent on sort order.
+     *
+     * @param  array<int, numeric-string>  $fractions
+     * @return list<int>
+     */
+    private static function byLargestFraction(array $fractions): array
+    {
+        $order = array_keys($fractions);
+
+        usort($order, static function (int $a, int $b) use ($fractions): int {
+            $compare = bccomp($fractions[$b], $fractions[$a]);
+
+            return $compare !== 0 ? $compare : $a <=> $b;
+        });
+
+        return $order;
     }
 
     /** @return list<int> */
@@ -78,19 +127,5 @@ final readonly class CostAllocator
         $allocated[0] += $amount - ($each * $count);
 
         return $allocated;
-    }
-
-    /** @param  list<int>  $weights */
-    private static function largestIndex(array $weights): int
-    {
-        $index = 0;
-
-        foreach ($weights as $position => $weight) {
-            if ($weight > $weights[$index]) {
-                $index = $position;
-            }
-        }
-
-        return $index;
     }
 }

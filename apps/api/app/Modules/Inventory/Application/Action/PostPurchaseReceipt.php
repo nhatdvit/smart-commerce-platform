@@ -66,16 +66,29 @@ final readonly class PostPurchaseReceipt
 
             $receipt->assertPostable();
 
-            $freight = CostAllocator::allocate($receipt->shipping, $receipt->lineWeights());
+            $weights = $receipt->lineWeights();
+            $freight = CostAllocator::allocate($receipt->shipping, $weights);
+            // A discount is a negative shared cost and is spread the same
+            // way. VAS 02 puts trade discounts and allowances as a deduction
+            // from the cost of purchase, exactly as freight is an addition to
+            // it, so leaving it out would value the shelf above what the shop
+            // paid - see the invariant asserted below.
+            $rebate = CostAllocator::allocate($receipt->discount, $weights);
             $results = [];
 
             foreach ($receipt->lines as $index => $line) {
                 $baseQuantity = $this->toBaseUnit($storeId, $line);
 
-                // What this line really cost the shop: the invoice line plus
-                // its share of getting the goods here. That is the figure the
-                // weighted average has to see, not the invoice line alone.
-                $landed = Money::vnd($line->lineTotal->amount + $freight[$index]);
+                // What this line really cost the shop: the invoice line, plus
+                // its share of getting the goods here, less its share of the
+                // discount. That is the figure the weighted average has to
+                // see, not the invoice line alone.
+                //
+                // Because both allocations lose nothing, these landed costs
+                // sum to exactly `$receipt->total` - the value put on the
+                // shelf is the money that left the till, which is the whole
+                // point of valuing stock at all.
+                $landed = Money::vnd($line->lineTotal->amount + $freight[$index] - $rebate[$index]);
 
                 $this->ledger->post(
                     $storeId,
