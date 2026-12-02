@@ -2750,9 +2750,19 @@ body {
   background: #f7f4e9;
 }
 .pd-photo img {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
+}
+.pd-photo .pd-photo-backdrop {
+  object-fit: cover;
+  filter: blur(22px) brightness(1.05);
+  transform: scale(1.15);
+  opacity: 0.55;
+}
+.pd-photo .pd-photo-main {
   object-fit: contain;
 }
 .pd-info {
@@ -2802,8 +2812,7 @@ body {
   border: 0;
   border-top: 1px solid var(--line);
 }
-.pd-options legend,
-.pd-label {
+.pd-options legend {
   float: left;
   width: 100%;
   padding: 0;
@@ -2840,9 +2849,28 @@ body {
   color: #4a586e;
   font-size: 13px;
 }
+.pd-buybar {
+  display: grid;
+  gap: 12px;
+}
+.pd-quantity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pd-info .pd-subtotal {
+  color: #4a586e;
+  font-size: 13px;
+  text-align: right;
+}
+.pd-subtotal strong {
+  display: block;
+  color: var(--navy);
+  font-size: 18px;
+}
 .pd-stepper {
   display: inline-flex;
-  clear: both;
   align-items: center;
   overflow: hidden;
   border: 1.5px solid #dfe4ec;
@@ -2907,22 +2935,130 @@ body {
   margin: 0 auto 6px;
   color: #1f7a45;
 }
-@media (max-width: 720px) {
+/* Tablet: the same two columns, drawn tighter. */
+@media (min-width: 761px) and (max-width: 1024px) {
   .modal.modal--product {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-    padding: 12px;
+    grid-template-columns: 275px minmax(0, 1fr);
+    gap: 18px;
+    width: min(720px, calc(100% - 32px));
+    padding: 14px;
   }
   .pd-photo {
-    position: relative;
-    height: 46vh;
+    height: min(366px, calc(92vh - 28px));
+  }
+  .pd-info {
+    gap: 12px;
   }
   .pd-info h3 {
-    padding-right: 0;
-    font-size: 23px;
+    font-size: 24px;
   }
   .pd-info .pd-price {
     font-size: 27px;
+  }
+}
+
+/*
+ * Phone: a sheet from the bottom edge. The photo runs edge to edge, the
+ * details scroll, and quantity and the two buttons stay under the thumb.
+ */
+@media (max-width: 760px) {
+  .modal.modal--product {
+    display: block;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-height: 92vh;
+    max-height: 92dvh;
+    transform: none;
+    padding: 0;
+    border-radius: 20px 20px 0 0;
+    overscroll-behavior: contain;
+    z-index: 60;
+  }
+  /* Rides at the top of the sheet however far the details are scrolled. */
+  .pd-close {
+    position: sticky;
+    top: 10px;
+    float: right;
+    margin: 10px 10px -50px 0;
+    z-index: 3;
+    background: #fff;
+    box-shadow: 0 2px 10px #14243a33;
+  }
+  .pd-photo {
+    position: relative;
+    height: min(38vh, 340px);
+    border-radius: 0;
+  }
+  .pd-info {
+    gap: 8px;
+    padding: 14px 16px 0;
+  }
+  .pd-tag {
+    margin: 0;
+    padding: 3px 10px;
+    font-size: 11px;
+  }
+  .pd-info h3 {
+    padding: 0;
+    font-size: 21px;
+  }
+  .pd-info .pd-price {
+    font-size: 24px;
+  }
+  .pd-description {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .pd-options {
+    padding-top: 12px;
+  }
+  .pd-promises {
+    order: 1;
+    margin-top: 4px;
+    padding: 10px 0;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .pd-info .pd-promises {
+    margin-top: 4px;
+  }
+  .pd-promises li {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    text-align: left;
+    line-height: 1.25;
+  }
+  .pd-promises .storefront-icon {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+  }
+  .pd-buybar {
+    order: 2;
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    gap: 10px;
+    margin: 0 -16px;
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: #fff;
+    box-shadow: 0 -6px 16px #14243a0f;
+  }
+  .pd-actions {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .pd-actions button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    white-space: nowrap;
   }
 }
 

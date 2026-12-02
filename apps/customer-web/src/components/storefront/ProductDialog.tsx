@@ -74,7 +74,11 @@ export function ProductDialog({ card, onClose, onAddToCart, onBuyNow }: ProductD
             variant="detail"
           />
         ) : (
-          <img src={card.imageUrl} alt={card.name} />
+          <>
+            {/* Fills the frame around a photo of another shape, without cropping it. */}
+            <img className="pd-photo-backdrop" src={card.imageUrl} alt="" aria-hidden="true" />
+            <img className="pd-photo-main" src={card.imageUrl} alt={card.name} />
+          </>
         )}
       </div>
 
@@ -113,9 +117,8 @@ export function ProductDialog({ card, onClose, onAddToCart, onBuyNow }: ProductD
         ) : null}
 
         {selected === undefined ? null : (
-          <>
+          <div className="pd-buybar">
             <div className="pd-quantity">
-              <span className="pd-label">Số lượng</span>
               <div className="pd-stepper">
                 <button
                   type="button"
@@ -135,6 +138,9 @@ export function ProductDialog({ card, onClose, onAddToCart, onBuyNow }: ProductD
                   +
                 </button>
               </div>
+              <p className="pd-subtotal" aria-live="polite">
+                Tạm tính <strong>{money(selected.price * quantity)}</strong>
+              </p>
             </div>
 
             <div className="pd-actions">
@@ -143,7 +149,7 @@ export function ProductDialog({ card, onClose, onAddToCart, onBuyNow }: ProductD
                 className="pd-add"
                 onClick={() => onAddToCart(selected.id, quantity)}
               >
-                <IconCart size={19} /> Thêm vào giỏ hàng
+                <IconCart size={19} /> Thêm vào giỏ
               </button>
               <button
                 type="button"
@@ -153,7 +159,7 @@ export function ProductDialog({ card, onClose, onAddToCart, onBuyNow }: ProductD
                 <IconBolt size={19} /> Mua ngay
               </button>
             </div>
-          </>
+          </div>
         )}
 
         {/* The same three promises the hero already makes, no new ones. */}
