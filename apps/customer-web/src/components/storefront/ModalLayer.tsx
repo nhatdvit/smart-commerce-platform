@@ -19,6 +19,7 @@ import {
   IconUser,
   type FoodIconName,
 } from './icons';
+import { ProductPlaceholder } from './ProductPlaceholder';
 import { BankTransferPanel, CopyButton, TransferReportForm } from './payment-widgets';
 import type { CartTotals, ModalView } from './use-storefront';
 
@@ -110,7 +111,12 @@ function VariantPicker({ card, onConfirm }: VariantPickerProps) {
   return (
     <>
       {card.imageUrl === null ? (
-        <FoodIcon name={card.icon} size={64} />
+        <ProductPlaceholder
+          icon={card.icon}
+          categorySlug={card.category?.slug ?? null}
+          size={64}
+          variant="modal"
+        />
       ) : (
         <img
           src={card.imageUrl}

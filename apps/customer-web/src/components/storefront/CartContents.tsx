@@ -2,7 +2,8 @@
 
 import { money } from '@/lib/money';
 
-import { FoodIcon, IconBag } from './icons';
+import { IconBag } from './icons';
+import { ProductPlaceholder } from './ProductPlaceholder';
 
 import type { CartKey, CartLine, CartTotals } from './use-storefront';
 
@@ -31,7 +32,12 @@ export function CartLines({ lines, onChangeQuantity }: CartLinesProps) {
       {lines.map((line) => (
         <div className="cart-line" key={line.key}>
           {line.item.imageUrl === null ? (
-            <FoodIcon name={line.item.icon} size={36} />
+            <ProductPlaceholder
+              icon={line.item.icon}
+              categorySlug={line.item.category?.slug ?? null}
+              size={30}
+              variant="thumb"
+            />
           ) : (
             <img src={line.item.imageUrl} alt={line.item.productName} />
           )}

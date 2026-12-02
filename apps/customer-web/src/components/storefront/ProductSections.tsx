@@ -5,7 +5,8 @@ import type { ReactNode } from 'react';
 import type { MenuProductCard } from '@/lib/menu-api';
 import { money } from '@/lib/money';
 
-import { FoodIcon, IconCup, IconFlame, IconStar } from './icons';
+import { IconCup, IconFlame, IconStar } from './icons';
+import { ProductPlaceholder } from './ProductPlaceholder';
 import { scrollToSection } from './scroll';
 import type { CategoryFilter } from './use-storefront';
 
@@ -76,7 +77,12 @@ function ProductCard({ card, liked, onAdd, onToggleFavorite, onViewPhoto }: Prod
     <article className={card.isSoldOut ? 'product sold-out' : 'product'}>
       <div className="product-photo">
         {card.imageUrl === null ? (
-          <FoodIcon name={card.icon} size={48} />
+          <ProductPlaceholder
+            icon={card.icon}
+            categorySlug={card.category?.slug ?? null}
+            size={52}
+            variant="card"
+          />
         ) : (
           <button
             type="button"
