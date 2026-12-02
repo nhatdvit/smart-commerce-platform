@@ -1423,9 +1423,6 @@ footer {
     font-size: 10px;
     font-weight: 800;
   }
-  .mobile-bar b {
-    color: var(--red);
-  }
   footer {
     padding-bottom: 85px;
   }
@@ -1952,6 +1949,95 @@ body {
   }
   .product-content {
     padding: 10px;
+  }
+}
+
+.cart-fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 31;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffbf00;
+  color: var(--navy);
+  box-shadow: 0 8px 22px #0b1f3a40;
+  cursor: pointer;
+}
+.cart-fab b {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 22px;
+  padding: 0 5px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #d82016;
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+}
+@media (max-width: 760px) {
+  /* Just above the fixed .mobile-bar. */
+  .cart-fab {
+    right: 14px;
+    bottom: 78px;
+    width: 54px;
+    height: 54px;
+  }
+}
+
+/* The full-bleed band must bleed by the page padding exactly: any more and the
+   whole page scrolls sideways. Two classes, to outrank the later breakpoints. */
+@media (max-width: 760px) {
+  .page .product-section--editorial {
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+}
+
+/* Equal slots on a phone, equal however long a customer's name is. */
+@media (max-width: 760px) {
+  .mobile-bar button {
+    flex: 1;
+    min-width: 0;
+    padding: 0 2px;
+  }
+  .mobile-bar button span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Signed in: the initial in a filled circle, with a green "online" dot. */
+  .mobile-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #ffbf00;
+    color: var(--navy);
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 900;
+    line-height: 1;
+  }
+  .mobile-avatar::after {
+    content: '';
+    position: absolute;
+    right: -2px;
+    bottom: -1px;
+    width: 7px;
+    height: 7px;
+    border: 1.5px solid #fff;
+    border-radius: 50%;
+    background: #1f9d55;
   }
 }
 
