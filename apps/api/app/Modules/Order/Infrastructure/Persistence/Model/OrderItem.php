@@ -28,6 +28,7 @@ use Illuminate\Support\Str;
  * @property string $variant_name
  * @property int $quantity
  * @property int $unit_price_amount
+ * @property int|null $unit_cost_amount
  * @property int $modifiers_total_amount
  * @property int $line_total_amount
  * @property string $currency
@@ -50,6 +51,7 @@ final class OrderItem extends Model
         'variant_name',
         'quantity',
         'unit_price_amount',
+        'unit_cost_amount',
         'modifiers_total_amount',
         'line_total_amount',
         'currency',
@@ -74,6 +76,9 @@ final class OrderItem extends Model
         return [
             'quantity' => 'integer',
             'unit_price_amount' => 'integer',
+            // Nullable: a line sold before anyone recorded what the dish costs
+            // has an unknown cost, which is not the same as a zero one.
+            'unit_cost_amount' => 'integer',
             'modifiers_total_amount' => 'integer',
             'line_total_amount' => 'integer',
             'sort_order' => 'integer',

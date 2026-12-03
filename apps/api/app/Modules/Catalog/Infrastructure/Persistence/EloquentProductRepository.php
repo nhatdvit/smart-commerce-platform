@@ -223,6 +223,9 @@ final class EloquentProductRepository implements ProductRepository
             'name' => $variant->name,
             'name_key' => DisplayName::key($variant->name),
             'base_price_amount' => $variant->basePrice->amount,
+            // Null stays null: an unknown cost must never be written as zero,
+            // which would read as a hundred per cent margin downstream.
+            'cost_price_amount' => $variant->costPrice?->amount,
             'currency' => $variant->basePrice->currency,
             'status' => $variant->status->value,
             'sort_order' => $variant->sortOrder !== 0 ? $variant->sortOrder : $index,
@@ -253,6 +256,9 @@ final class EloquentProductRepository implements ProductRepository
                     Money::vnd($variant->base_price_amount),
                     $variant->status,
                     $variant->sort_order,
+                    $variant->cost_price_amount === null
+                        ? null
+                        : Money::vnd($variant->cost_price_amount),
                 ))
                 ->all()),
             $category === null ? null : new Category(

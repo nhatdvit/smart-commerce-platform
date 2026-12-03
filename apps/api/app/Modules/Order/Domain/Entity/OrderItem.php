@@ -36,6 +36,13 @@ final readonly class OrderItem
         public Money $lineTotal,
         public ?string $note,
         public int $sortOrder,
+        /**
+         * What one unit COST the shop, snapshotted at checkout beside the
+         * price. Null when no cost was recorded for the variant at the time -
+         * which is an honest "unknown", never a zero, because a zero would
+         * report this line as pure profit (CLAUDE.md section 6).
+         */
+        public ?Money $unitCost = null,
     ) {}
 
     public static function create(
@@ -49,6 +56,7 @@ final readonly class OrderItem
         ?Money $modifiersTotal = null,
         ?string $note = null,
         int $sortOrder = 0,
+        ?Money $unitCost = null,
     ): self {
         $productName = DisplayName::normalise($productName);
         $variantName = DisplayName::normalise($variantName);
@@ -80,6 +88,14 @@ final readonly class OrderItem
             );
         }
 
+        if ($unitCost !== null && $unitCost->isNegative()) {
+            throw new BusinessRuleViolation(
+                ErrorCode::ValidationFailed,
+                'An order line cannot carry a negative cost',
+                [['field' => 'unit_cost', 'message' => 'Giá vốn phải là số nguyên đồng, không âm.']],
+            );
+        }
+
         $note = $note === null ? null : trim($note);
 
         return new self(
@@ -95,6 +111,7 @@ final readonly class OrderItem
             $unitPrice->plus($modifiersTotal)->times($quantity),
             $note === '' ? null : $note,
             $sortOrder,
+            $unitCost,
         );
     }
 
@@ -117,6 +134,7 @@ final readonly class OrderItem
         Money $lineTotal,
         ?string $note,
         int $sortOrder,
+        ?Money $unitCost = null,
     ): self {
         return new self(
             $id,
@@ -130,6 +148,29 @@ final readonly class OrderItem
             $lineTotal,
             $note,
             $sortOrder,
+            $unitCost,
         );
+    }
+
+    /** What this whole line cost the shop, or null when the cost is unknown. */
+    public function lineCost(): ?Money
+    {
+        return $this->unitCost?->times($this->quantity);
+    }
+
+    /**
+     * What this line earned, or null when the cost is unknown.
+     *
+     * Modifiers are included in the revenue side and not in the cost side,
+     * which is correct today only because modifiers do not exist yet
+     * (`modifiers_total_amount` is always zero - see the order migration).
+     * When they land they bring costs of their own, and this is one of the
+     * places that has to be revisited rather than left to quietly overstate.
+     */
+    public function lineProfit(): ?Money
+    {
+        $cost = $this->lineCost();
+
+        return $cost === null ? null : $this->lineTotal->minus($cost);
     }
 }

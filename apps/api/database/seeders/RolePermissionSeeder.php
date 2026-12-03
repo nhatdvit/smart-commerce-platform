@@ -48,7 +48,13 @@ final class RolePermissionSeeder extends Seeder
         ['code' => 'loyalty.read', 'description' => "View members' points and the reward catalogue"],
         ['code' => 'loyalty.redeem', 'description' => "Spend a member's points on a reward"],
         ['code' => 'loyalty.manage', 'description' => 'Manage the reward catalogue and the earning rate'],
-        ['code' => 'report.read', 'description' => 'View sales and operational reports'],
+        // What the shop spends outside the kitchen: rent, wages, utilities.
+        // Split from report.read because reading a profit figure and being
+        // able to change the costs it is built from are different levels of
+        // trust (CLAUDE.md section 8).
+        ['code' => 'finance.read', 'description' => 'View recorded operating expenses'],
+        ['code' => 'finance.manage', 'description' => 'Record and correct operating expenses'],
+        ['code' => 'report.read', 'description' => 'View sales, profit and operational reports'],
         ['code' => 'audit.read', 'description' => 'Read the audit log'],
     ];
 
@@ -108,6 +114,8 @@ final class RolePermissionSeeder extends Seeder
      * CASHIER reads discount codes to apply one at the counter but cannot
      * create them: inventing a discount is deciding to give money away.
      * KITCHEN_STAFF sees no payment or pricing data at all.
+     * Neither CASHIER nor KITCHEN_STAFF holds finance.read: what the shop pays
+     * in rent and wages is not information a counter shift needs.
      *
      * @return list<array{code: string, name: string, scope: string, description: string, permissions: list<string>}>
      */
@@ -159,6 +167,12 @@ final class RolePermissionSeeder extends Seeder
                     'loyalty.read',
                     'loyalty.redeem',
                     'loyalty.manage',
+                    // A manager books the electricity bill and the day's
+                    // wages - the same level of trust as deciding a discount,
+                    // which they already hold above. The owner can see who
+                    // entered what in the audit trail either way.
+                    'finance.read',
+                    'finance.manage',
                     'report.read',
                 ],
             ],

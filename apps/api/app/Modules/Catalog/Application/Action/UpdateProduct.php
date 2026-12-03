@@ -49,7 +49,7 @@ final readonly class UpdateProduct
 
             $product = $this->products->update(
                 $productId,
-                $this->drafts->build($storeId, $productId, $input),
+                $this->drafts->build($storeId, $productId, $input, $existing),
             );
 
             $this->audit->record(

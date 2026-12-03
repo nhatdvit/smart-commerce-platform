@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Order\Application\Action;
 
+use App\Modules\Catalog\Application\Contract\ProvidesVariantCosts;
 use App\Modules\Menu\Application\ComposeTodayMenu;
 use App\Modules\Menu\Application\DTO\MenuItemView;
 use App\Modules\Order\Application\DTO\CreateOrderInput;
@@ -60,6 +61,7 @@ final readonly class CreateOrder
         private PaymentMethodRepository $paymentMethods,
         private InitiatePayment $initiatePayment,
         private GenerateBankTransferInstructions $generateBankTransferInstructions,
+        private ProvidesVariantCosts $variantCosts,
     ) {}
 
     public function handle(string $storeId, CreateOrderInput $input, ?string $customerId): CreateOrderResult
@@ -79,7 +81,7 @@ final readonly class CreateOrder
             }
         }
 
-        $lines = $this->priceLines($input->items, $byMenuItemId);
+        $lines = $this->priceLines($storeId, $input->items, $byMenuItemId);
         $totals = OrderTotals::fromLines($lines);
 
         if ($input->expectedTotalAmount !== null && ! $input->expectedTotalAmount->equals($totals->total)) {
@@ -149,6 +151,10 @@ final readonly class CreateOrder
                     'variant_name' => $line->variantName,
                     'quantity' => $line->quantity,
                     'unit_price_amount' => $line->unitPrice->amount,
+                    // The cost snapshot, taken beside the price snapshot. Null
+                    // when the shop has not recorded what this dish costs;
+                    // never zero (see the migration and ProvidesVariantCosts).
+                    'unit_cost_amount' => $line->unitCost?->amount,
                     'modifiers_total_amount' => $line->modifiersTotal->amount,
                     'line_total_amount' => $line->lineTotal->amount,
                     'currency' => 'VND',
@@ -197,9 +203,10 @@ final readonly class CreateOrder
      * @param  array<string, MenuItemView>  $byMenuItemId
      * @return list<OrderItemEntity>
      */
-    private function priceLines(array $requested, array $byMenuItemId): array
+    private function priceLines(string $storeId, array $requested, array $byMenuItemId): array
     {
-        $lines = [];
+        /** @var array<int, MenuItemView> $views */
+        $views = [];
 
         foreach ($requested as $sortOrder => $line) {
             $view = $byMenuItemId[$line->menuItemId] ?? null;
@@ -223,6 +230,28 @@ final readonly class CreateOrder
                 );
             }
 
+            $views[$sortOrder] = $view;
+        }
+
+        /*
+         * What each dish costs the shop, read once for the whole cart.
+         *
+         * Snapshotted onto the line for the same reason the price is: a
+         * receipt has to keep reporting the margin it was actually sold at,
+         * even after pork goes up next week. A variant with no recorded cost
+         * is absent from this map and the line stores null - an honest
+         * unknown, never a zero (CLAUDE.md section 6).
+         */
+        $costs = $this->variantCosts->forStore($storeId, array_values(array_map(
+            static fn (MenuItemView $view): string => $view->variant->variantId,
+            $views,
+        )));
+
+        $lines = [];
+
+        foreach ($requested as $sortOrder => $line) {
+            $view = $views[$sortOrder];
+
             $lines[] = OrderItemEntity::create(
                 id: null,
                 productId: $view->variant->productId,
@@ -233,6 +262,7 @@ final readonly class CreateOrder
                 unitPrice: $view->item->price,
                 sortOrder: $sortOrder,
                 note: $line->note,
+                unitCost: $costs[$view->variant->variantId] ?? null,
             );
         }
 

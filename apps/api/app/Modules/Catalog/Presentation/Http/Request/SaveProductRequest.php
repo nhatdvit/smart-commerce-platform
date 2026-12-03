@@ -85,6 +85,18 @@ final class SaveProductRequest extends FormRequest
                 'numeric',
                 'max:'.self::MAX_PRICE_AMOUNT,
             ],
+            // Giá vốn: what one portion costs the shop. Optional, and null is
+            // meaningful - "nobody has said" is not "free" (CLAUDE.md section
+            // 6 on inventing figures). Same digits-only string rule as the
+            // price, for the same 64-bit reason.
+            'variants.*.cost_price_amount' => [
+                'sometimes',
+                'nullable',
+                'string',
+                'regex:/^[0-9]+$/',
+                'numeric',
+                'max:'.self::MAX_PRICE_AMOUNT,
+            ],
             'variants.*.status' => ['required', 'string', Rule::in($statuses)],
 
             // Designed, not built. Accepting and discarding them would be worse
@@ -99,6 +111,8 @@ final class SaveProductRequest extends FormRequest
         return [
             'variants.*.base_price_amount.regex' => 'Giá bán phải là số nguyên đồng, không âm.',
             'variants.*.base_price_amount.max' => 'Giá bán vượt mức cho phép.',
+            'variants.*.cost_price_amount.regex' => 'Giá vốn phải là số nguyên đồng, không âm.',
+            'variants.*.cost_price_amount.max' => 'Giá vốn vượt mức cho phép.',
             'name.required' => 'Vui lòng nhập tên món.',
             'image_url.regex' => 'Ảnh phải là ảnh đã tải lên qua hệ thống.',
             'modifier_group_ids.prohibited' => 'Tuỳ chọn món (modifier) chưa được hỗ trợ trong giai đoạn này.',
@@ -138,6 +152,8 @@ final class SaveProductRequest extends FormRequest
         $rows = array_values((array) $variants);
 
         foreach ($rows as $index => $variant) {
+            $cost = $this->nullableString($variant['cost_price_amount'] ?? null);
+
             $parsed[] = new VariantInput(
                 id: $this->nullableString($variant['id'] ?? null),
                 sku: $this->nullableString($variant['sku'] ?? null),
@@ -145,6 +161,8 @@ final class SaveProductRequest extends FormRequest
                 basePrice: Money::fromString((string) $variant['base_price_amount']),
                 status: CatalogStatus::from((string) $variant['status']),
                 sortOrder: $index,
+                costPrice: $cost === null ? null : Money::fromString($cost),
+                keepCostPrice: ! array_key_exists('cost_price_amount', $variant),
             );
         }
 

@@ -46,6 +46,21 @@ final readonly class ProductPolicy
             && $product->storeId === $this->storeContext->id();
     }
 
+    /**
+     * Whether this viewer may see what a dish costs the shop.
+     *
+     * A separate grant from reading the catalogue, and the same one that
+     * guards ingredient costs and stock valuation: what a portion costs is
+     * pricing, not menu information. Everybody who can read the catalogue
+     * today also holds this, so nothing is hidden in practice - the split
+     * exists so that granting `catalog.read` to a counter role later does not
+     * silently hand over the margins with it (CLAUDE.md section 8).
+     */
+    public function viewCost(Authenticatable $user): bool
+    {
+        return $this->allows($user, 'inventory.cost.read');
+    }
+
     private function allows(Authenticatable $user, string $permission): bool
     {
         $storeId = $this->storeContext->id();

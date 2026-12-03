@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Modules\Catalog\Presentation\Http\Controller\AdminProductController;
 use App\Modules\Catalog\Presentation\Http\Controller\ProductImageController;
+use App\Modules\Finance\Presentation\Http\Controller\AdminExpenseController;
 use App\Modules\Identity\Presentation\Http\Controller\ProfileController;
 use App\Modules\Identity\Presentation\Http\Controller\RegistrationController;
 use App\Modules\Identity\Presentation\Http\Controller\SessionController;
@@ -23,6 +24,7 @@ use App\Modules\Payment\Presentation\Http\Controller\AdminPaymentController;
 use App\Modules\Payment\Presentation\Http\Controller\AdminStorePaymentSettingsController;
 use App\Modules\Payment\Presentation\Http\Controller\PublicPaymentMethodController;
 use App\Modules\Pricing\Presentation\Http\Controller\AdminCouponController;
+use App\Modules\Reporting\Presentation\Http\Controller\AdminReportController;
 use App\Modules\Store\Presentation\Http\Controller\AdminStoreContextController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -355,6 +357,58 @@ Route::middleware(['auth:sanctum', 'store.resolve'])
             ->middleware(['store.can:inventory.manage', 'idempotent:inventory.receipt.post', 'throttle:commerce-write'])
             ->whereUuid('receipt')
             ->name('purchase-receipts.post');
+
+        /*
+         * The spending book, and the profit report it feeds.
+         *
+         * `finance.read` and `finance.manage` reach the owner and the manager
+         * only: what a shop pays in rent and wages is not counter information,
+         * and KITCHEN_STAFF has no pricing access at all (see the seeder).
+         *
+         * Ingredient purchases are NOT recorded here - they are already stock,
+         * and stock is already an order line's cost when a dish sells.
+         * Recording them twice is the one mistake this screen can make, which
+         * is why both the API docs and the screen itself say so.
+         */
+        Route::get('/expenses', [AdminExpenseController::class, 'index'])
+            ->middleware('store.can:finance.read')
+            ->name('expenses.index');
+
+        Route::post('/expenses', [AdminExpenseController::class, 'store'])
+            ->middleware(['store.can:finance.manage', 'throttle:commerce-write'])
+            ->name('expenses.store');
+
+        Route::put('/expenses/{expense}', [AdminExpenseController::class, 'update'])
+            ->middleware(['store.can:finance.manage', 'throttle:commerce-write'])
+            ->whereUuid('expense')
+            ->name('expenses.update');
+
+        Route::delete('/expenses/{expense}', [AdminExpenseController::class, 'destroy'])
+            ->middleware(['store.can:finance.manage', 'throttle:commerce-write'])
+            ->whereUuid('expense')
+            ->name('expenses.destroy');
+
+        Route::get('/expense-categories', [AdminExpenseController::class, 'categories'])
+            ->middleware('store.can:finance.read')
+            ->name('expense-categories.index');
+
+        Route::post('/expense-categories', [AdminExpenseController::class, 'storeCategory'])
+            ->middleware(['store.can:finance.manage', 'throttle:commerce-write'])
+            ->name('expense-categories.store');
+
+        Route::put('/expense-categories/{category}', [AdminExpenseController::class, 'updateCategory'])
+            ->middleware(['store.can:finance.manage', 'throttle:commerce-write'])
+            ->whereUuid('category')
+            ->name('expense-categories.update');
+
+        /*
+         * Lãi hay lỗ for one window: revenue, cost of goods sold, operating
+         * costs and what is left. Composed from three modules' exported read
+         * models and nothing of its own - see ComposeProfitReport.
+         */
+        Route::get('/reports/profit', [AdminReportController::class, 'profit'])
+            ->middleware('store.can:report.read')
+            ->name('reports.profit');
 
         Route::get('/coupons', [AdminCouponController::class, 'index'])
             ->middleware('store.can:promotion.read')

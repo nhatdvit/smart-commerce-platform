@@ -109,6 +109,10 @@ tags:
     description: Discount codes a store hands out.
   - name: Admin - Loyalty
     description: Points earned on paid orders, spent on rewards.
+  - name: Admin - Finance
+    description: Operating expenses outside the cost of goods.
+  - name: Admin - Reporting
+    description: Profit and loss composed from sales, costs and expenses.
   - name: Admin - Store
     description: Store settings, receiving bank account and payment methods.
 
@@ -3077,6 +3081,216 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
 
+  /admin/expenses:
+    get:
+      operationId: listExpenses
+      tags: [Admin - Finance]
+      summary: Operating expenses, newest first
+      description: |
+        Permission `finance.read`. `from` and `to` filter on the day the money was paid.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: category_id, in: query, schema: { type: array, items: { $ref: '#/components/schemas/Uuid' } } }
+        - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+      responses:
+        '200':
+          description: A page of expenses.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpensePage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createExpense
+      tags: [Admin - Finance]
+      summary: Record an expense
+      description: |
+        Permission `finance.manage`. Ingredient purchases are goods receipts, not expenses.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseRequest'
+      responses:
+        '201':
+          description: The recorded expense.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Expense'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/expenses/{expense}:
+    parameters:
+      - name: expense
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+    put:
+      operationId: updateExpense
+      tags: [Admin - Finance]
+      summary: Correct an expense
+      description: |
+        Permission `finance.manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseRequest'
+      responses:
+        '200':
+          description: The corrected expense.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Expense'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteExpense
+      tags: [Admin - Finance]
+      summary: Remove an expense
+      description: |
+        Permission `finance.manage`. The removal is audited.
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/expense-categories:
+    get:
+      operationId: listExpenseCategories
+      tags: [Admin - Finance]
+      summary: Spending headings
+      description: |
+        Permission `finance.read`. Includes archived headings.
+      responses:
+        '200':
+          description: Every heading of the store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseCategoryList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+    post:
+      operationId: createExpenseCategory
+      tags: [Admin - Finance]
+      summary: Add a spending heading
+      description: |
+        Permission `finance.manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseCategoryRequest'
+      responses:
+        '201':
+          description: The new heading.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseCategory'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/expense-categories/{category}:
+    parameters:
+      - name: category
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+    put:
+      operationId: updateExpenseCategory
+      tags: [Admin - Finance]
+      summary: Rename or archive a heading
+      description: |
+        Permission `finance.manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseCategoryRequest'
+      responses:
+        '200':
+          description: The heading.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseCategory'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/reports/profit:
+    get:
+      operationId: getProfitReport
+      tags: [Admin - Reporting]
+      summary: Profit and loss for one window
+      description: |
+        Permission `report.read`. Orders placed in `[from, to)`; expenses are
+        apportioned to the same days in the store's calendar. Defaults to the
+        store's today. `cogs` counts only cost snapshots; `estimate` also
+        values lines without one at today's cost. Check `cost_coverage`
+        before presenting either as the result.
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfitReport'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
 components:
 
   securitySchemes:
@@ -3802,6 +4016,133 @@ components:
           items:
             $ref: '#/components/schemas/ModifierOption'
 
+    ExpenseRequest:
+      type: object
+      required: [description, total_amount, incurred_on]
+      properties:
+        category_id: { type: [string, 'null'], format: uuid }
+        description: { type: string, maxLength: 200 }
+        total_amount: { type: string, pattern: '^[0-9]+$' }
+        incurred_on: { type: string, format: date }
+        period_start: { type: [string, 'null'], format: date, description: Both period ends or neither. }
+        period_end: { type: [string, 'null'], format: date }
+        note: { type: [string, 'null'], maxLength: 1000 }
+
+    Expense:
+      type: object
+      required: [id, description, total_amount, incurred_on, is_allocated, allocation_days]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        category_id: { type: [string, 'null'], format: uuid }
+        category_name: { type: [string, 'null'] }
+        description: { type: string }
+        total_amount: { $ref: '#/components/schemas/Money' }
+        incurred_on: { type: string, format: date }
+        period_start: { type: [string, 'null'], format: date }
+        period_end: { type: [string, 'null'], format: date }
+        is_allocated: { type: boolean }
+        allocation_days: { type: integer }
+        note: { type: [string, 'null'] }
+        recorded_by_name: { type: [string, 'null'] }
+
+    ExpensePage:
+      type: object
+      required: [items, has_more]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Expense' } }
+        next_cursor: { type: [string, 'null'] }
+        has_more: { type: boolean }
+
+    ExpenseCategoryRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 120 }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        sort_order: { type: integer, minimum: 0, maximum: 9999 }
+
+    ExpenseCategory:
+      type: object
+      required: [id, name, sort_order, status]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        sort_order: { type: integer }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+
+    ExpenseCategoryList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ExpenseCategory' } }
+
+    ProfitReport:
+      type: object
+      required: [range, revenue, order_count, cogs, gross_profit, expenses, net_profit, estimate, cost_coverage, products]
+      properties:
+        range:
+          type: object
+          properties:
+            from: { type: string, format: date-time }
+            to: { type: string, format: date-time }
+            first_day: { type: string, format: date }
+            last_day: { type: string, format: date }
+        revenue: { $ref: '#/components/schemas/Money' }
+        order_count: { type: integer }
+        cogs: { $ref: '#/components/schemas/Money' }
+        gross_profit: { $ref: '#/components/schemas/Money' }
+        gross_margin_ratio: { type: [number, 'null'] }
+        expenses:
+          type: object
+          properties:
+            total: { $ref: '#/components/schemas/Money' }
+            uncategorised: { $ref: '#/components/schemas/Money' }
+            record_count: { type: integer }
+            allocated_record_count: { type: integer }
+            by_category:
+              type: array
+              items:
+                type: object
+                properties:
+                  category_id: { $ref: '#/components/schemas/Uuid' }
+                  name: { type: string }
+                  amount: { $ref: '#/components/schemas/Money' }
+        net_profit: { $ref: '#/components/schemas/Money' }
+        net_margin_ratio: { type: [number, 'null'] }
+        is_profitable: { type: [boolean, 'null'] }
+        estimate:
+          type: object
+          properties:
+            cogs: { $ref: '#/components/schemas/Money' }
+            gross_profit: { $ref: '#/components/schemas/Money' }
+            net_profit: { $ref: '#/components/schemas/Money' }
+        cost_coverage:
+          type: object
+          properties:
+            line_count: { type: integer }
+            costed_line_count: { type: integer }
+            uncosted_line_count: { type: integer }
+            unestimable_line_count: { type: integer }
+            ratio: { type: [number, 'null'] }
+            is_complete: { type: boolean }
+            uncosted_product_names: { type: array, items: { type: string } }
+        products:
+          type: array
+          items:
+            type: object
+            properties:
+              variant_id: { type: [string, 'null'], format: uuid }
+              product_name: { type: string }
+              variant_name: { type: string }
+              quantity: { type: integer }
+              revenue: { $ref: '#/components/schemas/Money' }
+              cogs: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+              profit: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+              margin_ratio: { type: [number, 'null'] }
+              cost_is_complete: { type: boolean }
+              cost_is_estimated: { type: boolean }
+              unknown_quantity: { type: integer }
+
     ProductVariant:
       type: object
       required: [id, name, base_price, status]
@@ -3815,6 +4156,15 @@ components:
         base_price:
           $ref: '#/components/schemas/Money'
           description: Master-data default. Store price lives on the menu item.
+        cost_price:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+          description: Omitted without `inventory.cost.read`; null when not recorded.
+        unit_margin:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
         status:
           $ref: '#/components/schemas/CatalogStatus'
 
@@ -3975,6 +4325,10 @@ components:
                 type: string
                 pattern: '^[0-9]+$'
                 description: Whole đồng as a string. Currency is the store's; VND in MVP.
+              cost_price_amount:
+                type: [string, 'null']
+                pattern: '^[0-9]+$'
+                description: Omit to keep the stored cost; null clears it.
               status:
                 $ref: '#/components/schemas/CatalogStatus'
         modifier_group_ids:
