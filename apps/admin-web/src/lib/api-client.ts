@@ -153,6 +153,7 @@ export const api = {
     request<T>('POST', path, body, headers),
   put: <T>(path: string, body?: unknown, headers?: Readonly<Record<string, string>>): Promise<T> =>
     request<T>('PUT', path, body, headers),
+  delete: (path: string): Promise<void> => request<void>('DELETE', path),
   /** A multipart POST. Same session and CSRF handling as any other write. */
   upload: <T>(path: string, body: FormData): Promise<T> => request<T>('POST', path, body),
 };

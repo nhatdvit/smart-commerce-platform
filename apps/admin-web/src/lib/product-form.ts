@@ -45,12 +45,17 @@ export interface ProductFormValues {
   /** The uploaded photo's URL, present only while `imageKind` is 'photo'. */
   readonly imageUrl: string | null;
   readonly price: string;
+  /** Giá vốn. Empty means not recorded. */
+  readonly cost: string;
   readonly stock: string;
   readonly capacity: string;
 }
 
 /** A menu item that passed validation, ready to be stored. */
-export type ProductDraft = Omit<MenuProduct, 'id'>;
+export type ProductDraft = Omit<MenuProduct, 'id'> & {
+  /** Undefined leaves the stored cost alone; null records "not known". */
+  readonly costPrice?: number | null;
+};
 
 export type ProductFieldErrors = Partial<Record<keyof ProductFormValues, string>>;
 
@@ -70,6 +75,7 @@ export const EMPTY_PRODUCT_FORM: ProductFormValues = {
   icon: 'banh-mi',
   imageUrl: null,
   price: '',
+  cost: '',
   stock: '',
   capacity: '',
 };
@@ -84,6 +90,8 @@ export function productFormValues(product: MenuProduct): ProductFormValues {
     icon: product.icon,
     imageUrl: product.imageUrl,
     price: String(product.price),
+    // Not on the menu record; the dialog fills it from the catalogue.
+    cost: '',
     stock: String(product.stock),
     capacity: String(product.capacity),
   };
@@ -151,6 +159,13 @@ export function validateProductForm(
     errors.price = `Giá bán tối đa ${money(MAX_PRICE)}.`;
   }
 
+  const cost = values.cost.trim() === '' ? null : parseWholeNumber(values.cost);
+  if (cost === undefined) {
+    errors.cost = 'Giá vốn phải là số nguyên đồng, không âm.';
+  } else if (cost !== null && cost > MAX_PRICE) {
+    errors.cost = `Giá vốn tối đa ${money(MAX_PRICE)}.`;
+  }
+
   const capacity = parseWholeNumber(values.capacity);
   if (capacity === undefined) {
     errors.capacity = 'Số suất chuẩn bị phải là số nguyên, không âm.';
@@ -174,6 +189,7 @@ export function validateProductForm(
   if (
     Object.keys(errors).length > 0 ||
     price === undefined ||
+    cost === undefined ||
     stock === undefined ||
     capacity === undefined
   ) {
@@ -192,6 +208,7 @@ export function validateProductForm(
       icon: values.icon,
       imageUrl: showsPhoto ? values.imageUrl : null,
       price,
+      costPrice: cost,
       stock,
       capacity,
       // The form always submits explicit numbers, so a dish saved through it
