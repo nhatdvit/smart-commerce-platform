@@ -83,7 +83,6 @@ select:focus-visible {
  * itself had before `usePinnedHeader`, just further down the page.
  */
 #menu,
-#promos,
 #rewards {
   scroll-margin-top: 96px;
 }
@@ -636,29 +635,6 @@ select:focus-visible {
   padding: 0;
   color: #0860cc;
   font-weight: 800;
-}
-.promo-panel {
-  background: linear-gradient(125deg, #fff8e5, #ffe0cf);
-}
-.promo-panel h3 {
-  margin-bottom: 9px;
-}
-.promo-panel > strong {
-  display: block;
-  font-size: 27px;
-  color: #ad0d0a;
-}
-.promo-panel p {
-  margin: 0 0 12px;
-  color: #9e180d;
-  font-weight: 800;
-}
-.promo-panel button {
-  border: 1px solid #f6ad00;
-  border-radius: 25px;
-  background: #fff8ef;
-  padding: 8px 15px;
-  font-weight: 700;
 }
 .trust-panel {
   display: flex;
@@ -1423,9 +1399,6 @@ footer {
     font-size: 10px;
     font-weight: 800;
   }
-  .mobile-bar b {
-    color: var(--red);
-  }
   footer {
     padding-bottom: 85px;
   }
@@ -1551,8 +1524,8 @@ body {
  * it. The markup now matches: see StorefrontApp.tsx.
  *
  * Deviation: the delivered `.cart-panel{position:sticky;top:84px}` is
- * dropped. Cart, loyalty, promo and trust are four stacked panels in the
- * same column, so a sticky first panel rides over the other three as the
+ * dropped. Cart, loyalty and trust are stacked panels in the
+ * same column, so a sticky first panel rides over the others as the
  * page scrolls rather than leaving room for them - visible on first
  * scroll, not on the static mock. The cart panel scrolls in flow instead.
  * ================================================================
@@ -1744,24 +1717,6 @@ body {
   border-radius: 18px;
   padding: 18px;
 }
-.promo-panel {
-  position: relative;
-  background: #fff4d9;
-  overflow: hidden;
-}
-.promo-badge {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: #ffe2a8;
-  color: #ad6a00;
-  display: grid;
-  place-items: center;
-  transform: rotate(-12deg);
-}
 .trust-panel {
   background: #eef3fa;
   flex-direction: column;
@@ -1952,6 +1907,95 @@ body {
   }
   .product-content {
     padding: 10px;
+  }
+}
+
+.cart-fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 31;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffbf00;
+  color: var(--navy);
+  box-shadow: 0 8px 22px #0b1f3a40;
+  cursor: pointer;
+}
+.cart-fab b {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 22px;
+  padding: 0 5px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #d82016;
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+}
+@media (max-width: 760px) {
+  /* Just above the fixed .mobile-bar. */
+  .cart-fab {
+    right: 14px;
+    bottom: 78px;
+    width: 54px;
+    height: 54px;
+  }
+}
+
+/* The full-bleed band must bleed by the page padding exactly: any more and the
+   whole page scrolls sideways. Two classes, to outrank the later breakpoints. */
+@media (max-width: 760px) {
+  .page .product-section--editorial {
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+}
+
+/* Equal slots on a phone, equal however long a customer's name is. */
+@media (max-width: 760px) {
+  .mobile-bar button {
+    flex: 1;
+    min-width: 0;
+    padding: 0 2px;
+  }
+  .mobile-bar button span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Signed in: the initial in a filled circle, with a green "online" dot. */
+  .mobile-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #ffbf00;
+    color: var(--navy);
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 900;
+    line-height: 1;
+  }
+  .mobile-avatar::after {
+    content: '';
+    position: absolute;
+    right: -2px;
+    bottom: -1px;
+    width: 7px;
+    height: 7px;
+    border: 1.5px solid #fff;
+    border-radius: 50%;
+    background: #1f9d55;
   }
 }
 
@@ -2679,6 +2723,352 @@ body {
     grid-column: 1;
     flex-direction: row;
   }
+}
+
+/* Only a phone or tablet gets a way back inside the page and dishes on every card. */
+.orders-back,
+.order-card .order-product.is-narrow-only {
+  display: none;
+}
+
+.od-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.od-head strong,
+.od-head small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.od-head small,
+.od-items small,
+.od-facts dt {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.badge.od-status.tone-pending {
+  background: #fff2d2;
+  color: #925900;
+}
+.badge.od-status.tone-confirmed {
+  background: #e1efff;
+  color: #1454a0;
+}
+.badge.od-status.tone-completed {
+  background: #def5e5;
+  color: #18733b;
+}
+.badge.od-status.tone-cancelled {
+  background: #ffe6e6;
+  color: #a82424;
+}
+.od-items {
+  margin: 14px 0;
+  padding: 4px 14px;
+  border-radius: 14px;
+  background: #faf8f5;
+  list-style: none;
+}
+.od-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  font-weight: 700;
+}
+.od-items li + li {
+  border-top: 1px solid var(--line);
+}
+.od-items small {
+  display: block;
+  font-weight: 400;
+}
+.od-facts {
+  margin: 0 0 16px;
+}
+.od-facts div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+.od-facts dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+.od-facts .od-total {
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.od-facts .od-total dd {
+  color: var(--red);
+  font-size: 20px;
+  font-weight: 900;
+}
+.od-close {
+  width: 100%;
+}
+
+/* On a phone or tablet every dialog, and the cart, is a sheet that slides up from the bottom. */
+@media (max-width: 1024px) {
+  .drawer,
+  .modal {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: min(640px, 100%);
+    max-height: 90vh;
+    max-height: 90dvh;
+    margin-inline: auto;
+    border-radius: 22px 22px 0 0;
+    overscroll-behavior: contain;
+    transform: none;
+    animation: sheet-up 0.28s ease-out;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawer,
+  .modal {
+    animation: none;
+  }
+}
+
+/* "Đơn hàng của tôi" on a tablet and a phone. */
+@media (max-width: 1024px) {
+  .orders-top {
+    height: 62px;
+  }
+  .orders-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px 16px 32px;
+  }
+  .orders-sidebar {
+    display: none;
+  }
+  .orders-hero {
+    gap: 12px;
+    min-height: 0;
+    margin-bottom: 6px;
+    padding: 0;
+    background: none;
+  }
+  .orders-back {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: #fff;
+    color: var(--navy);
+  }
+  .orders-back .storefront-icon {
+    transform: rotate(180deg);
+  }
+  .orders-hero h1 {
+    font-size: 21px;
+  }
+  .orders-hero h1 .storefront-icon,
+  .orders-hero p {
+    display: none;
+  }
+  /* The status chips stay in reach down a long history. */
+  .orders-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    gap: 8px;
+    margin: 0 -16px 8px;
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 0;
+    background: #faf8f5;
+    box-shadow: none;
+    scrollbar-width: none;
+  }
+  .orders-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .orders-tabs button {
+    flex: 1 0 auto;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #fff;
+  }
+  .orders-tabs button.active {
+    border-color: #ffce43;
+  }
+  .orders-filters {
+    margin-bottom: 14px;
+  }
+  .orders-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .orders-list > :not(.order-card) {
+    grid-column: 1 / -1;
+  }
+  /* Cards in a row share a height; the spare room goes above the total. */
+  .order-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto auto 1fr auto;
+    grid-template-areas:
+      'id status'
+      'date date'
+      'items items'
+      'progress progress'
+      'pay total'
+      'actions actions';
+    gap: 0 10px;
+    align-items: center;
+    padding: 14px;
+  }
+  .order-card .order-info {
+    display: contents;
+  }
+  .order-card .order-id {
+    grid-area: id;
+  }
+  .order-card .order-info small {
+    grid-area: date;
+    margin-top: 2px;
+  }
+  .order-card .order-status-tile {
+    grid-area: status;
+    flex-direction: row;
+    justify-content: center;
+    min-height: 0;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .order-card .order-status-icon {
+    display: none;
+  }
+  .order-card .order-product,
+  .order-card .order-product.is-narrow-only {
+    display: flex;
+    grid-area: items;
+    margin-top: 10px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 12px;
+    background: #faf8f5;
+  }
+  .order-card .order-product .storefront-icon {
+    flex-shrink: 0;
+  }
+  .order-card .order-product b {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .order-card .order-progress {
+    grid-area: progress;
+    margin-top: 12px;
+    padding: 0;
+    border: 0;
+  }
+  .order-card .order-payline {
+    grid-area: pay;
+    flex-wrap: wrap;
+    align-self: end;
+    margin: 12px 0 0;
+  }
+  .order-card .order-total {
+    display: block;
+    grid-area: total;
+    align-self: end;
+    margin-top: 12px;
+    padding: 0;
+    border: 0;
+  }
+  .order-card .row-actions {
+    grid-area: actions;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .order-card .row-btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+  }
+  .order-card .row-btn.primary {
+    flex-basis: 100%;
+  }
+  .orders-pages button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+@media (max-width: 760px) {
+  .orders-body {
+    padding: 12px 12px 28px;
+  }
+  .orders-tabs {
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+  .orders-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+  .orders-search {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .orders-select {
+    min-width: 0;
+    padding-inline: 12px;
+  }
+  .orders-select select {
+    flex: 1;
+    min-width: 0;
+  }
+  .orders-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .orders-foot {
+    justify-content: center;
+  }
+}
+
+/* In the drawer the code field is a finger target; 16px keeps iOS from zooming in. */
+.drawer .coupon-entry {
+  margin: 12px 0;
+  border-top: 0;
+  padding-top: 0;
+}
+.drawer .coupon-row input {
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+.drawer .coupon-row button {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding-inline: 16px;
+  white-space: nowrap;
 }
 
 /* A dish without a photo: see ProductPlaceholder. */

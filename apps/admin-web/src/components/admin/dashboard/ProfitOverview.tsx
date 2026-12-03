@@ -190,7 +190,8 @@ function ProfitBody({ report }: { readonly report: ProfitReport }) {
 
       <p className="panel-note">
         Tiền mua nguyên liệu đã nằm trong giá vốn của món, không ghi thêm vào chi phí vận hành.
-        Doanh thu tính theo đơn đã tiếp nhận, kể cả đơn chưa thu tiền.
+        Doanh thu tính theo đơn đã tiếp nhận, kể cả đơn chưa thu tiền. Bảng theo món tính trước mã
+        giảm giá của đơn.
       </p>
     </>
   );

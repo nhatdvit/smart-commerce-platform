@@ -123,6 +123,55 @@ final readonly class Coupon
         return CouponAvailability::Running;
     }
 
+    /**
+     * What the code takes off a subtotal right now, or a refusal that says why.
+     *
+     * Whole dong, a percentage rounded down and held to its ceiling, and never
+     * more than the subtotal.
+     */
+    public function discountOn(Money $subtotal, DateTimeImmutable $now): Money
+    {
+        $refusal = match ($this->availabilityAt($now)) {
+            CouponAvailability::Running => null,
+            CouponAvailability::Scheduled => 'Mã chưa tới ngày áp dụng.',
+            CouponAvailability::Expired => 'Mã đã hết hạn.',
+            CouponAvailability::Exhausted => 'Mã đã hết lượt sử dụng.',
+            // Why a shop switched a code off is the shop's business.
+            CouponAvailability::Paused, CouponAvailability::Archived => 'Mã giảm giá không tồn tại hoặc đã ngừng áp dụng.',
+        };
+
+        if ($refusal !== null) {
+            throw self::notApplicable($refusal);
+        }
+
+        if ($subtotal->amount < $this->minOrder->amount) {
+            throw self::notApplicable(sprintf(
+                'Đơn tối thiểu %sđ mới dùng được mã này.',
+                number_format($this->minOrder->amount, 0, ',', '.'),
+            ));
+        }
+
+        $discount = match ($this->discountType) {
+            DiscountType::Percentage => intdiv($subtotal->amount * $this->discountValue, 100),
+            DiscountType::FixedAmount => $this->discountValue,
+        };
+
+        if ($this->maxDiscount !== null) {
+            $discount = min($discount, $this->maxDiscount->amount);
+        }
+
+        return Money::vnd(min($discount, $subtotal->amount));
+    }
+
+    public static function notApplicable(string $message): BusinessRuleViolation
+    {
+        return new BusinessRuleViolation(
+            ErrorCode::CouponNotApplicable,
+            'The coupon cannot be applied to this order',
+            [['field' => 'coupon_code', 'message' => $message]],
+        );
+    }
+
     /** Redemptions left, or null when the code is unlimited. */
     public function remainingUses(): ?int
     {

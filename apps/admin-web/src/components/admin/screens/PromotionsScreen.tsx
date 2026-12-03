@@ -126,15 +126,9 @@ export function PromotionsScreen() {
               color="#fff3d9"
               foot="Tổng lượt đã ghi nhận"
             />
-            {/*
-             * The counter can only read zero today, and a zero that looks like
-             * a measurement is worse than no number at all - so the screen
-             * says which half of the feature exists.
-             */}
             <p className="notice">
-              Mã ưu đãi đã lưu thật: mức giảm, đơn tối thiểu, thời hạn và giới hạn lượt đều được máy
-              chủ kiểm tra. Lượt sử dụng sẽ chỉ tăng khi khách đặt hàng kèm mã — luồng đặt hàng của
-              khách chưa được triển khai, nên hiện tại con số này luôn là 0.
+              Máy chủ kiểm tra mức giảm, đơn tối thiểu, thời hạn và giới hạn lượt khi khách đặt
+              hàng. Mỗi đơn kèm mã tính một lượt; đơn bị huỷ hoặc hết hạn được trả lại lượt.
             </p>
           </section>
         </div>

@@ -5,20 +5,14 @@ import { useEffect } from 'react';
 import { CartDrawer } from './CartDrawer';
 import { CategoryBar } from './CategoryBar';
 import { DeliveryBanner } from './DeliveryBanner';
+import { FloatingCartButton } from './FloatingCartButton';
 import { HeroSection } from './HeroSection';
+import { MobileAccountButton } from './MobileAccountButton';
 import { ModalLayer } from './ModalLayer';
 import { ProductSections } from './ProductSections';
 import { SidePanels } from './SidePanels';
 import { SiteHeader } from './SiteHeader';
-import {
-  IconCart,
-  IconGift,
-  IconHome,
-  IconLeaf,
-  IconMenuList,
-  IconScooter,
-  IconStar,
-} from './icons';
+import { IconGift, IconHome, IconLeaf, IconMenuList, IconScooter, IconStar } from './icons';
 import { revealStart, scrollToSection, scrollToTop } from './scroll';
 import { usePinnedHeader } from './use-pinned-header';
 import { useStorefront } from './use-storefront';
@@ -133,12 +127,7 @@ export function StorefrontApp() {
           couponInput={store.couponInput}
           couponMessage={store.couponMessage}
           onCouponInputChange={store.setCouponInput}
-          onApplyCoupon={(code) => {
-            store.applyCoupon(code);
-            if (code !== undefined) {
-              store.toast(`Đã chọn mã ${code}`);
-            }
-          }}
+          onApplyCoupon={store.applyCoupon}
           onChangeQuantity={store.changeQuantity}
           onClearCart={store.clearCart}
           onCheckout={store.openCheckout}
@@ -186,6 +175,8 @@ export function StorefrontApp() {
         </p>
       </footer>
 
+      <FloatingCartButton count={store.totals.count} onOpen={() => store.setDrawerOpen(true)} />
+
       <div className="mobile-bar">
         <button type="button" onClick={scrollToTop}>
           <IconHome size={22} />
@@ -204,12 +195,11 @@ export function StorefrontApp() {
           <IconStar size={22} />
           <span>Tích điểm</span>
         </button>
-        <button type="button" onClick={() => store.setDrawerOpen(true)}>
-          <IconCart size={22} />
-          <span>
-            Giỏ hàng <b>{store.totals.count}</b>
-          </span>
-        </button>
+        <MobileAccountButton
+          currentCustomer={store.currentCustomer}
+          onOpenLogin={() => store.setModal({ kind: 'login' })}
+          onOpenProfile={() => store.setModal({ kind: 'profile' })}
+        />
       </div>
 
       {layerOpen ? (
@@ -220,6 +210,10 @@ export function StorefrontApp() {
         <CartDrawer
           lines={store.lines}
           totals={store.totals}
+          couponInput={store.couponInput}
+          couponMessage={store.couponMessage}
+          onCouponInputChange={store.setCouponInput}
+          onApplyCoupon={store.applyCoupon}
           onChangeQuantity={store.changeQuantity}
           onCheckout={store.openCheckout}
           onClose={store.closeLayers}

@@ -179,6 +179,12 @@ Allow validated transitions to `CANCELLED` / `EXPIRED` under explicit rules. Cas
 - Confirming the order is never a payment action and never touches `payment.status` — that still only ever reaches `PAID` through manual confirmation on the Payments screen, exactly as before.
 - An order still `PENDING_PAYMENT` with payment untouched (`PENDING`, nothing reported) stays unconfirmable by hand; the server re-checks the real payment status itself for this one edge, never trusting the request alone. `PENDING_PAYMENT → PLACED` by hand (skipping confirmation entirely) is still refused — only `PENDING_PAYMENT → CONFIRMED` was added, once reported.
 
+### Discount codes at checkout — approved decision (2026-12-02)
+- A code is validated and priced by the server only. `POST /orders/quote` shows what it would take off and uses nothing up; `POST /orders` checks it again inside the order transaction, with the coupon row locked, and records a `coupon_redemptions` row.
+- An order that is cancelled (by the customer or staff) or expires **gives the use back**. The redemption row is kept and marked released.
+- The only usage limit is the code's total `usage_limit`. There is no per-customer or per-phone limit.
+- One code per order. A bank-transfer order whose total comes to zero is refused.
+
 ### Payment states
 `PENDING`, `PROCESSING`, `PAID`, `FAILED`, `PARTIALLY_REFUNDED`, `REFUNDED` (extend only with documented transitions).
 - Never trust the browser redirect as proof of payment.
@@ -242,6 +248,7 @@ GET    /api/v1/products
 GET    /api/v1/products/{id}
 POST   /api/v1/carts
 POST   /api/v1/carts/{id}/items
+POST   /api/v1/orders/quote
 POST   /api/v1/orders
 GET    /api/v1/orders/{id}
 GET    /api/v1/payment-methods

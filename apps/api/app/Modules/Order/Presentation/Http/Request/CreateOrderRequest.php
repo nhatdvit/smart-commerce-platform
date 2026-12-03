@@ -45,6 +45,7 @@ final class CreateOrderRequest extends FormRequest
             // A decimal string, matching Money's own transport format - never
             // an input to pricing, only a consent check against it.
             'expected_total_amount' => ['nullable', 'regex:/^\d+$/'],
+            'coupon_code' => ['nullable', 'string', 'max:32'],
         ];
     }
 
@@ -94,6 +95,7 @@ final class CreateOrderRequest extends FormRequest
             expectedTotalAmount: isset($validated['expected_total_amount'])
                 ? Money::fromString((string) $validated['expected_total_amount'])
                 : null,
+            couponCode: $validated['coupon_code'] ?? null,
         );
     }
 }

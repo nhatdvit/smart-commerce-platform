@@ -20,6 +20,7 @@ use App\Modules\Menu\Presentation\Http\Controller\PublicMenuController;
 use App\Modules\Order\Presentation\Http\Controller\AdminCustomerController;
 use App\Modules\Order\Presentation\Http\Controller\AdminOrderController;
 use App\Modules\Order\Presentation\Http\Controller\CustomerOrderController;
+use App\Modules\Order\Presentation\Http\Controller\OrderQuoteController;
 use App\Modules\Payment\Presentation\Http\Controller\AdminPaymentController;
 use App\Modules\Payment\Presentation\Http\Controller\AdminStorePaymentSettingsController;
 use App\Modules\Payment\Presentation\Http\Controller\PublicPaymentMethodController;
@@ -68,6 +69,10 @@ Route::get('/', static fn (Request $request): array => [
 Route::get('/me', [SessionController::class, 'me'])
     ->middleware('auth:sanctum')
     ->name('api.me');
+
+// Public: answers `{"user": null}` to a guest instead of refusing.
+Route::get('/session', [SessionController::class, 'current'])
+    ->name('api.session');
 
 /*
  * Session lifecycle for the first-party web apps (cookie authentication).
@@ -166,6 +171,11 @@ Route::get('/payment-methods', [PublicPaymentMethodController::class, 'index'])
 Route::post('/orders', [CustomerOrderController::class, 'store'])
     ->middleware(['store.resolve', 'idempotent:order.create', 'throttle:commerce-write'])
     ->name('api.orders.create');
+
+// Limited per caller so codes cannot be guessed in bulk.
+Route::post('/orders/quote', [OrderQuoteController::class, 'store'])
+    ->middleware(['store.resolve', 'throttle:coupon-quote'])
+    ->name('api.orders.quote');
 
 Route::get('/orders/{order}', [CustomerOrderController::class, 'show'])
     ->whereUuid('order')
