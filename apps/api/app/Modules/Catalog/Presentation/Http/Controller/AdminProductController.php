@@ -56,8 +56,16 @@ final class AdminProductController extends Controller
             $request->limit(),
         );
 
+        $canSeeCost = Gate::allows('viewCost', Product::class);
+
         return new JsonResponse([
-            'items' => ProductResource::collection($page['items'])->resolve(),
+            // Mapped rather than `collection()` because the cost figure is
+            // gated per viewer, and a resource collection has no way to pass
+            // that decision down to each item.
+            'items' => array_map(
+                static fn (Product $product): array => (new ProductResource($product, $canSeeCost))->resolve(),
+                $page['items'],
+            ),
             'next_cursor' => $page['next_cursor'],
             'has_more' => $page['has_more'],
         ]);
@@ -75,7 +83,9 @@ final class AdminProductController extends Controller
             $request->toInput(),
         );
 
-        return (new ProductResource($product))->response()->setStatusCode(201);
+        return (new ProductResource($product, Gate::allows('viewCost', Product::class)))
+            ->response()
+            ->setStatusCode(201);
     }
 
     public function update(
@@ -98,6 +108,7 @@ final class AdminProductController extends Controller
 
         return (new ProductResource(
             $updateProduct->handle($storeId, $product, $request->toInput()),
+            Gate::allows('viewCost', Product::class),
         ))->response();
     }
 }

@@ -300,6 +300,7 @@ final class EloquentOrderRepository implements OrderRepository
                 Money::vnd($item->line_total_amount),
                 $item->note,
                 $item->sort_order,
+                $item->unit_cost_amount === null ? null : Money::vnd($item->unit_cost_amount),
             ))->all()),
             // The stored totals, trusted: a receipt records what was agreed
             // and is not a formula to re-evaluate under today rules.

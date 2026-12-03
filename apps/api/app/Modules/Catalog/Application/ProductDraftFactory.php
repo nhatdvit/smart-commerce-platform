@@ -12,6 +12,7 @@ use App\Modules\Catalog\Domain\Entity\Product;
 use App\Modules\Catalog\Domain\Entity\ProductVariant;
 use App\Modules\Catalog\Domain\ValueObject\ProductAttributes;
 use App\Shared\Domain\Exception\BusinessRuleViolation;
+use App\Shared\Domain\ValueObject\Money;
 use App\Shared\Presentation\Http\ErrorCode;
 use Illuminate\Support\Str;
 
@@ -34,9 +35,20 @@ final readonly class ProductDraftFactory
 
     /**
      * @param  string|null  $productId  the product being edited, or null when creating
+     * @param  Product|null  $existing  the stored product, whose costs an edit
+     *                                  that does not mention them must keep
      */
-    public function build(string $storeId, ?string $productId, ProductInput $input): Product
+    public function build(string $storeId, ?string $productId, ProductInput $input, ?Product $existing = null): Product
     {
+        /** @var array<string, Money|null> $storedCosts */
+        $storedCosts = [];
+
+        foreach ($existing->variants ?? [] as $variant) {
+            if ($variant->id !== null) {
+                $storedCosts[$variant->id] = $variant->costPrice;
+            }
+        }
+
         $name = Product::normaliseName($input->name);
 
         if ($this->products->liveNameExists($storeId, $name, $productId)) {
@@ -67,6 +79,9 @@ final readonly class ProductDraftFactory
                     $variant->basePrice,
                     $variant->status,
                     $variant->sortOrder,
+                    $variant->keepCostPrice
+                        ? ($storedCosts[$variant->id ?? ''] ?? null)
+                        : $variant->costPrice,
                 ),
                 $input->variants,
             ),

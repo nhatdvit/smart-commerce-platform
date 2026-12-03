@@ -136,6 +136,9 @@ final readonly class CreateOrder
                     'variant_name' => $line->variantName,
                     'quantity' => $line->quantity,
                     'unit_price_amount' => $line->unitPrice->amount,
+                    // The cost snapshot beside the price snapshot. Null when
+                    // the shop has not recorded it; never zero.
+                    'unit_cost_amount' => $line->unitCost?->amount,
                     'modifiers_total_amount' => $line->modifiersTotal->amount,
                     'line_total_amount' => $line->lineTotal->amount,
                     'currency' => 'VND',

@@ -138,6 +138,14 @@ export function canManageMenu(role: StaffRole | null): boolean {
   return role === 'SUPER_ADMIN' || role === 'STORE_OWNER' || role === 'STORE_MANAGER';
 }
 
+/**
+ * `report.read` and `finance.read`: what the shop earns, pays in rent and
+ * wages, and keeps. Owners and managers only.
+ */
+export function canSeeFinance(role: StaffRole | null): boolean {
+  return role === 'SUPER_ADMIN' || role === 'STORE_OWNER' || role === 'STORE_MANAGER';
+}
+
 /** `payment.confirm`: standing at the counter settling money. */
 export function canConfirmPayments(role: StaffRole | null): boolean {
   return canSeeMoney(role);

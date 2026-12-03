@@ -6,6 +6,7 @@ import { AdminShell } from '@/components/admin/AdminShell';
 import '@/styles/globals.css';
 import '@/styles/admin-shell.css';
 import '@/styles/dashboard.css';
+import '@/styles/finance.css';
 import '@/styles/menu.css';
 import '@/styles/stock.css';
 

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Modules\Order\Application;
 
+use App\Modules\Catalog\Application\Contract\ProvidesVariantCosts;
 use App\Modules\Menu\Application\ComposeTodayMenu;
+use App\Modules\Menu\Application\DTO\MenuItemView;
 use App\Modules\Order\Application\DTO\CreateOrderLineInput;
 use App\Modules\Order\Domain\Entity\OrderItem as OrderItemEntity;
 use App\Shared\Domain\Exception\BusinessRuleViolation;
@@ -17,7 +19,10 @@ use App\Shared\Presentation\Http\ErrorCode;
  */
 final readonly class PriceOrderLines
 {
-    public function __construct(private ComposeTodayMenu $todayMenu) {}
+    public function __construct(
+        private ComposeTodayMenu $todayMenu,
+        private ProvidesVariantCosts $variantCosts,
+    ) {}
 
     /**
      * @param  list<CreateOrderLineInput>  $requested
@@ -38,7 +43,8 @@ final readonly class PriceOrderLines
             }
         }
 
-        $lines = [];
+        /** @var array<int, MenuItemView> $views */
+        $views = [];
 
         foreach ($requested as $sortOrder => $line) {
             $view = $byMenuItemId[$line->menuItemId] ?? null;
@@ -62,6 +68,25 @@ final readonly class PriceOrderLines
                 );
             }
 
+            $views[$sortOrder] = $view;
+        }
+
+        /*
+         * What each dish costs the shop, read once for the whole cart and
+         * snapshotted onto the line for the same reason the price is. A variant
+         * with no recorded cost is absent from this map and the line stores
+         * null: an unknown, never a zero (CLAUDE.md section 6).
+         */
+        $costs = $this->variantCosts->forStore($storeId, array_values(array_map(
+            static fn (MenuItemView $view): string => $view->variant->variantId,
+            $views,
+        )));
+
+        $lines = [];
+
+        foreach ($requested as $sortOrder => $line) {
+            $view = $views[$sortOrder];
+
             $lines[] = OrderItemEntity::create(
                 id: null,
                 productId: $view->variant->productId,
@@ -72,6 +97,7 @@ final readonly class PriceOrderLines
                 unitPrice: $view->item->price,
                 sortOrder: $sortOrder,
                 note: $line->note,
+                unitCost: $costs[$view->variant->variantId] ?? null,
             );
         }
 

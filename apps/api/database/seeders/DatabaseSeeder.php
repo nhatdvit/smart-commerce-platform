@@ -27,6 +27,10 @@ final class DatabaseSeeder extends Seeder
             // Still reference data: a store with no menu cannot sell anything,
             // and nothing in the contract lets an operator create one.
             $this->call(DefaultMenuSeeder::class);
+            // Likewise a starting set of spending headings, so the expense
+            // form is not an empty picker on day one. Editable, and no
+            // ingredient heading - see the seeder for why that matters.
+            $this->call(DefaultExpenseCategorySeeder::class);
             $this->command?->info('Production environment: reference data only, no demo data.');
 
             return;
@@ -35,6 +39,7 @@ final class DatabaseSeeder extends Seeder
         $this->call(DemoStoreSeeder::class);
         // After the demo store exists, so it gets a menu too.
         $this->call(DefaultMenuSeeder::class);
+        $this->call(DefaultExpenseCategorySeeder::class);
         // After there is a menu to put dishes on, and before the orders that
         // snapshot them.
         $this->call(DemoCatalogMenuSeeder::class);

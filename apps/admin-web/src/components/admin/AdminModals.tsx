@@ -17,7 +17,7 @@ import {
 } from '@/lib/coupon-form';
 import { COUPON_STATUS_LABELS, DISCOUNT_TYPE_LABELS, describeUsage } from '@/lib/coupons-api';
 import { ACCEPTED_IMAGE_TYPES, uploadProductImage } from '@/lib/image-upload';
-import type { PreparedPortions } from '@/lib/menu-api';
+import { loadCostPrice, type PreparedPortions } from '@/lib/menu-api';
 import { money } from '@/lib/money';
 import {
   DISCREPANCY_TYPES,
@@ -586,6 +586,24 @@ function OrderModal({ orderId }: { orderId: string }) {
   );
 }
 
+/** What the cost field says underneath: the margin, once both sides are known. */
+function costHint(values: ProductFormValues, state: 'loading' | 'ready' | 'unavailable'): string {
+  if (state === 'unavailable') {
+    return 'Không đọc được giá vốn; lưu sẽ giữ nguyên giá vốn cũ.';
+  }
+
+  const price = Number(values.price);
+  const cost = Number(values.cost);
+
+  if (values.cost.trim() === '' || !Number.isFinite(cost) || !(price > 0)) {
+    return 'Chi phí làm ra một phần. Để trống nếu chưa biết.';
+  }
+
+  const margin = price - cost;
+
+  return `Lãi gộp mỗi phần: ${money(margin)} (${Math.round((margin / price) * 100)}%)`;
+}
+
 /**
  * Add and edit are the same dialog: `productId` undefined means add.
  *
@@ -600,6 +618,37 @@ function ProductFormModal({ productId }: { readonly productId?: string }) {
     editing === undefined ? EMPTY_PRODUCT_FORM : productFormValues(editing),
   );
   const [errors, setErrors] = useState<ProductFieldErrors>({});
+  // A new dish has no stored cost to read; an existing one must be read before
+  // the field can be trusted, or saving would overwrite it with a blank.
+  const [costState, setCostState] = useState<'loading' | 'ready' | 'unavailable'>(
+    productId === undefined ? 'ready' : 'loading',
+  );
+  const editingName = useRef(editing?.name ?? '');
+
+  useEffect(() => {
+    if (productId === undefined) {
+      return;
+    }
+
+    let active = true;
+
+    loadCostPrice(productId, editingName.current)
+      .then((cost) => {
+        if (active) {
+          setValues((current) => ({ ...current, cost: cost === null ? '' : String(cost) }));
+          setCostState('ready');
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setCostState('unavailable');
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [productId]);
 
   // An id that matches nothing: the item was deleted under the open dialog.
   // Render nothing rather than quietly re-adding it as a new one on save.
@@ -631,10 +680,13 @@ function ProductFormModal({ productId }: { readonly productId?: string }) {
 
       return;
     }
+    // Until the stored cost has been read, the save says nothing about it.
+    const draft = costState === 'ready' ? result.draft : { ...result.draft, costPrice: undefined };
+
     if (productId === undefined) {
-      createProduct(result.draft);
+      createProduct(draft);
     } else {
-      updateProduct(productId, result.draft);
+      updateProduct(productId, draft);
     }
   }
 
@@ -681,17 +733,31 @@ function ProductFormModal({ productId }: { readonly productId?: string }) {
 
       <ProductImageField values={values} errors={errors} set={set} />
 
-      <Field label="Giá bán (VND)" error={errors.price}>
-        <input
-          type="number"
-          min={0}
-          step={1000}
-          placeholder="25000"
-          aria-invalid={errors.price !== undefined}
-          value={values.price}
-          onChange={(event) => set('price', event.target.value)}
-        />
-      </Field>
+      <div className="form-row">
+        <Field label="Giá bán (VND)" error={errors.price}>
+          <input
+            type="number"
+            min={0}
+            step={1000}
+            placeholder="25000"
+            aria-invalid={errors.price !== undefined}
+            value={values.price}
+            onChange={(event) => set('price', event.target.value)}
+          />
+        </Field>
+        <Field label="Giá vốn (VND)" error={errors.cost} hint={costHint(values, costState)}>
+          <input
+            type="number"
+            min={0}
+            step={500}
+            placeholder={costState === 'loading' ? 'Đang tải…' : 'Chưa ghi nhận'}
+            disabled={costState !== 'ready'}
+            aria-invalid={errors.cost !== undefined}
+            value={values.cost}
+            onChange={(event) => set('cost', event.target.value)}
+          />
+        </Field>
+      </div>
 
       <div className="form-row">
         <Field label="Số suất chuẩn bị" error={errors.capacity}>

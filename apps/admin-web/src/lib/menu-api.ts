@@ -144,6 +144,8 @@ interface ApiProduct {
     readonly id: string;
     readonly name: string;
     readonly base_price: Money;
+    /** Absent without the cost permission; null when not recorded. */
+    readonly cost_price?: Money | null;
     readonly status: string;
   }[];
 }
@@ -163,6 +165,55 @@ export interface MenuProductDraft {
   readonly price: number;
   readonly stock: number;
   readonly capacity: number;
+  /**
+   * Giá vốn per portion. Undefined leaves the stored figure alone, null clears
+   * it back to "not recorded" - which is not the same as zero.
+   */
+  readonly costPrice?: number | null;
+}
+
+/** The variant field for a cost the draft has something to say about. */
+function costFields(draft: MenuProductDraft): { cost_price_amount?: string | null } {
+  if (draft.costPrice === undefined) {
+    return {};
+  }
+
+  return { cost_price_amount: draft.costPrice === null ? null : String(draft.costPrice) };
+}
+
+/**
+ * What one dish currently costs the shop, in whole đồng; null when nobody has
+ * recorded it.
+ *
+ * Asked for separately because the menu does not carry it: cost is catalogue
+ * data, gated by its own permission. Throws when the answer cannot be had, so a
+ * form never mistakes "could not read" for "no cost" and saves over it.
+ */
+export async function loadCostPrice(productId: string, name: string): Promise<number | null> {
+  let cursor: string | null = null;
+
+  do {
+    const query = new URLSearchParams({ q: name, limit: '100' });
+
+    if (cursor !== null) {
+      query.set('cursor', cursor);
+    }
+
+    const page: Page<ApiProduct> = await api.get<Page<ApiProduct>>(`/admin/products?${query}`);
+    const variant = page.items.find((product) => product.id === productId)?.variants[0];
+
+    if (variant !== undefined) {
+      if (variant.cost_price === undefined) {
+        throw new Error('Tài khoản này không được xem giá vốn.');
+      }
+
+      return variant.cost_price === null ? null : toAmount(variant.cost_price);
+    }
+
+    cursor = page.has_more ? page.next_cursor : null;
+  } while (cursor !== null);
+
+  throw new Error('Không tìm thấy món trong danh mục.');
 }
 
 function toIcon(value: string | null): FoodIconName {
@@ -284,7 +335,12 @@ export async function createMenuProduct(
     variants: [
       // One default variant: the form offers one price, so inventing sizes
       // nobody asked for would be worse than honest.
-      { name: 'Mặc định', base_price_amount: String(draft.price), status: 'ACTIVE' },
+      {
+        name: 'Mặc định',
+        base_price_amount: String(draft.price),
+        ...costFields(draft),
+        status: 'ACTIVE',
+      },
     ],
   });
 
@@ -335,6 +391,7 @@ export async function updateMenuProduct(
         id: current.variantId,
         name: 'Mặc định',
         base_price_amount: String(draft.price),
+        ...costFields(draft),
         status: 'ACTIVE',
       },
     ],

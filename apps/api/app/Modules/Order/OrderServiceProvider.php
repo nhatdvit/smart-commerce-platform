@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Modules\Order;
 
+use App\Modules\Order\Application\Contract\ProvidesSalesTotals;
 use App\Modules\Order\Application\Listener\AdvanceOrderOnPaymentConfirmed;
 use App\Modules\Order\Domain\Contract\CustomerDirectory;
 use App\Modules\Order\Domain\Contract\OrderRepository;
 use App\Modules\Order\Domain\Entity\Order;
 use App\Modules\Order\Infrastructure\Persistence\EloquentCustomerDirectory;
 use App\Modules\Order\Infrastructure\Persistence\EloquentOrderRepository;
+use App\Modules\Order\Infrastructure\Persistence\EloquentSalesTotalsProvider;
 use App\Modules\Order\Presentation\Policy\OrderPolicy;
 use App\Shared\Infrastructure\Outbox\OutboxEventPublished;
 use Illuminate\Support\Facades\Event;
@@ -34,6 +36,10 @@ final class OrderServiceProvider extends ServiceProvider
     {
         $this->app->singleton(OrderRepository::class, EloquentOrderRepository::class);
         $this->app->singleton(CustomerDirectory::class, EloquentCustomerDirectory::class);
+
+        // The module's exported reporting read model. Reporting binds to the
+        // interface; nothing outside Order reads `orders` or `order_items`.
+        $this->app->singleton(ProvidesSalesTotals::class, EloquentSalesTotalsProvider::class);
     }
 
     public function boot(): void

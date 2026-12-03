@@ -18,5 +18,14 @@ final readonly class VariantInput
         public Money $basePrice,
         public CatalogStatus $status,
         public int $sortOrder = 0,
+        /** Null means the caller did not say what this costs - never zero. */
+        public ?Money $costPrice = null,
+        /**
+         * True when the write did not mention the cost at all, so an existing
+         * variant keeps the one it has. Distinct from sending null, which
+         * clears it: most edits - a price, a rename, retiring a dish - have
+         * nothing to say about cost and must not erase it.
+         */
+        public bool $keepCostPrice = false,
     ) {}
 }

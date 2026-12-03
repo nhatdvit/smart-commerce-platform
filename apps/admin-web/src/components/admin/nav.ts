@@ -11,6 +11,7 @@ import {
   IconStar,
   IconStorefront,
   IconTicket,
+  IconTrendUp,
   IconUsers,
   IconWallet,
 } from './icons';
@@ -63,6 +64,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       // Confirming a bank transfer is a cashier's job during service, not a
       // back-office one, so it belongs with the rest of the day's work.
       { href: '/payments', Icon: IconWallet, label: 'Thanh toán' },
+      { href: '/expenses', Icon: IconTrendUp, label: 'Chi phí vận hành' },
     ],
   },
   {

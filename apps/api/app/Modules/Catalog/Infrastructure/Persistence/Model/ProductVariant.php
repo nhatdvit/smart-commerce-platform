@@ -24,6 +24,7 @@ use Illuminate\Support\Str;
  * @property string $name
  * @property string $name_key
  * @property int $base_price_amount
+ * @property int|null $cost_price_amount
  * @property string $currency
  * @property CatalogStatus $status
  * @property int $sort_order
@@ -42,6 +43,7 @@ final class ProductVariant extends Model
         'name',
         'name_key',
         'base_price_amount',
+        'cost_price_amount',
         'currency',
         'status',
         'sort_order',
@@ -65,6 +67,10 @@ final class ProductVariant extends Model
             // Integer, so arithmetic stays exact. A float cast here would
             // reintroduce the rounding bug the money rules exist to prevent.
             'base_price_amount' => 'integer',
+            // Nullable integer, and the null matters: "nobody has said what
+            // this costs" is a real state, and it is not zero - a zero cost
+            // reads as a hundred per cent margin (see the migration).
+            'cost_price_amount' => 'integer',
             'status' => CatalogStatus::class,
             'sort_order' => 'integer',
             'created_at' => 'immutable_datetime',

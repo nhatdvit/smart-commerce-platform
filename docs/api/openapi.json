@@ -320,6 +320,358 @@
                 }
             }
         },
+        "/admin/expenses": {
+            "get": {
+                "operationId": "admin.expenses.index",
+                "tags": [
+                    "AdminExpense"
+                ],
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "category_id[]",
+                        "in": "query",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            "maxItems": 20
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "maxLength": 120
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "maxLength": 64
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": []
+                                        },
+                                        "next_cursor": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "has_more": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "items",
+                                        "next_cursor",
+                                        "has_more"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "admin.expenses.store",
+                "tags": [
+                    "AdminExpense"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveExpenseRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "`ExpenseResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExpenseResource"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/admin/expenses/{expense}": {
+            "put": {
+                "operationId": "admin.expenses.update",
+                "tags": [
+                    "AdminExpense"
+                ],
+                "parameters": [
+                    {
+                        "name": "expense",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveExpenseRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`ExpenseResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExpenseResource"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "admin.expenses.destroy",
+                "tags": [
+                    "AdminExpense"
+                ],
+                "parameters": [
+                    {
+                        "name": "expense",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/admin/expense-categories": {
+            "get": {
+                "operationId": "admin.expense-categories.index",
+                "description": "Neither paginated nor filtered: a shop has a handful of these and the\nexpense form needs all of them at once. Archived ones are included so a\nlist can still label an expense filed under one before it was retired.",
+                "summary": "Every spending heading this store uses",
+                "tags": [
+                    "AdminExpense"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": []
+                                        }
+                                    },
+                                    "required": [
+                                        "items"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "admin.expense-categories.store",
+                "tags": [
+                    "AdminExpense"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveExpenseCategoryRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "`ExpenseCategoryResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExpenseCategoryResource"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/admin/expense-categories/{category}": {
+            "put": {
+                "operationId": "admin.expense-categories.update",
+                "tags": [
+                    "AdminExpense"
+                ],
+                "parameters": [
+                    {
+                        "name": "category",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveExpenseCategoryRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`ExpenseCategoryResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExpenseCategoryResource"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/admin/units": {
             "get": {
                 "operationId": "admin.units.index",
@@ -1758,6 +2110,7 @@
                                     "properties": {
                                         "items": {
                                             "type": "array",
+                                            "description": "Mapped rather than `collection()` because the cost figure is\ngated per viewer, and a resource collection has no way to pass\nthat decision down to each item.",
                                             "items": []
                                         },
                                         "next_cursor": {
@@ -2060,6 +2413,57 @@
                     },
                     "401": {
                         "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
+        "/admin/reports/profit": {
+            "get": {
+                "operationId": "admin.reports.profit",
+                "summary": "Doanh thu - giá vốn - chi phí, for one window",
+                "tags": [
+                    "AdminReport"
+                ],
+                "parameters": [
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "schema": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "format": "date-time"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`ProfitReportResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProfitReportResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
                     }
                 }
             }
@@ -4092,6 +4496,128 @@
                 ],
                 "title": "CustomerProfileResource"
             },
+            "ExpenseCategoryResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "sort_order": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ACTIVE",
+                            "ARCHIVED"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "sort_order",
+                    "status"
+                ],
+                "title": "ExpenseCategoryResource"
+            },
+            "ExpenseResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "category_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "category_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "total_amount": {
+                        "type": "object",
+                        "description": "Money is always an object with its currency, amount as a string:\na JSON number cannot hold 64-bit dong safely in every client.",
+                        "properties": {
+                            "amount": {
+                                "type": "string"
+                            },
+                            "currency": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "amount",
+                            "currency"
+                        ]
+                    },
+                    "incurred_on": {
+                        "type": "string"
+                    },
+                    "period_start": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "period_end": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "is_allocated": {
+                        "type": "boolean",
+                        "description": "Spelled out so a client never has to work out from two dates\nwhether this figure is being spread across days."
+                    },
+                    "allocation_days": {
+                        "type": "integer"
+                    },
+                    "note": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "recorded_by_name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "category_id",
+                    "category_name",
+                    "description",
+                    "total_amount",
+                    "incurred_on",
+                    "period_start",
+                    "period_end",
+                    "is_allocated",
+                    "allocation_days",
+                    "note",
+                    "recorded_by_name"
+                ],
+                "title": "ExpenseResource"
+            },
             "FlagPaymentRequest": {
                 "type": "object",
                 "properties": {
@@ -5123,6 +5649,292 @@
                 ],
                 "title": "ProductResource"
             },
+            "ProfitReportResource": {
+                "type": "object",
+                "properties": {
+                    "range": {
+                        "type": "object",
+                        "properties": {
+                            "from": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "to": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "first_day": {
+                                "type": "string",
+                                "description": "The same window in the store's own calendar, which is what\nexpenses were charged against."
+                            },
+                            "last_day": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "from",
+                            "to",
+                            "first_day",
+                            "last_day"
+                        ]
+                    },
+                    "revenue": {
+                        "type": "object",
+                        "properties": {
+                            "amount": {
+                                "type": "string"
+                            },
+                            "currency": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "amount",
+                            "currency"
+                        ]
+                    },
+                    "order_count": {
+                        "type": "integer"
+                    },
+                    "cogs": {
+                        "type": "object",
+                        "properties": {
+                            "amount": {
+                                "type": "string"
+                            },
+                            "currency": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "amount",
+                            "currency"
+                        ]
+                    },
+                    "gross_profit": {
+                        "type": "object",
+                        "properties": {
+                            "amount": {
+                                "type": "string"
+                            },
+                            "currency": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "amount",
+                            "currency"
+                        ]
+                    },
+                    "gross_margin_ratio": {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    "expenses": {
+                        "type": "object",
+                        "properties": {
+                            "total": {
+                                "type": "object",
+                                "properties": {
+                                    "amount": {
+                                        "type": "string"
+                                    },
+                                    "currency": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "amount",
+                                    "currency"
+                                ]
+                            },
+                            "uncategorised": {
+                                "type": "object",
+                                "properties": {
+                                    "amount": {
+                                        "type": "string"
+                                    },
+                                    "currency": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "amount",
+                                    "currency"
+                                ]
+                            },
+                            "record_count": {
+                                "type": "integer"
+                            },
+                            "allocated_record_count": {
+                                "type": "integer",
+                                "description": "How many of those were spread over a longer period, so the\nscreen can explain why a figure is not a round bill amount."
+                            },
+                            "by_category": {
+                                "type": "array",
+                                "items": []
+                            }
+                        },
+                        "required": [
+                            "total",
+                            "uncategorised",
+                            "record_count",
+                            "allocated_record_count",
+                            "by_category"
+                        ]
+                    },
+                    "net_profit": {
+                        "type": "object",
+                        "properties": {
+                            "amount": {
+                                "type": "string"
+                            },
+                            "currency": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "amount",
+                            "currency"
+                        ]
+                    },
+                    "net_margin_ratio": {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    "is_profitable": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ],
+                        "description": "Null when there is nothing to judge: no sales and no costs is\nnot a loss-making window, it is a window with no answer."
+                    },
+                    "estimate": {
+                        "type": "object",
+                        "properties": {
+                            "cogs": {
+                                "type": "object",
+                                "properties": {
+                                    "amount": {
+                                        "type": "string"
+                                    },
+                                    "currency": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "amount",
+                                    "currency"
+                                ]
+                            },
+                            "gross_profit": {
+                                "type": "object",
+                                "properties": {
+                                    "amount": {
+                                        "type": "string"
+                                    },
+                                    "currency": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "amount",
+                                    "currency"
+                                ]
+                            },
+                            "net_profit": {
+                                "type": "object",
+                                "properties": {
+                                    "amount": {
+                                        "type": "string"
+                                    },
+                                    "currency": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "amount",
+                                    "currency"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "cogs",
+                            "gross_profit",
+                            "net_profit"
+                        ]
+                    },
+                    "cost_coverage": {
+                        "type": "object",
+                        "properties": {
+                            "line_count": {
+                                "type": "integer"
+                            },
+                            "costed_line_count": {
+                                "type": "integer"
+                            },
+                            "uncosted_line_count": {
+                                "type": "integer"
+                            },
+                            "unestimable_line_count": {
+                                "type": "integer"
+                            },
+                            "ratio": {
+                                "type": [
+                                    "number",
+                                    "null"
+                                ]
+                            },
+                            "is_complete": {
+                                "type": "boolean"
+                            },
+                            "uncosted_product_names": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "required": [
+                            "line_count",
+                            "costed_line_count",
+                            "uncosted_line_count",
+                            "unestimable_line_count",
+                            "ratio",
+                            "is_complete",
+                            "uncosted_product_names"
+                        ]
+                    },
+                    "products": {
+                        "type": "array",
+                        "items": []
+                    }
+                },
+                "required": [
+                    "range",
+                    "revenue",
+                    "order_count",
+                    "cogs",
+                    "gross_profit",
+                    "gross_margin_ratio",
+                    "expenses",
+                    "net_profit",
+                    "net_margin_ratio",
+                    "is_profitable",
+                    "estimate",
+                    "cost_coverage",
+                    "products"
+                ],
+                "title": "ProfitReportResource"
+            },
             "PurchaseReceiptResource": {
                 "type": "object",
                 "properties": {
@@ -5596,6 +6408,89 @@
                 ],
                 "title": "SaveCouponRequest"
             },
+            "SaveExpenseCategoryRequest": {
+                "type": "object",
+                "description": "Validates the expense-category payload for both create and update.",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 120
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ACTIVE",
+                            "ARCHIVED"
+                        ]
+                    },
+                    "sort_order": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9999
+                    }
+                },
+                "required": [
+                    "name"
+                ],
+                "title": "SaveExpenseCategoryRequest"
+            },
+            "SaveExpenseRequest": {
+                "type": "object",
+                "description": "Validates the expense payload for both create and update.\n\nOne class for both, because the designed contract has one schema for both\nand a rule that holds on create but not on update is not a rule.",
+                "properties": {
+                    "category_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uuid"
+                    },
+                    "description": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "total_amount": {
+                        "type": "string",
+                        "description": "Digits only, as a string: a JSON number cannot carry 64-bit dong\nsafely, and the pattern rejects a negative amount, \"1e3\" and\n\"12.50\" in one rule (CLAUDE.md section 6).",
+                        "pattern": "^[0-9]+$",
+                        "minLength": 1,
+                        "maxLength": 10000000000
+                    },
+                    "incurred_on": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "A civil date in the store's calendar, never an instant."
+                    },
+                    "period_start": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date",
+                        "description": "Both ends or neither: half a period has no number of days to\ndivide the amount by."
+                    },
+                    "period_end": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date"
+                    },
+                    "note": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 1000
+                    }
+                },
+                "required": [
+                    "description",
+                    "total_amount",
+                    "incurred_on"
+                ],
+                "title": "SaveExpenseRequest"
+            },
             "SaveIngredientRequest": {
                 "type": "object",
                 "description": "Validates an ingredient, for both create and edit.\n\nShape only. Whether the numbers make sense together - a maximum above its\nminimum, a positive shelf life - is the entity's answer, because a seeder\nand a future Excel import have to be held to the same rules (CLAUDE.md §3).\n\nQuantities arrive as strings, deliberately. A JSON number would be parsed\nas a float by most clients and by PHP, and `0.1 + 0.2` would be back in the\nstock ledger within a release.",
@@ -5848,6 +6743,15 @@
                                 "base_price_amount": {
                                     "type": "string",
                                     "description": "Digits only, as a string. A JSON number cannot carry 64-bit dong\nsafely, and the digits-only pattern is what rejects a negative\nprice, \"1e3\" and \"12.50\" in one rule (CLAUDE.md section 6).",
+                                    "pattern": "^[0-9]+$",
+                                    "maxLength": 100000000
+                                },
+                                "cost_price_amount": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "description": "Giá vốn: what one portion costs the shop. Optional, and null is\nmeaningful - \"nobody has said\" is not \"free\" (CLAUDE.md section\n6 on inventing figures). Same digits-only string rule as the\nprice, for the same 64-bit reason.",
                                     "pattern": "^[0-9]+$",
                                     "maxLength": 100000000
                                 },

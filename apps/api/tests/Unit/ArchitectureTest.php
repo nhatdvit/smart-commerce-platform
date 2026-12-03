@@ -320,3 +320,11 @@ arch('loyalty models are final and its contracts are interfaces')
 arch('the loyalty contract is an interface')
     ->expect('App\Modules\Loyalty\Domain\Contract')
     ->toBeInterfaces();
+
+arch('the finance domain layer is framework-free')
+    ->expect('App\Modules\Finance\Domain')
+    ->not->toUse([
+        'Illuminate\Database\Eloquent\Model',
+        'Illuminate\Http\Request',
+        'Illuminate\Support\Facades',
+    ]);

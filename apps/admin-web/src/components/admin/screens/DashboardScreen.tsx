@@ -4,11 +4,12 @@ import { useEffect, useMemo } from 'react';
 
 import { useDashboardMetrics } from '@/hooks/useDashboardMetrics';
 import { useIdentity } from '@/hooks/useIdentity';
+import { useProfitReport } from '@/hooks/useProfitReport';
 import { comparisonLabel } from '@/lib/dashboard-range';
 import { trend } from '@/lib/dashboard-metrics';
 import { isLowStock, isSoldOut } from '@/lib/menu-api';
 import { money } from '@/lib/money';
-import { canSeeMoney } from '@/lib/session-api';
+import { canSeeFinance, canSeeMoney } from '@/lib/session-api';
 import { DEFAULT_ORDER_QUERY, type AdminOrder } from '@/lib/orders-api';
 
 import { useAdminData } from '../AdminDataProvider';
@@ -28,6 +29,7 @@ import { MetricCard } from '../dashboard/MetricCard';
 import { OperationalAlerts, type OperationalAlert } from '../dashboard/OperationalAlerts';
 import { OrderStatusChart } from '../dashboard/OrderStatusChart';
 import { PaymentOverview } from '../dashboard/PaymentOverview';
+import { ProfitOverview } from '../dashboard/ProfitOverview';
 import { RecentOrders } from '../dashboard/RecentOrders';
 import { RevenueChart } from '../dashboard/RevenueChart';
 import { ServiceCapacity, type PickupSlot } from '../dashboard/ServiceCapacity';
@@ -99,6 +101,8 @@ export function DashboardScreen() {
   }, [loadOrders]);
 
   const showMoney = identity !== null && canSeeMoney(identity.role);
+  const showProfit = identity !== null && canSeeFinance(identity.role);
+  const profit = useProfitReport(range, showProfit);
 
   const slots = useMemo(() => pickupSlots(orders, Date.now()), [orders]);
 
@@ -281,6 +285,9 @@ export function DashboardScreen() {
               action={{ href: '/orders/new', label: 'Xử lý ngay' }}
             />
           </section>
+
+          {/* Shown for an empty window too: rent is spent on a day with no orders. */}
+          {showProfit ? <ProfitOverview profit={profit} rangeLabel={range.label} /> : null}
 
           {empty ? (
             <DashboardEmptyState rangeLabel={range.label} />
