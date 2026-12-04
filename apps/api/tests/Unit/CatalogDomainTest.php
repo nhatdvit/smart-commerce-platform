@@ -47,8 +47,9 @@ it('collapses the whitespace a pasted name carries', function (): void {
 });
 
 it('folds Vietnamese case when comparing names', function (): void {
-    // PostgreSQL's lower() does not do this on a C-collation cluster, which is
-    // the whole reason the key is computed here.
+    // The database is never asked to fold this: MariaDB indexes no
+    // expression, so the key the application writes is what the unique
+    // index compares.
     expect(DisplayName::key('BÁNH MÌ'))->toBe(DisplayName::key('bánh mì'))
         ->and(DisplayName::key('Xôi Gà'))->toBe('xôi gà');
 });

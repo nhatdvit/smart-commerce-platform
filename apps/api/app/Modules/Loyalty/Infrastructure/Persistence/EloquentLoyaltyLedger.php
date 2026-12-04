@@ -15,7 +15,7 @@ use App\Modules\Loyalty\Domain\ValueObject\LoyaltySettings;
 use App\Modules\Loyalty\Infrastructure\Persistence\Model\LedgerEntryModel;
 use App\Modules\Loyalty\Infrastructure\Persistence\Model\RewardModel;
 use Illuminate\Database\Query\Builder;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -46,12 +46,12 @@ final class EloquentLoyaltyLedger implements LoyaltyLedger
         if ($criteria->search !== null && trim($criteria->search) !== '') {
             $needle = '%'.trim($criteria->search).'%';
             $query->where(function (Builder $scoped) use ($needle): void {
-                $scoped->where('l.phone', 'ilike', $needle)
+                $scoped->where('l.phone', 'like', $needle)
                     ->orWhereExists(function ($orders) use ($needle): void {
                         $orders->selectRaw('1')
                             ->from('orders as o')
                             ->whereColumn('o.contact_phone', 'l.phone')
-                            ->where('o.contact_name', 'ilike', $needle);
+                            ->where('o.contact_name', 'like', $needle);
                     });
             });
         }
@@ -166,13 +166,14 @@ final class EloquentLoyaltyLedger implements LoyaltyLedger
                 'points' => $points,
                 'payment_id' => $paymentId,
             ]);
-        } catch (QueryException $e) {
-            // 23505 is Postgres's unique_violation - this payment already has
-            // an EARN row (the migration's partial unique index), which is
-            // exactly the idempotency this method promises, not a fault.
-            if ($e->getCode() !== '23505') {
-                throw $e;
-            }
+        } catch (UniqueConstraintViolationException) {
+            // This payment already has an EARN row - the unique index on
+            // (payment_id, earn_flag) from the migration - which is exactly
+            // the idempotency this method promises, not a fault.
+            //
+            // Laravel raises this for whichever code the driver reports, so
+            // it does not hard-code MariaDB's 23000 the way the previous
+            // check hard-coded PostgreSQL's 23505 and would now never match.
         }
     }
 

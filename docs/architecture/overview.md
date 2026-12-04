@@ -6,51 +6,62 @@ around.
 
 ## Shape
 
-A **modular monolith**, not microservices. One Laravel codebase, three
-processes, one PostgreSQL database, organised internally by bounded business
-module.
+A **modular monolith**, not microservices. One Laravel codebase, one MariaDB
+database, organised internally by bounded business module. In production it
+runs on a shared hosting account under LiteSpeed, with the queue and the
+scheduler as cron entries rather than daemons (`CLAUDE.md` §2, decision of
+2026-12-03).
 
 ```text
                          ┌──────────────┐
-      public traffic ───►│   gateway    │  Nginx, only service on 80/443
+      public traffic ───►│  LiteSpeed   │  the account's own web server
                          └──┬────┬──────┘
              ┌──────────────┘    └──────────────┐
-             │ HTTP proxy                       │ FastCGI
+             │ static files                     │ PHP
              ▼                                  ▼
   ┌────────────────────────┐            ┌───────────────┐
-  │ customer-web           │            │      api      │  Laravel on PHP-FPM
-  │ admin-web   (Next.js)  │            └───┬───────┬───┘
+  │ customer-web           │            │      api      │  Laravel on PHP 8.4
+  │ admin-web   (Next.js   │            └───┬───────┬───┘
+  │              exports)  │                │       │
   └────────────────────────┘                │       │
                                             │       │
          ┌──────────────────────────────────┘       │
          ▼                                          ▼
-  ┌─────────────┐   ┌─────────────┐          ┌─────────────┐
-  │  postgres   │   │   worker    │          │    redis    │
-  │ source of   │◄──│  Horizon    │─────────►│ cache+queue │
-  │   truth     │   └─────────────┘          └─────────────┘
-  └─────────────┘   ┌─────────────┐
-         ▲          │  scheduler  │  exactly one replica
-         └──────────│ schedule:work│
-                    └─────────────┘
+  ┌─────────────┐   ┌──────────────┐         ┌─────────────┐
+  │   mariadb   │   │ cron, 1/min  │         │    redis    │
+  │ source of   │◄──│ queue:work   │────────►│ cache+queue │
+  │   truth     │   │ schedule:run │         │   (socket)  │
+  └─────────────┘   └──────────────┘         └─────────────┘
 ```
 
-`api`, `worker` and `scheduler` are the **same image with different
-entrypoints** (`php-fpm`, `php artisan horizon`, `php artisan schedule:work`).
-Queue work therefore cannot starve request handling, and each scales
-independently.
+The two Next.js apps are **static exports**: plain files LiteSpeed serves
+directly, with no Node process. That is possible only because neither carries
+middleware, route handlers or server actions — every page is client-rendered
+against the API. Adding any of those three fails the build, which is the
+warning we want.
 
-### Why the gateway speaks FastCGI
+The queue and the scheduler are the **same application code** the API runs,
+started once a minute by cron. `queue:work --stop-when-empty --max-time=55`
+exits when the queue drains, so nothing is left running against an account
+whose process limit is shared with two unrelated sites. A job therefore waits
+up to about 60 seconds, and `flock` stops a slow minute stacking workers. Only
+one `schedule:run` entry exists: two would expire the same stock reservation
+twice.
 
-PHP-FPM is not an HTTP server, so the gateway talks FastCGI to `api:9000`. The
-include at `infra/nginx/conf.d/fastcgi-api.inc` sets a **fixed**
-`SCRIPT_FILENAME` of `/var/www/html/public/index.php` and deliberately has no
-`try_files`:
+### Why there is no gateway here
 
-- this API serves no static files — the Next.js apps serve the UI — so every
-  request is the front controller;
-- the gateway holds no copy of the application code and needs none;
-- handing PHP a client-derived script path is how FastCGI deployments get
-  remote code execution.
+There was one — Nginx, proxying the web apps and speaking FastCGI to PHP-FPM.
+The hosting account provides LiteSpeed and no way to put anything in front of
+it, so the gateway, its configuration and the Docker services it fronted were
+removed rather than left as fiction. What they did is now split between the
+account's own configuration and two committed files:
+[`infra/deploy/api.htaccess`](../../infra/deploy/api.htaccess) and
+[`infra/deploy/web.htaccess`](../../infra/deploy/web.htaccess), which carry the
+rewrite rules and the security headers.
+
+The application still lives **outside any document root**. The API's document
+root holds exactly two files that resolve the current release through a
+symlink, so no rewrite mistake can serve `.env` or `vendor/`.
 
 ## Layers inside a module
 
@@ -125,7 +136,7 @@ An inactive store reports 404, not "disabled" — its existence is not public.
 
 ## Request lifecycle
 
-1. Nginx mints or forwards `X-Request-Id` and sheds obvious floods.
+1. LiteSpeed forwards `X-Request-Id` if the caller sent one. There is no edge that sheds floods before PHP any more, so the rate limiter below is the first and only gate.
 2. `AssignRequestId` validates the inbound id (rejecting anything that could
    poison a log file or a header), attaches it to the request, the response and
    the log context.
@@ -137,7 +148,7 @@ An inactive store reports 404, not "disabled" — its existence is not public.
 
 ## Consistency and events
 
-PostgreSQL is the source of truth. Redis is never authoritative for orders,
+MariaDB is the source of truth. Redis is never authoritative for orders,
 payments or stock.
 
 Critical flows write business state **and** an `outbox_events` row in one
@@ -149,7 +160,7 @@ duplicates are normal.
 
 ## Concurrency rules that matter
 
-- **Overselling** is prevented in PostgreSQL — `lockForUpdate()` or a
+- **Overselling** is prevented in MariaDB — `lockForUpdate()` or a
   conditional `UPDATE` on `stock_items` inside the order transaction, not a
   Redis lock.
 - **Checkout is idempotent** — `idempotency_records` stores the result per

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Identity\Infrastructure\Persistence\Model\User;
+use App\Modules\Loyalty\Domain\Contract\LoyaltyLedger;
 use App\Modules\Loyalty\Domain\Enum\EntryType;
 use App\Modules\Loyalty\Infrastructure\Persistence\Model\LedgerEntryModel;
 use App\Modules\Loyalty\Infrastructure\Persistence\Model\LoyaltySettingsModel;
@@ -16,8 +17,8 @@ use App\Modules\Store\Infrastructure\Persistence\Model\Store;
  * `loyalty:sync-earned-points`, the scheduled job that is the only way a PAID
  * payment ever turns into points (the migration note explains why this reads
  * `payments.status` directly instead of reacting to an event). Against real
- * PostgreSQL: the idempotency guarantee is a partial unique index, not
- * application code, and SQLite would not enforce it.
+ * MariaDB: the idempotency guarantee is a unique index on a generated
+ * column, not application code, and SQLite would not enforce it.
  */
 
 /** A PAID order and payment for a phone, not yet synced. */
@@ -106,4 +107,22 @@ it('does not touch an inactive store', function (): void {
     $this->artisan('loyalty:sync-earned-points')->assertExitCode(0);
 
     expect(LedgerEntryModel::query()->where('payment_id', $payment->id)->exists())->toBeFalse();
+});
+
+it('credits a payment once when two overlapping runs both reach the ledger', function (): void {
+    // The command filters out payments that already hold an EARN row, so
+    // recordEarn() is only ever called twice for one payment when two
+    // schedulers overlap. What stops the second one is the unique index plus
+    // the catch in EloquentLoyaltyLedger - not the filter - and that catch is
+    // driver-specific enough to deserve its own assertion: it used to test
+    // for PostgreSQL's SQLSTATE 23505, which MariaDB never reports.
+    $store = Store::factory()->create(['status' => StoreStatus::Active]);
+    $payment = paidPayment($store->id, '0909000053', 100_000);
+
+    /** @var LoyaltyLedger $ledger */
+    $ledger = app(LoyaltyLedger::class);
+    $ledger->recordEarn($store->id, '0909000053', $payment->id, 10);
+    $ledger->recordEarn($store->id, '0909000053', $payment->id, 10);
+
+    expect(LedgerEntryModel::query()->where('payment_id', $payment->id)->count())->toBe(1);
 });

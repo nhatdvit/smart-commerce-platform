@@ -47,7 +47,7 @@ return new class extends Migration
          * guessed, and a wrong guess becomes a migration.
          */
         Schema::create('expense_categories', function (Blueprint $table): void {
-            $table->uuid('id')->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id');
             $table->primary('id');
             $table->uuid('store_id');
             $table->string('name', 120);
@@ -56,7 +56,10 @@ return new class extends Migration
             $table->string('name_key', 120);
             $table->integer('sort_order')->default(0);
             $table->string('status', 20)->default('ACTIVE');
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->unique(['store_id', 'name_key']);
             // Target for the composite foreign key below, so an expense can
@@ -68,7 +71,7 @@ return new class extends Migration
         });
 
         Schema::create('expenses', function (Blueprint $table): void {
-            $table->uuid('id')->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id');
             $table->primary('id');
             $table->uuid('store_id');
             // Nullable: an expense nobody has filed yet is still money spent,
@@ -88,7 +91,10 @@ return new class extends Migration
             // Who entered it. Kept for the audit trail; the row outlives the
             // account, so the account going away must not take it with it.
             $table->uuid('recorded_by')->nullable();
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->unique(['id', 'store_id']);
             // The report reads one store's expenses by date, both ways: by the
@@ -100,7 +106,7 @@ return new class extends Migration
             $table->foreign('store_id')->references('id')->on('stores')->cascadeOnDelete();
             $table->foreign(['category_id', 'store_id'])
                 ->references(['id', 'store_id'])->on('expense_categories')
-                ->nullOnDelete();
+                ->restrictOnDelete();
             $table->foreign('recorded_by')->references('id')->on('users')->nullOnDelete();
         });
 

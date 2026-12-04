@@ -39,6 +39,9 @@ tên, danh mục, giá, "Còn x/y suất", hai link chữ "Chỉnh sửa →" v�
 
 ### 1.2 Dữ liệu thật của cửa hàng demo (đo trên stack Docker, 2026-11-26)
 
+> Phép đo này có trước khi dự án chuyển sang MariaDB (2026-12-03), nên phần
+> nhắc tới PostgreSQL bên dưới là ghi nhận lịch sử, không phải hiện trạng.
+
 | Hạng mục          | Thực tế                                                                                                                 |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Menu              | `Thực đơn hằng ngày`, `ACTIVE`, 27 item, `schedules: []`, `exceptions: []`                                              |

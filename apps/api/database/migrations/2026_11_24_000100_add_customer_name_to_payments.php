@@ -27,7 +27,7 @@ return new class extends Migration
 
         $this->backfillCustomerName();
 
-        DB::statement('ALTER TABLE payments ALTER COLUMN customer_name SET NOT NULL');
+        DB::statement('ALTER TABLE payments MODIFY customer_name VARCHAR(160) NOT NULL');
     }
 
     public function down(): void
@@ -42,9 +42,8 @@ return new class extends Migration
     {
         DB::statement('
             UPDATE payments
-            SET customer_name = orders.contact_name
-            FROM orders
-            WHERE orders.id = payments.order_id
+            JOIN orders ON orders.id = payments.order_id
+            SET payments.customer_name = orders.contact_name
         ');
     }
 };

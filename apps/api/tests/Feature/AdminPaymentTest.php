@@ -10,9 +10,10 @@ use App\Modules\Store\Infrastructure\Persistence\Model\Store;
 use App\Shared\Infrastructure\Persistence\Model\AuditLog;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /*
- * The reconciliation queue, against real PostgreSQL.
+ * The reconciliation queue, against real MariaDB.
  *
  * SQLite could not run these: the rule that a settled payment refuses a
  * second confirmation and the rule that an amount mismatch is refused unless
@@ -62,6 +63,7 @@ it('shows a settled payment with a discrepancy as still needing attention, on th
     ])->save();
 
     DB::table('payment_discrepancies')->insert([
+        'id' => (string) Str::uuid7(),
         'store_id' => $store->id,
         'payment_id' => $payment->id,
         'type' => 'OVERPAID',

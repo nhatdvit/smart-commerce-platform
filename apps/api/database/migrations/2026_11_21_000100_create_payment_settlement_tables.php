@@ -56,7 +56,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('store_bank_accounts', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             // VietQR bank identifier, six digits. Not the SWIFT code: this is
             // what a NAPAS payload carries.
@@ -70,7 +70,10 @@ return new class extends Migration
             // Who last touched where the money goes. The audit log carries the
             // detail; this is for showing it on the screen without a join.
             $table->uuid('updated_by')->nullable();
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->index(['store_id', 'is_active']);
 
@@ -104,7 +107,7 @@ return new class extends Migration
             // When staff recorded it. `paid_at` is when the money appeared;
             // keeping both is what lets a late confirmation stay honest about
             // when the credit actually landed.
-            $table->timestampTz('confirmed_at')->nullable();
+            $table->dateTime('confirmed_at')->nullable();
 
             // Target for the composite foreign keys of the two child tables
             // below, so an event or a discrepancy can never cross stores. The
@@ -115,11 +118,15 @@ return new class extends Migration
             $table->foreign('bank_account_id')
                 ->references('id')->on('store_bank_accounts')
                 ->restrictOnDelete();
-            $table->foreign('confirmed_by')->references('id')->on('users')->nullOnDelete();
+            // RESTRICT, not SET NULL: a CHECK below requires a PAID payment to
+            // name who confirmed it, and MariaDB refuses a CHECK on a column
+            // that ON DELETE SET NULL could blank. Keeping the confirmer is
+            // what the audit trail wanted anyway.
+            $table->foreign('confirmed_by')->references('id')->on('users')->restrictOnDelete();
         });
 
         Schema::create('payment_events', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             $table->uuid('payment_id');
             $table->string('event_type', 40);
@@ -128,7 +135,7 @@ return new class extends Migration
             // Null when the system moved it - an expiry job, say.
             $table->uuid('actor_id')->nullable();
             $table->string('note', 500)->nullable();
-            $table->timestampTz('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index(['payment_id', 'created_at']);
 
@@ -139,11 +146,14 @@ return new class extends Migration
         });
 
         Schema::create('payment_methods', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             $table->string('method', 20);
             $table->boolean('enabled')->default(true);
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->unique(['store_id', 'method']);
 
@@ -151,7 +161,7 @@ return new class extends Migration
         });
 
         Schema::create('payment_discrepancies', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             $table->uuid('payment_id');
             $table->string('type', 40);
@@ -159,7 +169,7 @@ return new class extends Migration
             $table->bigInteger('observed_amount')->nullable();
             $table->string('note', 500)->nullable();
             $table->uuid('recorded_by')->nullable();
-            $table->timestampTz('recorded_at')->useCurrent();
+            $table->dateTime('recorded_at')->useCurrent();
 
             $table->index(['store_id', 'recorded_at']);
             $table->index('payment_id');
@@ -184,7 +194,7 @@ return new class extends Migration
 
         // The raw-SQL index from addConstraints(): the schema builder did not
         // create it, so dropColumn() will not remove it either.
-        DB::statement('DROP INDEX IF EXISTS idx_payments_outstanding');
+        DB::statement('DROP INDEX IF EXISTS idx_payments_outstanding ON payments');
 
         Schema::table('payments', function (Blueprint $table): void {
             $table->dropForeign(['bank_account_id']);
@@ -221,9 +231,8 @@ return new class extends Migration
     {
         DB::statement('
             UPDATE payments
-            SET order_code = orders.order_code
-            FROM orders
-            WHERE orders.id = payments.order_id
+            JOIN orders ON orders.id = payments.order_id
+            SET payments.order_code = orders.order_code
         ');
     }
 
@@ -284,34 +293,45 @@ return new class extends Migration
     private function addConstraints(): void
     {
         // Mandatory from here on; every row was backfilled above.
-        DB::statement('ALTER TABLE payments ALTER COLUMN order_code SET NOT NULL');
+        DB::statement('ALTER TABLE payments MODIFY order_code VARCHAR(32) NOT NULL');
 
         // A typo in a bank identifier sends money to a stranger, so the shape
         // is checked here too and not only in a Form Request.
         DB::statement("
             ALTER TABLE store_bank_accounts
             ADD CONSTRAINT store_bank_accounts_bin_format
-            CHECK (bank_bin ~ '^[0-9]{6}\$')
+            CHECK (bank_bin REGEXP '^[0-9]{6}\$')
         ");
 
         DB::statement("
             ALTER TABLE store_bank_accounts
             ADD CONSTRAINT store_bank_accounts_number_format
-            CHECK (account_number ~ '^[0-9]{6,20}\$')
+            CHECK (account_number REGEXP '^[0-9]{6,20}\$')
         ");
 
         // At most one account can be the live default for a store. A second
         // one would make "where does the money go" a question with two answers.
+        // MariaDB has no partial index, so a stored generated column flags the
+        // row that is both default and active, and is NULL otherwise. The flag
+        // cannot carry store_id itself: MariaDB refuses a generated column
+        // built from a column under ON DELETE CASCADE, which store_id is. A
+        // UNIQUE index ignores NULL, so any number of non-default or retired
+        // accounts may sit beside the one flagged row.
+        DB::statement('
+            ALTER TABLE store_bank_accounts
+            ADD COLUMN default_active_flag TINYINT UNSIGNED
+            GENERATED ALWAYS AS (CASE WHEN is_default = 1 AND is_active = 1 THEN 1 ELSE NULL END) STORED
+        ');
+
         DB::statement('
             CREATE UNIQUE INDEX uq_active_default_bank_account
-            ON store_bank_accounts (store_id)
-            WHERE is_default = TRUE AND is_active = TRUE
+            ON store_bank_accounts (store_id, default_active_flag)
         ');
 
         DB::statement("
             ALTER TABLE payments
             ADD CONSTRAINT payments_transfer_reference_format
-            CHECK (transfer_reference IS NULL OR transfer_reference ~ '^[A-Z0-9]{6,32}\$')
+            CHECK (transfer_reference IS NULL OR transfer_reference REGEXP '^[A-Z0-9]{6,32}\$')
         ");
 
         // Only a transfer has a reference to match or an account to land in.
@@ -385,13 +405,13 @@ return new class extends Migration
             )
         ');
 
-        // The reconciliation queue reads one store's unsettled payments. A
-        // partial index keeps that scan proportional to what is outstanding
-        // rather than to every payment the store has ever taken.
-        DB::statement("
+        // The reconciliation queue reads one store's unsettled payments.
+        // MariaDB has no partial index, so status leads created_at: the two
+        // unsettled statuses are seeked directly instead of being filtered out
+        // of every payment the store has ever taken.
+        DB::statement('
             CREATE INDEX idx_payments_outstanding
-            ON payments (store_id, created_at)
-            WHERE status IN ('PENDING', 'PROCESSING')
-        ");
+            ON payments (store_id, status, created_at)
+        ');
     }
 };

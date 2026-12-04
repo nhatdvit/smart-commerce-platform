@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -18,7 +17,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('stores', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->string('code', 30)->unique();
             $table->string('name', 200);
             $table->string('slug', 200)->unique();
@@ -26,7 +25,10 @@ return new class extends Migration
             $table->string('address', 500)->nullable();
             $table->string('timezone', 64)->default('Asia/Ho_Chi_Minh');
             $table->string('status', 20)->default('ACTIVE');
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->index('status');
         });
@@ -40,13 +42,13 @@ return new class extends Migration
             $table->boolean('delivery_enabled')->default(false);
             $table->integer('order_lead_minutes')->default(15);
             $table->char('currency', 3)->default('VND');
-            $table->timestampTz('updated_at')->useCurrent();
+            $table->dateTime('updated_at')->useCurrent();
 
             $table->foreign('store_id')->references('id')->on('stores')->cascadeOnDelete();
         });
 
         Schema::create('store_hours', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             // ISO-8601: 1 is Monday through 7 is Sunday. Range enforced by a
             // CHECK constraint in the constraints migration.
@@ -62,12 +64,12 @@ return new class extends Migration
         });
 
         Schema::create('store_closures', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
-            $table->timestampTz('start_at');
-            $table->timestampTz('end_at');
+            $table->dateTime('start_at');
+            $table->dateTime('end_at');
             $table->string('reason', 255)->nullable();
-            $table->timestampTz('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index(['store_id', 'start_at', 'end_at']);
 

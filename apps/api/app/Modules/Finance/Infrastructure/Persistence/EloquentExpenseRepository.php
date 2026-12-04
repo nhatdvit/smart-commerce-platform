@@ -77,8 +77,8 @@ final readonly class EloquentExpenseRepository implements ExpenseRepository
         if ($search !== null && trim($search) !== '') {
             $needle = '%'.trim($search).'%';
             $query->where(function (Builder $scoped) use ($needle): void {
-                $scoped->where('description', 'ilike', $needle)
-                    ->orWhere('note', 'ilike', $needle);
+                $scoped->where('description', 'like', $needle)
+                    ->orWhere('note', 'like', $needle);
             });
         }
 

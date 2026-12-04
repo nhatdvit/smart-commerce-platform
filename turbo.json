@@ -2,11 +2,11 @@
   "$schema": "https://turbo.build/schema.json",
   "ui": "stream",
   "globalDependencies": [".env.example", "tsconfig.base.json"],
-  "globalEnv": ["NODE_ENV", "NEXT_OUTPUT_STANDALONE"],
+  "globalEnv": ["NODE_ENV"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
+      "outputs": ["dist/**", "out/**", ".next/**", "!.next/cache/**"],
       "env": ["NEXT_PUBLIC_API_BASE_URL", "NEXT_PUBLIC_SITE_NAME"]
     },
     "dev": {

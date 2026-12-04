@@ -14,7 +14,7 @@ use App\Shared\Domain\ValueObject\Money;
 use Illuminate\Support\Facades\DB;
 
 /*
- * The ledger against real PostgreSQL.
+ * The ledger against real MariaDB.
  *
  * The unit tests prove the arithmetic; these prove the arithmetic survives
  * the round trip through NUMERIC columns, and that the balance and the

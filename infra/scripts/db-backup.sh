@@ -1,34 +1,69 @@
 #!/usr/bin/env bash
-# Logical backup of the PostgreSQL database.
+# Logical backup of the MariaDB database.
 #
-#   ./infra/scripts/db-backup.sh [output-dir]
+#   ./infra/scripts/db-backup.sh --host <ssh-host> [output-dir]   production
+#   ./infra/scripts/db-backup.sh --local          [output-dir]    local docker
 #
-# A docker volume is NOT a backup (docs/database/DATABASE_SPEC.md section 9). Copy the
-# resulting file off-host and test a restore on a schedule; an untested backup
-# is not a backup.
+# The backup that matters is the production one, and it has to land off the
+# host: the shared hosting account is one disk with no snapshots, so a dump
+# that only ever exists there is not a backup
+# (docs/database/DATABASE_SPEC.md section 9). Test a restore on a schedule; an
+# untested backup is not a backup either.
 set -euo pipefail
 
-OUT_DIR="${1:-infra/backups}"
-STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+MODE=""
+HOST=""
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
-# shellcheck source=/dev/null
-set -a; [[ -f .env ]] && source .env; set +a
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --host) MODE="remote"; HOST="${2:?--host needs an ssh host}"; shift 2 ;;
+        --local) MODE="local"; shift ;;
+        -*) echo "unknown option: $1" >&2; exit 1 ;;
+        *) OUT_DIR="$1"; shift ;;
+    esac
+done
 
-: "${POSTGRES_DB:?POSTGRES_DB is required}"
-: "${POSTGRES_USER:?POSTGRES_USER is required}"
+[ -n "$MODE" ] || { echo "pass --host <ssh-host> or --local" >&2; exit 1; }
 
+OUT_DIR="${OUT_DIR:-infra/backups}"
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$OUT_DIR"
-TARGET="${OUT_DIR}/${POSTGRES_DB}-${STAMP}.dump"
 
-echo "==> Dumping ${POSTGRES_DB} to ${TARGET}"
-docker compose --env-file .env -f infra/compose.yaml exec -T postgres \
-  pg_dump --format=custom --no-owner --no-privileges \
-  --username "$POSTGRES_USER" "$POSTGRES_DB" > "$TARGET"
+# --single-transaction takes the dump from one consistent InnoDB snapshot
+# without locking the tables, so an order can still be placed while it runs.
+# --routines and --triggers because the schema has generated columns and CHECK
+# constraints that a bare table dump would not carry back.
+DUMP_FLAGS="--single-transaction --quick --routines --triggers --default-character-set=utf8mb4"
 
-echo "==> Done: $(du -h "$TARGET" | cut -f1)"
-echo "Restore with:"
-echo "  docker compose --env-file .env -f infra/compose.yaml exec -T postgres \\"
-echo "    pg_restore --clean --if-exists --no-owner --username $POSTGRES_USER \\"
-echo "    --dbname $POSTGRES_DB < $TARGET"
+if [ "$MODE" = "remote" ]; then
+    TARGET="${OUT_DIR}/production-${STAMP}.sql.gz"
+    echo "==> Dumping ${HOST} to ${TARGET}"
+    # The credentials stay on the host, read from the deployed .env, so no
+    # password is ever typed here or lands in this machine's shell history.
+    # shellcheck disable=SC2029
+    ssh "$HOST" "bash -seu" <<REMOTE | gzip > "$TARGET"
+set -a; . "\$HOME/apps/smart-commerce/shared/.env"; set +a
+mariadb-dump $DUMP_FLAGS \
+  --host="\$DB_HOST" --port="\${DB_PORT:-3306}" \
+  --user="\$DB_USERNAME" --password="\$DB_PASSWORD" "\$DB_DATABASE"
+REMOTE
+    echo "==> Done: $(du -h "$TARGET" | cut -f1)"
+    echo "Restore into a scratch database first, never straight over production:"
+    echo "  gunzip -c $TARGET | mariadb -u <user> -p <scratch-database>"
+else
+    set -a; [ -f .env ] && . .env; set +a
+    : "${DB_DATABASE:?DB_DATABASE is required}"
+    : "${DB_USERNAME:?DB_USERNAME is required}"
+
+    TARGET="${OUT_DIR}/${DB_DATABASE}-${STAMP}.sql.gz"
+    echo "==> Dumping local ${DB_DATABASE} to ${TARGET}"
+    docker compose --env-file .env -f infra/compose.yaml exec -T mariadb \
+        mariadb-dump $DUMP_FLAGS \
+        --user="$DB_USERNAME" --password="$DB_PASSWORD" "$DB_DATABASE" \
+        | gzip > "$TARGET"
+    echo "==> Done: $(du -h "$TARGET" | cut -f1)"
+    echo "Restore with:"
+    echo "  gunzip -c $TARGET | docker compose --env-file .env -f infra/compose.yaml exec -T mariadb mariadb -u $DB_USERNAME -p$DB_PASSWORD $DB_DATABASE"
+fi

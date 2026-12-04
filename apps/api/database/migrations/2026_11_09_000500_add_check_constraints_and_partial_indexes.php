@@ -116,37 +116,52 @@ return new class extends Migration
             CHECK (status <> 'COMPLETED' OR response_status IS NOT NULL)
         ");
 
-        // --- Partial indexes ----------------------------------------------
-        // The dispatcher only ever scans PENDING rows, oldest first. A partial
-        // index keeps that scan proportional to the backlog rather than to all
-        // history ever published.
-        DB::statement("
-            CREATE INDEX idx_outbox_pending
-            ON outbox_events (created_at)
-            WHERE status = 'PENDING'
-        ");
+        // --- Filtered indexes ---------------------------------------------
+        // MariaDB has no partial indexes (section 2, decision of 2026-12-03).
+        // Where the filter only bounded a scan, the filtered column leads the
+        // index instead, so the same lookup still seeks. Where it carried
+        // uniqueness, a STORED generated column holds NULL outside the
+        // condition and a UNIQUE index ignores NULL rows - which is exactly
+        // what the WHERE clause used to buy.
 
-        // Authorization looks up active memberships only.
-        DB::statement("
+        // The dispatcher reads PENDING rows oldest first. Leading on status
+        // keeps that seek proportional to the backlog rather than to all
+        // history ever published.
+        DB::statement('
+            CREATE INDEX idx_outbox_pending
+            ON outbox_events (status, created_at)
+        ');
+
+        // Authorization looks up one membership by user and store, then reads
+        // its status, so status trails the two columns it is found by.
+        DB::statement('
             CREATE INDEX idx_store_members_active
-            ON store_members (user_id, store_id)
-            WHERE status = 'ACTIVE'
-        ");
+            ON store_members (user_id, store_id, status)
+        ');
 
         // Case-insensitive uniqueness for login identifiers: two accounts
         // differing only in capitalisation would be an account-takeover risk.
+        // MariaDB indexes no expression, so the lowercased form is a stored
+        // column. It is NULL exactly when email is, which reproduces the old
+        // WHERE email IS NOT NULL without a second clause.
+        DB::statement('
+            ALTER TABLE users
+            ADD COLUMN email_lower VARCHAR(255)
+            GENERATED ALWAYS AS (LOWER(email)) STORED
+        ');
+
         DB::statement('
             CREATE UNIQUE INDEX idx_users_email_lower
-            ON users (lower(email))
-            WHERE email IS NOT NULL
+            ON users (email_lower)
         ');
     }
 
     public function down(): void
     {
-        DB::statement('DROP INDEX IF EXISTS idx_users_email_lower');
-        DB::statement('DROP INDEX IF EXISTS idx_store_members_active');
-        DB::statement('DROP INDEX IF EXISTS idx_outbox_pending');
+        DB::statement('DROP INDEX IF EXISTS idx_users_email_lower ON users');
+        DB::statement('ALTER TABLE users DROP COLUMN IF EXISTS email_lower');
+        DB::statement('DROP INDEX IF EXISTS idx_store_members_active ON store_members');
+        DB::statement('DROP INDEX IF EXISTS idx_outbox_pending ON outbox_events');
 
         $constraints = [
             'idempotency_records' => [

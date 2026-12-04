@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev --port ${CUSTOMER_WEB_PORT:-3001}",
     "build": "next build",
-    "start": "next start --port ${CUSTOMER_WEB_PORT:-3001}",
+    "preview": "pnpm dlx serve out --listen ${CUSTOMER_WEB_PORT:-3001}",
     "lint": "eslint src",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "clean": "rimraf .next .turbo *.tsbuildinfo"

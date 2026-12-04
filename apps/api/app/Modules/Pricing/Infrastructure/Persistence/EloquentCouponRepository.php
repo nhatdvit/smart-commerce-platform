@@ -63,8 +63,8 @@ final class EloquentCouponRepository implements CouponRepository
         if ($criteria->search !== null && trim($criteria->search) !== '') {
             $needle = '%'.trim($criteria->search).'%';
             $query->where(function (Builder $scoped) use ($needle): void {
-                $scoped->where('code', 'ilike', $needle)
-                    ->orWhere('description', 'ilike', $needle);
+                $scoped->where('code', 'like', $needle)
+                    ->orWhere('description', 'like', $needle);
             });
         }
 
