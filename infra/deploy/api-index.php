@@ -24,13 +24,34 @@ use Illuminate\Http\Request;
 
 define('LARAVEL_START', microtime(true));
 
-$release = $_SERVER['HOME'] ?? dirname(__DIR__, 3);
-$base = $release.'/apps/smart-commerce/current/apps/api';
+// Walk up from the document root looking for the release symlink, rather
+// than trusting $_SERVER['HOME'] - PHP-FPM under LiteSpeed often does not
+// set it - or counting directory levels, which differ between the two
+// layouts the panel produces: the main domain sits at ~/public_html and an
+// addon domain at ~/domains/<name>. Five levels is further than either.
+$base = null;
 
-if (! is_dir($base)) {
+for ($dir = __DIR__, $i = 0; $i < 5; $i++) {
+    $candidate = $dir.'/apps/smart-commerce/current/apps/api';
+
+    if (is_dir($candidate)) {
+        $base = $candidate;
+        break;
+    }
+
+    $parent = dirname($dir);
+
+    if ($parent === $dir) {
+        break;
+    }
+
+    $dir = $parent;
+}
+
+if ($base === null) {
     // Nothing is deployed yet, or the symlink is broken. Say so to the log and
     // give the caller a plain 503 - never a stack trace, never a path.
-    error_log('smart-commerce: no release at '.$base);
+    error_log('smart-commerce: no release found above '.__DIR__);
     http_response_code(503);
     header('Content-Type: application/json');
     header('Retry-After: 30');
