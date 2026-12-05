@@ -33,6 +33,9 @@ echo "==> Generating the document"
 # Pretty-print with stable flags so a diff shows contract changes rather than
 # formatting noise, and so Vietnamese text and URLs stay readable.
 echo "==> Formatting"
+# The PHP below is single-quoted on purpose: $path and $document are PHP
+# variables and must reach php -r unexpanded by the shell.
+# shellcheck disable=SC2016
 "${PHP[@]}" php -r '
     $path = $argv[1];
     $document = json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);

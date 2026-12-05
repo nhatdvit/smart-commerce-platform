@@ -35,24 +35,32 @@ mkdir -p "$OUT_DIR"
 # without locking the tables, so an order can still be placed while it runs.
 # --routines and --triggers because the schema has generated columns and CHECK
 # constraints that a bare table dump would not carry back.
-DUMP_FLAGS="--single-transaction --quick --routines --triggers --default-character-set=utf8mb4"
+#
+# An array locally, so the shell splits it on arguments rather than on
+# whitespace; the same flags cross to the remote side as one string in the
+# environment, where that shell splits them itself.
+DUMP_FLAGS=(--single-transaction --quick --routines --triggers --default-character-set=utf8mb4)
 
 if [ "$MODE" = "remote" ]; then
     TARGET="${OUT_DIR}/production-${STAMP}.sql.gz"
     echo "==> Dumping ${HOST} to ${TARGET}"
     # The credentials stay on the host, read from the deployed .env, so no
     # password is ever typed here or lands in this machine's shell history.
-    # shellcheck disable=SC2029
-    ssh "$HOST" "bash -seu" <<REMOTE | gzip > "$TARGET"
-set -a; . "\$HOME/apps/smart-commerce/shared/.env"; set +a
+    # The heredoc is quoted: every expansion below belongs to the remote
+    # shell, and DUMP_FLAGS reaches it through the environment instead of
+    # being spliced in from here.
+    ssh "$HOST" DUMP_FLAGS="${DUMP_FLAGS[*]}" 'bash -seu' <<'REMOTE' | gzip > "$TARGET"
+set -a; . "$HOME/apps/smart-commerce/shared/.env"; set +a
+# shellcheck disable=SC2086  # DUMP_FLAGS is a flag list and must split
 mariadb-dump $DUMP_FLAGS \
-  --host="\$DB_HOST" --port="\${DB_PORT:-3306}" \
-  --user="\$DB_USERNAME" --password="\$DB_PASSWORD" "\$DB_DATABASE"
+  --host="$DB_HOST" --port="${DB_PORT:-3306}" \
+  --user="$DB_USERNAME" --password="$DB_PASSWORD" "$DB_DATABASE"
 REMOTE
     echo "==> Done: $(du -h "$TARGET" | cut -f1)"
     echo "Restore into a scratch database first, never straight over production:"
     echo "  gunzip -c $TARGET | mariadb -u <user> -p <scratch-database>"
 else
+    # shellcheck source=/dev/null  # written per machine, not in the repo
     set -a; [ -f .env ] && . .env; set +a
     : "${DB_DATABASE:?DB_DATABASE is required}"
     : "${DB_USERNAME:?DB_USERNAME is required}"
@@ -60,7 +68,7 @@ else
     TARGET="${OUT_DIR}/${DB_DATABASE}-${STAMP}.sql.gz"
     echo "==> Dumping local ${DB_DATABASE} to ${TARGET}"
     docker compose --env-file .env -f infra/compose.yaml exec -T mariadb \
-        mariadb-dump $DUMP_FLAGS \
+        mariadb-dump "${DUMP_FLAGS[@]}" \
         --user="$DB_USERNAME" --password="$DB_PASSWORD" "$DB_DATABASE" \
         | gzip > "$TARGET"
     echo "==> Done: $(du -h "$TARGET" | cut -f1)"

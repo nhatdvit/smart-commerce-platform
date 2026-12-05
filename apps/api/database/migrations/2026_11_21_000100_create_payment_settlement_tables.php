@@ -195,6 +195,20 @@ return new class extends Migration
         // The raw-SQL index from addConstraints(): the schema builder did not
         // create it, so dropColumn() will not remove it either.
         DB::statement('DROP INDEX IF EXISTS idx_payments_outstanding ON payments');
+        // The CHECK constraints go before the columns they name. PostgreSQL
+        // dropped a dependent CHECK along with its column; MariaDB refuses
+        // the column while a constraint still references it, so every one of
+        // these has to be named here. Miss one and the rollback stops
+        // halfway, with the table already partly dismantled.
+        foreach ([
+            'payments_paid_is_confirmed',
+            'payments_confirmation_is_attributed',
+            'payments_confirmed_amount_nonnegative',
+            'payments_transfer_fields_match_method',
+            'payments_transfer_reference_format',
+        ] as $constraint) {
+            DB::statement("ALTER TABLE payments DROP CONSTRAINT IF EXISTS {$constraint}");
+        }
 
         Schema::table('payments', function (Blueprint $table): void {
             $table->dropForeign(['bank_account_id']);
