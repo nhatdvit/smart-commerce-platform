@@ -169,7 +169,6 @@ interface AdminContextValue {
   readonly setSidebarOpen: (open: boolean) => void;
   readonly notify: (message: string) => void;
   /** The design's catch-all for controls that are not wired to an API yet. */
-  readonly notifyAction: (action: string) => void;
   readonly signIn: (email: string, password: string) => Promise<boolean>;
   readonly signOut: () => void;
   /** Asks for the list a screen shows. Identical repeats are not re-fetched. */
@@ -361,13 +360,6 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToastMessage(''), 3200);
   }, []);
-
-  const notifyAction = useCallback(
-    (action: string) => {
-      notify(`Chức năng ${action} sẽ được kết nối API trong giai đoạn triển khai.`);
-    },
-    [notify],
-  );
 
   const closeModal = useCallback(() => setModal(null), []);
 
@@ -1570,7 +1562,6 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       closeModal,
       setSidebarOpen,
       notify,
-      notifyAction,
       signIn,
       signOut,
       loadOrders: requestOrders,
@@ -1660,7 +1651,6 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       openModal,
       closeModal,
       notify,
-      notifyAction,
       signIn,
       signOut,
       requestOrders,

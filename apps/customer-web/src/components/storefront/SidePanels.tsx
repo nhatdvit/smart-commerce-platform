@@ -108,7 +108,7 @@ export function SidePanels({
               <p className="modal-note">Hạng {loyaltyBalance.tierLabel.toLowerCase()}</p>
             ) : null}
             <button type="button" className="reward-link" onClick={onOpenRewards}>
-              Đổi điểm lấy món ngon →
+              Xem điểm thưởng →
             </button>
           </div>
         </>
