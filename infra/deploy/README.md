@@ -154,6 +154,33 @@ ssh <ssh-host> 'ln -sfn ~/apps/smart-commerce/releases/<previous> ~/apps/smart-c
 A rollback does **not** undo a migration. Keep migrations backward compatible
 with the release before them, exactly as section 9 already requires.
 
+## One hostname for both
+
+When there is only one hostname to spend - a temporary or staging host -
+[`single-domain.htaccess`](single-domain.htaccess) puts the API and the
+storefront on it together: Laravel answers `/api`, `/sanctum` and `/health`,
+and every other path is a file from the storefront's static export, unpacked
+into the same document root beside `index.php`.
+
+That is not a compromise. The storefront's API client already defaults to the
+relative `/api/v1`, and the images the API returns are root-relative paths such
+as `/assets/food-1.jpg`, so one origin means no CORS, no absolute URL to
+configure, and session cookies that work.
+
+```sh
+# built on a machine with Node, not on the account
+pnpm --filter @scp/customer-web build
+tar -czf storefront.tar.gz -C apps/customer-web/out .
+# upload storefront.tar.gz, then on the host:
+tar -xzf storefront.tar.gz -C ~/domains/<domain>/public_html
+cp infra/deploy/single-domain.htaccess ~/domains/<domain>/public_html/.htaccess
+cp infra/deploy/api-index.php          ~/domains/<domain>/public_html/index.php
+```
+
+The dashboard cannot join them at a sub-path: a Next export writes absolute
+`/_next/...` URLs, so `/admin` would need its own `basePath` build. Give it its
+own hostname instead.
+
 ## Cron
 
 Two entries, both once a minute, added under _Tinh nang nang cao_ → _Cong viec
