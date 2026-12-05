@@ -11,6 +11,11 @@ export const metadata: Metadata = {
     template: '%s - ' + publicEnv.siteName,
   },
   description: 'Order Vietnamese breakfast for pickup or delivery.',
+  // The name under the icon once added to a home screen. The tab title is too
+  // long for that and iOS truncates it; the favicon and the Apple touch icon
+  // come from icon.png and apple-icon.png beside this file.
+  applicationName: 'Bếp nhà mình',
+  appleWebApp: { capable: true, title: 'Bếp nhà mình', statusBarStyle: 'default' },
 };
 
 /** Mobile-first: lock the layout viewport to the device width. */
