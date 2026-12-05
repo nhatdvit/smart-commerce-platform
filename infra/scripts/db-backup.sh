@@ -60,8 +60,17 @@ REMOTE
     echo "Restore into a scratch database first, never straight over production:"
     echo "  gunzip -c $TARGET | mariadb -u <user> -p <scratch-database>"
 else
-    # shellcheck source=/dev/null  # written per machine, not in the repo
-    set -a; [ -f .env ] && . .env; set +a
+    # .env is written per machine and is not in the repo, so there is nothing
+    # for shellcheck to follow. The directive has to sit directly above the
+    # source itself, which is why this is not the one-line form it was: on a
+    # compound line the directive attaches to the first command, not to the
+    # dot.
+    set -a
+    if [ -f .env ]; then
+        # shellcheck source=/dev/null
+        . ./.env
+    fi
+    set +a
     : "${DB_DATABASE:?DB_DATABASE is required}"
     : "${DB_USERNAME:?DB_USERNAME is required}"
 
