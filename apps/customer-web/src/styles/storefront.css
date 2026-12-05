@@ -2832,6 +2832,20 @@ body {
     animation: sheet-up 0.28s ease-out;
   }
 }
+/*
+ * iOS Safari zooms the whole page in when a field smaller than 16px takes
+ * focus, and does not zoom back out afterwards. Sizing the fields is the fix
+ * that leaves pinch-zoom alone; locking maximum-scale in the viewport would
+ * take zooming away from the readers who need it. Touch screens of any width,
+ * so a tablet is covered too, and a narrow window for good measure.
+ */
+@media (pointer: coarse), (max-width: 1024px) {
+  html input:not([type='checkbox'], [type='radio'], [type='range']),
+  html select,
+  html textarea {
+    font-size: 16px;
+  }
+}
 @keyframes sheet-up {
   from {
     transform: translateY(100%);

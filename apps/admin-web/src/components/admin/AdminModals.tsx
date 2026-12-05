@@ -806,8 +806,7 @@ function DeleteProductModal({ productId }: { readonly productId: string }) {
         suất.
       </p>
       <p className="notice">
-        Bản demo xoá ngay trong bộ nhớ. Khi nối API, món đã từng được đặt sẽ được ngừng bán thay vì
-        xoá khỏi cơ sở dữ liệu: đơn cũ phải giữ nguyên bản chụp món đã bán (CLAUDE.md mục 6).
+        Món sẽ được ngừng bán. Các đơn đã đặt trước đó vẫn giữ nguyên thông tin món.
       </p>
     </ModalFrame>
   );
