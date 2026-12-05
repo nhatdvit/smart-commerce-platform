@@ -20,7 +20,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('payments', function (Blueprint $table): void {
-            $table->timestampTz('customer_reported_at')->nullable()->after('expires_at');
+            $table->dateTime('customer_reported_at')->nullable()->after('expires_at');
             $table->string('customer_receipt_path', 255)->nullable()->after('customer_reported_at');
         });
     }

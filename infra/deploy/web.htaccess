@@ -1,0 +1,54 @@
+# A statically exported Next.js app on the shared hosting account.
+#
+# Copy to ~/domains/<customer-or-admin-domain>/public_html/.htaccess. The
+# exported files from `pnpm build` go in the same directory.
+#
+# Both apps are client-rendered: no middleware, no route handlers, no server
+# actions, so there is no Node process here and every route resolves to a file
+# that the export already produced.
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    RewriteCond %{HTTPS} !=on
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # Next's export writes /about as /about.html; ask for the file before
+    # falling back, so a real page never reaches the 404 below.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME}.html -f
+    RewriteRule ^(.*)$ $1.html [L]
+
+    # A directory with its own index.
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteCond %{REQUEST_FILENAME}/index.html -f
+    RewriteRule ^(.*)$ $1/index.html [L]
+
+    # Anything else is genuinely missing: serve the exported 404 page rather
+    # than the host's.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ /404.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+    # Next fingerprints everything under /_next/static, so it can be cached
+    # for a year; the HTML that points at it must not be.
+    <FilesMatch "\.html$">
+        Header always set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>
+
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 year"
+    ExpiresByType application/javascript "access plus 1 year"
+    ExpiresByType image/svg+xml "access plus 30 days"
+    ExpiresByType image/webp "access plus 30 days"
+</IfModule>
+
+Options -Indexes

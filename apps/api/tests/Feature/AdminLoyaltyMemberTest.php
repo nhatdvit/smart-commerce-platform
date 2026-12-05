@@ -16,7 +16,7 @@ use App\Modules\Store\Infrastructure\Persistence\Model\Store;
 use Database\Seeders\RolePermissionSeeder;
 
 /*
- * The member directory, against real PostgreSQL.
+ * The member directory, against real MariaDB.
  *
  * There is no registered-account module yet (CLAUDE.md section 5), so a
  * member is a phone number, read as a GROUP BY over `loyalty_ledger_entries`

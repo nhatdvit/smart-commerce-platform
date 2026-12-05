@@ -39,7 +39,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
-          extensions: bcmath, intl, pdo_pgsql, redis, zip
+          extensions: bcmath, intl, pdo_mysql, redis, zip
           coverage: none
           tools: composer:v2
 
@@ -68,15 +68,16 @@ jobs:
     timeout-minutes: 25
 
     services:
-      postgres:
-        image: postgres:16.6-alpine
+      mariadb:
+        image: mariadb:10.6.24
         env:
-          POSTGRES_DB: smart_commerce_test
-          POSTGRES_USER: scp_app
-          POSTGRES_PASSWORD: scp_test
-        ports: ['5432:5432']
+          MARIADB_DATABASE: smart_commerce_test
+          MARIADB_USER: scp_app
+          MARIADB_PASSWORD: scp_test
+          MARIADB_ROOT_PASSWORD: scp_test_root
+        ports: ['3306:3306']
         options: >-
-          --health-cmd "pg_isready -U scp_app"
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
@@ -110,11 +111,12 @@ jobs:
       APP_NAME: Smart Commerce Platform
       APP_URL: http://localhost:8080
       OPENAPI_VERSION: 1.0.0
-      # Real PostgreSQL, never SQLite: row locking, partial indexes, CHECK
-      # constraints and TIMESTAMPTZ behaviour are load-bearing (CLAUDE.md §12).
-      DB_CONNECTION: pgsql
+      # Real MariaDB, never SQLite: row locking with SKIP LOCKED, the stored
+      # generated columns that stand in for partial indexes, and CHECK
+      # constraints are all load-bearing (CLAUDE.md section 12).
+      DB_CONNECTION: mariadb
       DB_HOST: 127.0.0.1
-      DB_PORT: '5432'
+      DB_PORT: '3306'
       DB_DATABASE: smart_commerce_test
       DB_USERNAME: scp_app
       DB_PASSWORD: scp_test
@@ -133,7 +135,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
-          extensions: bcmath, intl, pdo_pgsql, redis, zip
+          extensions: bcmath, intl, pdo_mysql, redis, zip
           coverage: none
           tools: composer:v2
 
@@ -230,6 +232,18 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: The frontends really did export to static files
+        run: |
+          # output: 'export' is what makes a Node-less deployment possible
+          # (CLAUDE.md section 2). Middleware, a route handler or a server
+          # action would fail the build outright, but a config edit could turn
+          # the export off quietly, so assert the files exist.
+          for app in customer-web admin-web; do
+            test -f "apps/$app/out/index.html" \
+              || { echo "apps/$app/out/index.html missing: was output: 'export' dropped?" >&2; exit 1; }
+          done
+          echo "both apps exported to static files"
+
   # ================================================================ CONTRACT
   # The designed contract and the implemented one must agree.
   #
@@ -276,7 +290,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ env.PHP_VERSION }}
-          extensions: bcmath, intl, pdo_pgsql, redis, zip
+          extensions: bcmath, intl, pdo_mysql, redis, zip
           coverage: none
           tools: composer:v2
 
@@ -311,75 +325,64 @@ jobs:
       - name: pnpm audit
         run: pnpm audit --audit-level high
 
-  # =========================================================== DOCKER BUILD
-  # Builds every image the stack needs, so a broken Dockerfile is caught in the
-  # pull request rather than at deploy time. Images are not pushed from a PR.
-  docker:
-    name: Docker build (${{ matrix.app }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: [php-static]
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [api, customer-web, admin-web]
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Build image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: apps/${{ matrix.app }}/Dockerfile
-          target: runtime
-          push: false
-          load: false
-          tags: scp-${{ matrix.app }}:ci
-          cache-from: type=gha,scope=${{ matrix.app }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
-
   # ========================================================= INFRASTRUCTURE
-  compose:
-    name: Compose and Nginx configuration
+  # There is no image to build and no production stack to render: production is
+  # a shared hosting account (CLAUDE.md section 2, decision of 2026-12-03). What
+  # is left to check is that the local development stack still renders, that the
+  # one image we do build still builds, and that the deploy scripts parse before
+  # somebody runs them against a live account.
+  infra:
+    name: Local stack and deploy scripts
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
-      - name: Render dev stack
+      - name: Render the local stack
         run: |
           cp .env.example .env
           # Same 32-byte test-only key as the Pest job; see the note there.
           sed -i 's|^APP_KEY=.*|APP_KEY=base64:Y2hhbmdlbWVjaGFuZ2VtZWNoYW5nZW1lY2hhbmdlMzI=|' .env
-          docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml config -q
+          docker compose --env-file .env -f infra/compose.yaml config -q
 
-      - name: Render production stack
-        env:
-          API_IMAGE: scp-api:ci
-          CUSTOMER_WEB_IMAGE: scp-customer-web:ci
-          ADMIN_WEB_IMAGE: scp-admin-web:ci
-        run: docker compose --env-file .env -f infra/compose.yaml -f infra/compose.prod.yaml config -q
+      - name: Build the php toolbox image
+        run: docker build -t scp-php:ci infra/php
 
-      # nginx -t resolves upstream hostnames at parse time, and the compose
-      # network does not exist here, so stub them to loopback.
-      - name: Validate Nginx configuration
+      - name: The toolbox has the extensions the host has
         run: |
-          docker run --rm \
-            --add-host api:127.0.0.1 \
-            --add-host customer-web:127.0.0.1 \
-            --add-host admin-web:127.0.0.1 \
-            -v "$PWD/infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
-            -v "$PWD/infra/nginx/conf.d:/etc/nginx/conf.d:ro" \
-            nginx:1.27-alpine nginx -t
+          # A missing extension here is a missing extension on the account:
+          # bcmath carries exact money arithmetic, pdo_mysql is MariaDB, redis
+          # is cache, session and queue.
+          docker run --rm scp-php:ci php -r '
+            foreach (["bcmath", "pdo_mysql", "redis", "intl", "zip"] as $ext) {
+                if (! extension_loaded($ext)) {
+                    fwrite(STDERR, "missing extension: {$ext}\n");
+                    exit(1);
+                }
+            }
+            echo "php ", PHP_VERSION, " has every required extension\n";
+          '
+
+      - name: Deploy scripts parse
+        run: |
+          bash -n infra/deploy/deploy.sh
+          bash -n infra/scripts/bootstrap-dev.sh
+          bash -n infra/scripts/db-backup.sh
+          bash -n infra/scripts/export-openapi.sh
+          bash -n infra/mariadb-init/01-test-database.sh
+          php -l infra/deploy/api-index.php
+
+      - name: shellcheck
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          shellcheck infra/deploy/deploy.sh infra/scripts/*.sh infra/mariadb-init/*.sh
 
   # ==================================================================== GATE
   # One required check for branch protection.
   ci-ok:
     name: CI
     runs-on: ubuntu-latest
-    needs: [php-static, php-tests, web, contract, security, docker, compose]
+    needs: [php-static, php-tests, web, contract, security, infra]
     if: always()
     steps:
       - name: Fail if any job failed

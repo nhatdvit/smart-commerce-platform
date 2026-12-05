@@ -13,7 +13,7 @@ use App\Modules\Store\Infrastructure\Persistence\Model\Store;
 use Database\Seeders\RolePermissionSeeder;
 
 /*
- * The guest-customer directory, against real PostgreSQL.
+ * The guest-customer directory, against real MariaDB.
  *
  * There is no registered-account module yet (CLAUDE.md section 5), so this is
  * entirely a GROUP BY over `orders.contact_phone` with a read-through join

@@ -32,14 +32,17 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('menus', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             $table->string('name', 160);
             // The case-folded comparison key, written by the application; see
             // the note in the catalog migration.
             $table->string('name_key', 160);
             $table->string('status', 20)->default('ACTIVE');
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             // Target for menu_items' composite foreign key.
             $table->unique(['id', 'store_id']);
@@ -49,7 +52,7 @@ return new class extends Migration
         });
 
         Schema::create('menu_items', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             $table->uuid('menu_id');
             $table->uuid('product_variant_id');
@@ -63,8 +66,11 @@ return new class extends Migration
             $table->integer('available_quantity')->nullable();
             $table->integer('daily_capacity')->nullable();
             $table->integer('sort_order')->default(0);
-            $table->timestampTz('deleted_at')->nullable();
-            $table->timestampsTz();
+            $table->dateTime('deleted_at')->nullable();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             // One row per variant per menu, live or removed. Re-listing a
             // variant restores its row rather than inserting a second one, so
@@ -134,13 +140,13 @@ return new class extends Migration
             )
         ');
 
-        // A live menu reads its items ordered, and only the live ones. A
-        // partial index keeps that scan proportional to today's menu rather
-        // than to every item ever listed.
+        // A live menu reads its items ordered, and only the live ones.
+        // MariaDB has no partial index, so deleted_at sits between the key and
+        // the sort column: a live menu still seeks on (menu_id, NULL) and
+        // reads sort_order in order, without scanning items deleted long ago.
         DB::statement('
             CREATE INDEX idx_menu_items_live
-            ON menu_items (menu_id, sort_order)
-            WHERE deleted_at IS NULL
+            ON menu_items (menu_id, deleted_at, sort_order)
         ');
 
         // Menu names are compared the same way product names are, and for the

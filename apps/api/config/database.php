@@ -19,7 +19,7 @@ return [
     |
     */
 
-    'default' => env('DB_CONNECTION', 'pgsql'),
+    'default' => env('DB_CONNECTION', 'mariadb'),
 
     /*
     |--------------------------------------------------------------------------
@@ -157,6 +157,15 @@ return [
 
         'default' => [
             'url' => env('REDIS_URL'),
+            // A unix socket, for a host that exposes Redis no other way. The
+            // shared hosting account is one: its Redis is per-account and
+            // listens on a socket only (CLAUDE.md section 2). phpredis takes
+            // a socket as the host with the port at 0, but predis - the
+            // fallback when the extension cannot be enabled - needs the
+            // scheme and the path, and silently fails to connect without
+            // them. Left at tcp, these change nothing.
+            'scheme' => env('REDIS_SCHEME', 'tcp'),
+            'path' => env('REDIS_PATH'),
             'host' => env('REDIS_HOST', '127.0.0.1'),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),
@@ -170,6 +179,15 @@ return [
 
         'cache' => [
             'url' => env('REDIS_URL'),
+            // A unix socket, for a host that exposes Redis no other way. The
+            // shared hosting account is one: its Redis is per-account and
+            // listens on a socket only (CLAUDE.md section 2). phpredis takes
+            // a socket as the host with the port at 0, but predis - the
+            // fallback when the extension cannot be enabled - needs the
+            // scheme and the path, and silently fails to connect without
+            // them. Left at tcp, these change nothing.
+            'scheme' => env('REDIS_SCHEME', 'tcp'),
+            'path' => env('REDIS_PATH'),
             'host' => env('REDIS_HOST', '127.0.0.1'),
             'username' => env('REDIS_USERNAME'),
             'password' => env('REDIS_PASSWORD'),

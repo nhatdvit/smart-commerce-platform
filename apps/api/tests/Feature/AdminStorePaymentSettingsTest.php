@@ -10,7 +10,7 @@ use Database\Seeders\RolePermissionSeeder;
 
 /*
  * Where a store's money lands, and which of the two MVP methods it currently
- * accepts - against real PostgreSQL, because the partial unique index that
+ * accepts - against real MariaDB, because the partial unique index that
  * keeps a store to one default account and the CHECK constraints behind both
  * rules are database-level invariants, not just validation (CLAUDE.md section
  * 12 names cross-store bank-account access as a critical scenario).

@@ -37,8 +37,8 @@ final class EloquentCustomerDirectory implements CustomerDirectory
         if ($criteria->search !== null && trim($criteria->search) !== '') {
             $needle = '%'.trim($criteria->search).'%';
             $query->where(function (Builder $scoped) use ($needle): void {
-                $scoped->where('o.contact_phone', 'ilike', $needle)
-                    ->orWhere('o.contact_name', 'ilike', $needle);
+                $scoped->where('o.contact_phone', 'like', $needle)
+                    ->orWhere('o.contact_name', 'like', $needle);
             });
         }
 
@@ -46,13 +46,16 @@ final class EloquentCustomerDirectory implements CustomerDirectory
 
         if ($after !== null) {
             // Keyset pagination on (last_order_at, phone): a plain row
-            // comparison, which Postgres evaluates lexicographically the same
+            // comparison, which MariaDB evaluates lexicographically the same
             // way the ORDER BY below reads - no page can shift under a client
             // while new orders arrive (CLAUDE.md section 8), the same
             // reasoning EloquentOrderRepository applies to a primary key.
+            // The timestamp binds as 'Y-m-d H:i:s' because created_at is a
+            // DATETIME holding UTC; an ATOM string with its offset would be
+            // compared as text, not as a moment.
             $query->havingRaw(
-                '(max(o.created_at), o.contact_phone) < (?::timestamptz, ?::text)',
-                [$after['lastOrderAt']->format(DateTimeImmutable::ATOM), $after['phone']],
+                '(max(o.created_at), o.contact_phone) < (?, ?)',
+                [$after['lastOrderAt']->format('Y-m-d H:i:s'), $after['phone']],
             );
         }
 
@@ -90,8 +93,16 @@ final class EloquentCustomerDirectory implements CustomerDirectory
             // The name and email shown are the ones on this phone's most
             // recent order - what a cashier would actually recognise today,
             // not whatever happened to sort first.
-            ->selectRaw('(array_agg(o.contact_name order by o.created_at desc))[1] as name')
-            ->selectRaw('(array_agg(o.contact_email order by o.created_at desc))[1] as email')
+            //
+            // MariaDB has no array_agg, so GROUP_CONCAT ordered the same way
+            // and cut at the first separator gives the same first element.
+            // group_concat_max_len may truncate the tail of that string, which
+            // is harmless here: the element we read is at the front. The
+            // COALESCE/NULLIF pair keeps a missing email missing, because
+            // GROUP_CONCAT would otherwise skip the NULL and return an older
+            // address as if it were the latest.
+            ->selectRaw('substring_index(group_concat(o.contact_name order by o.created_at desc separator 0x1F), 0x1F, 1) as name')
+            ->selectRaw("nullif(substring_index(group_concat(coalesce(o.contact_email, '') order by o.created_at desc separator 0x1F), 0x1F, 1), '') as email")
             ->selectRaw('count(*) as order_count')
             // Only a PAID payment counts as money actually spent - order
             // status and payment status are separate state machines

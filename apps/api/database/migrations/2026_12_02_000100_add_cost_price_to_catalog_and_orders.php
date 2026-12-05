@@ -64,19 +64,19 @@ return new class extends Migration
          * already filters on placed_at too (see EloquentOrderRepository), so
          * this index pays for itself twice.
          *
-         * Partial: rows still waiting for a transfer have no placed_at and can
-         * never match a window, so there is no reason to index them.
+         * MariaDB indexes the NULL placed_at rows too - orders still waiting
+         * for a transfer - which costs space but not correctness: a window
+         * query never matches a NULL placed_at.
          */
         DB::statement('
             CREATE INDEX orders_store_placed_at_index
             ON orders (store_id, placed_at)
-            WHERE placed_at IS NOT NULL
         ');
     }
 
     public function down(): void
     {
-        DB::statement('DROP INDEX IF EXISTS orders_store_placed_at_index');
+        DB::statement('DROP INDEX IF EXISTS orders_store_placed_at_index ON orders');
         DB::statement('ALTER TABLE order_items DROP CONSTRAINT IF EXISTS order_items_unit_cost_nonnegative');
         DB::statement('ALTER TABLE product_variants DROP CONSTRAINT IF EXISTS product_variants_cost_price_nonnegative');
 

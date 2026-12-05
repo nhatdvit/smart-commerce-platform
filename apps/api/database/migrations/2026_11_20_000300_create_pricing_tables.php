@@ -38,7 +38,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('coupons', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             // Typed by a customer and read out loud, so upper-case ASCII only:
             // the application normalises, the CHECK below enforces.
@@ -57,11 +57,14 @@ return new class extends Migration
             $table->integer('usage_limit')->nullable();
             // Maintained by checkout when it lands; see the class note.
             $table->integer('redeemed_count')->default(0);
-            $table->timestampTz('starts_at')->nullable();
-            $table->timestampTz('ends_at')->nullable();
+            $table->dateTime('starts_at')->nullable();
+            $table->dateTime('ends_at')->nullable();
             $table->string('status', 20)->default('ACTIVE');
             $table->char('currency', 3)->default('VND');
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             // One live code per store. Codes are stored upper-case, so this is
             // also the case-insensitive rule - no separate comparison key is
@@ -105,7 +108,7 @@ return new class extends Migration
         DB::statement("
             ALTER TABLE coupons
             ADD CONSTRAINT coupons_code_format
-            CHECK (code ~ '^[A-Z0-9_-]{3,32}\$')
+            CHECK (code REGEXP '^[A-Z0-9_-]{3,32}\$')
         ");
 
         DB::statement("

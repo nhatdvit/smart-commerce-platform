@@ -39,7 +39,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('payments', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             $table->uuid('order_id');
             // CASH or BANK_TRANSFER. Fixed MVP scope (CLAUDE.md section 6).
@@ -49,11 +49,14 @@ return new class extends Migration
             $table->char('currency', 3)->default('VND');
             // End of the transfer window, for BANK_TRANSFER. Null for cash,
             // which is collected when the customer arrives.
-            $table->timestampTz('expires_at')->nullable();
+            $table->dateTime('expires_at')->nullable();
             // When authorized staff confirmed the REAL money. Never when a QR
             // was generated or a customer said they had transferred.
-            $table->timestampTz('paid_at')->nullable();
-            $table->timestampsTz();
+            $table->dateTime('paid_at')->nullable();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             // One payment per order; see the class note.
             $table->unique('order_id');

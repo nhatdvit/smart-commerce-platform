@@ -15,13 +15,15 @@ namespace App\Shared\Domain\ValueObject;
  * comparison, so a name can never pass an application check and then collide
  * in the database, or the reverse.
  *
- * Why a key at all, rather than `lower(name)` in SQL: PostgreSQL's `lower()`
- * folds case according to the database collation, and on a C-collation cluster
- * - which is what the Alpine image provides - it leaves every non-ASCII letter
- * alone. `lower('BÁNH MÌ')` comes back as `bÁnh mÌ`, so a uniqueness rule built
- * on it would read two spellings of one Vietnamese name as two dishes. PHP's
- * mb_strtolower folds Unicode properly and matches the admin form's
- * `toLocaleLowerCase('vi')`, so the rule is the same on both sides of the wire.
+ * Why a key at all, rather than `lower(name)` in SQL: MariaDB indexes no
+ * expression, so a rule built on `lower(name)` would need a stored generated
+ * column of its own - the workaround `users.email_lower` already uses - and
+ * the fold would then be the collation's, not the application's. Here
+ * mb_strtolower matches the admin form's `toLocaleLowerCase('vi')` exactly,
+ * and the normalisation above also collapses whitespace, which no collation
+ * does. utf8mb4_unicode_ci would fold the case correctly on its own; the key
+ * is what keeps the form, the backend and the index on one rule rather than
+ * three that merely happen to agree today.
  */
 final readonly class DisplayName
 {

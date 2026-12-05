@@ -66,7 +66,7 @@ final class EloquentOrderRepository implements OrderRepository
     {
         $row = $this->baseQuery($storeId)
             ->whereKey($orderId)
-            // The row, not the table: PostgreSQL locks exactly this order for
+            // The row, not the table: MariaDB locks exactly this order for
             // the rest of the caller transaction, so a second staff member
             // advancing it waits and then sees the new status.
             ->lockForUpdate()
@@ -248,10 +248,10 @@ final class EloquentOrderRepository implements OrderRepository
     /**
      * What staff actually type: a code read aloud, a customer name, or a dish.
      *
-     * `ilike` rather than `lower(...) = lower(...)`: the Alpine PostgreSQL
-     * image runs a C-collation cluster where `lower()` leaves Vietnamese
-     * letters alone, so case folding has to come from the operator, not from
-     * the function (see Shared\Domain\ValueObject\DisplayName).
+     * Plain `like`, not `lower(...) = lower(...)`: these tables are
+     * utf8mb4_unicode_ci, so the collation folds case - Vietnamese letters
+     * included - and `lower()` would add nothing (see
+     * Shared\Domain\ValueObject\DisplayName).
      *
      * @param  Builder<OrderModel>  $query
      */
@@ -260,9 +260,9 @@ final class EloquentOrderRepository implements OrderRepository
         $needle = '%'.$search.'%';
 
         $query->where(function (Builder $scoped) use ($needle): void {
-            $scoped->where('order_code', 'ilike', $needle)
-                ->orWhere('contact_name', 'ilike', $needle)
-                ->orWhere('contact_phone', 'ilike', $needle)
+            $scoped->where('order_code', 'like', $needle)
+                ->orWhere('contact_name', 'like', $needle)
+                ->orWhere('contact_phone', 'like', $needle)
                 // The dish, which is how staff look up "who ordered the xôi".
                 // An EXISTS rather than a join, so one order with three
                 // matching lines is still one row.
@@ -270,7 +270,7 @@ final class EloquentOrderRepository implements OrderRepository
                     $lines->select(DB::raw(1))
                         ->from('order_items')
                         ->whereColumn('order_items.order_id', 'orders.id')
-                        ->where('order_items.product_name', 'ilike', $needle);
+                        ->where('order_items.product_name', 'like', $needle);
                 });
         });
     }

@@ -16,7 +16,7 @@ use App\Modules\Store\Infrastructure\Persistence\Model\Store;
 use Database\Seeders\RolePermissionSeeder;
 
 /*
- * Admin catalog endpoints, against real PostgreSQL.
+ * Admin catalog endpoints, against real MariaDB.
  *
  * SQLite could not run these: the duplicate-name rule is a partial unique
  * index, cross-store integrity is a composite foreign key, and both behave
