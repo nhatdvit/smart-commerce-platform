@@ -8,6 +8,7 @@ use App\Modules\Identity\IdentityServiceProvider;
 use App\Modules\Inventory\InventoryServiceProvider;
 use App\Modules\Loyalty\LoyaltyServiceProvider;
 use App\Modules\Menu\MenuServiceProvider;
+use App\Modules\Notification\NotificationServiceProvider;
 use App\Modules\Order\OrderServiceProvider;
 use App\Modules\Payment\PaymentServiceProvider;
 use App\Modules\Pricing\PricingServiceProvider;
@@ -21,7 +22,7 @@ use App\Providers\AppServiceProvider;
  * (CLAUDE.md section 4).
  *
  * Remaining modules from CLAUDE.md section 5 - Cart, Fulfillment, Kitchen,
- * Customer, Notification, Audit - are added here as each milestone
+ * Customer, Audit - are added here as each milestone
  * implements them. They are deliberately not pre-registered as empty
  * scaffolds.
  *
@@ -44,4 +45,5 @@ return [
     LoyaltyServiceProvider::class,
     FinanceServiceProvider::class,
     ReportingServiceProvider::class,
+    NotificationServiceProvider::class,
 ];

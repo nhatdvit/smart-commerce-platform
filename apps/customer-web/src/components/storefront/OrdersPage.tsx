@@ -23,6 +23,7 @@ import {
   type OrderPaymentInfo,
 } from '@/lib/order-api';
 import { formatOrderDate, ORDER_STATUS_LABELS } from '@/lib/order-status-labels';
+import { turnOffPush } from '@/lib/push-api';
 
 import {
   FoodIcon,
@@ -46,6 +47,7 @@ import {
   IconXCircle,
 } from './icons';
 import { BankTransferPanel, TransferReportForm } from './payment-widgets';
+import { PushOptIn } from './PushOptIn';
 
 /** Mirrors `CancelOrder::CUSTOMER_CANCELLABLE` on the backend - a hint for the button, not the rule itself: the server is the one source of truth. */
 const CUSTOMER_CANCELLABLE = new Set(['PENDING_PAYMENT', 'PLACED', 'CONFIRMED']);
@@ -766,9 +768,12 @@ export function OrdersPage() {
   }, []);
 
   const handleLogout = useCallback(() => {
-    void logoutCustomer().finally(() => {
-      window.location.href = '/';
-    });
+    // A shared phone must not go on hearing about the previous person's orders.
+    void turnOffPush()
+      .then(() => logoutCustomer())
+      .finally(() => {
+        window.location.href = '/';
+      });
   }, []);
 
   return (
@@ -815,6 +820,13 @@ export function OrdersPage() {
                 <p>Theo dõi, quản lý và xem chi tiết các đơn hàng đã đặt.</p>
               </div>
             </section>
+
+            <PushOptIn
+              orders={orders
+                .filter((order) => ['pending', 'confirmed'].includes(groupFor(order.status)))
+                .slice(0, 5)
+                .map((order) => ({ id: order.id, guestOrderToken: null }))}
+            />
 
             <div className="orders-tabs">
               {(['all', 'pending', 'confirmed', 'completed', 'cancelled'] as const).map((group) => (

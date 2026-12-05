@@ -17,6 +17,7 @@ use App\Modules\Loyalty\Presentation\Http\Controller\CustomerLoyaltyController;
 use App\Modules\Menu\Presentation\Http\Controller\AdminMenuController;
 use App\Modules\Menu\Presentation\Http\Controller\AdminMenuItemController;
 use App\Modules\Menu\Presentation\Http\Controller\PublicMenuController;
+use App\Modules\Notification\Presentation\Http\Controller\PushController;
 use App\Modules\Order\Presentation\Http\Controller\AdminCustomerController;
 use App\Modules\Order\Presentation\Http\Controller\AdminOrderController;
 use App\Modules\Order\Presentation\Http\Controller\CustomerOrderController;
@@ -73,6 +74,19 @@ Route::get('/me', [SessionController::class, 'me'])
 // Public: answers `{"user": null}` to a guest instead of refusing.
 Route::get('/session', [SessionController::class, 'current'])
     ->name('api.session');
+
+/*
+ * Web Push. `config` says whether the server can send at all; turning a
+ * device off needs only its own unguessable endpoint. Registering is done
+ * where the right to be told is checked: per order below, per store under
+ * /admin.
+ */
+Route::get('/push/config', [PushController::class, 'config'])
+    ->name('api.push.config');
+
+Route::post('/push/unsubscribe', [PushController::class, 'forget'])
+    ->middleware('throttle:commerce-write')
+    ->name('api.push.unsubscribe');
 
 /*
  * Session lifecycle for the first-party web apps (cookie authentication).
@@ -207,6 +221,11 @@ Route::post('/orders/{order}/payment/report-transfer', [CustomerOrderController:
     ->middleware(['store.resolve', 'throttle:commerce-write'])
     ->name('api.orders.payment.report-transfer');
 
+Route::post('/orders/{order}/push-subscription', [CustomerOrderController::class, 'subscribePush'])
+    ->whereUuid('order')
+    ->middleware(['store.resolve', 'throttle:commerce-write'])
+    ->name('api.orders.push-subscription');
+
 Route::middleware(['auth:sanctum', 'store.resolve'])
     ->prefix('admin')
     ->name('api.admin.')
@@ -277,6 +296,12 @@ Route::middleware(['auth:sanctum', 'store.resolve'])
          * moves a cook may actually make is decided by the policy, not by the
          * route: `kitchen.operate` alone cannot complete or cancel an order.
          */
+        // A device that wants to hear about this store's orders; the same
+        // grant as reading the queue, checked again before anything is sent.
+        Route::post('/push-subscription', [PushController::class, 'storeStaff'])
+            ->middleware(['store.can:order.read', 'throttle:commerce-write'])
+            ->name('push-subscription.store');
+
         Route::get('/orders', [AdminOrderController::class, 'index'])
             ->middleware('store.can:order.read')
             ->name('orders.index');

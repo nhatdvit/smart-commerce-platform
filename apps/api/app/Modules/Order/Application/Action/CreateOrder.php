@@ -18,6 +18,8 @@ use App\Modules\Payment\Application\Action\InitiatePayment;
 use App\Modules\Payment\Domain\Contract\PaymentMethodRepository;
 use App\Modules\Payment\Domain\Enum\PaymentMethod;
 use App\Modules\Pricing\Application\Action\ApplyCoupon;
+use App\Shared\Application\Contract\RecordsDomainEvents;
+use App\Shared\Application\Outbox\OutboxMessage;
 use App\Shared\Domain\Exception\BusinessRuleViolation;
 use App\Shared\Presentation\Http\ErrorCode;
 use Carbon\CarbonImmutable;
@@ -56,6 +58,7 @@ final readonly class CreateOrder
         private PaymentMethodRepository $paymentMethods,
         private InitiatePayment $initiatePayment,
         private GenerateBankTransferInstructions $generateBankTransferInstructions,
+        private RecordsDomainEvents $events,
     ) {}
 
     public function handle(string $storeId, CreateOrderInput $input, ?string $customerId): CreateOrderResult
@@ -181,6 +184,15 @@ final readonly class CreateOrder
                 // half-created order left for a customer to find.
                 $this->generateBankTransferInstructions->handle($storeId, $paymentId, $orderCode, $totals->total);
             }
+
+            $this->events->record(OutboxMessage::for('order', (string) $order->id, 'order.created', [
+                'order_id' => (string) $order->id,
+                'order_code' => $orderCode,
+                'store_id' => $storeId,
+                'total_amount' => $totals->total->amount,
+                'payment_method' => $input->paymentMethod->value,
+                'fulfillment_type' => $input->fulfillmentType->value,
+            ]));
 
             return new CreateOrderResult((string) $order->id, $orderCode, $guestAccessToken);
         });

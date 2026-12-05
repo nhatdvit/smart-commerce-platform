@@ -8,6 +8,7 @@ import '@/styles/admin-shell.css';
 import '@/styles/dashboard.css';
 import '@/styles/finance.css';
 import '@/styles/menu.css';
+import '@/styles/push.css';
 import '@/styles/stock.css';
 
 export const metadata: Metadata = {
@@ -17,6 +18,8 @@ export const metadata: Metadata = {
   },
   description: 'Staff administration for the Smart Commerce Platform.',
   robots: { index: false, follow: false },
+  applicationName: 'Quản lý bếp',
+  appleWebApp: { capable: true, title: 'Quản lý bếp', statusBarStyle: 'default' },
 };
 
 export const viewport: Viewport = {
