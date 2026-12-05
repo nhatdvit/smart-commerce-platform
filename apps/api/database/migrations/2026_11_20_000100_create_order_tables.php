@@ -41,7 +41,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('orders', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             // Said out loud across a counter, so short and unambiguous:
             // SCP-20261120-0042. Unique platform-wide, because a customer
@@ -56,7 +56,7 @@ return new class extends Migration
             $table->string('status', 20);
             $table->string('fulfillment_type', 20);
             // When the customer wants it. Null means as soon as it is ready.
-            $table->timestampTz('scheduled_at')->nullable();
+            $table->dateTime('scheduled_at')->nullable();
             // A snapshot too: deleting a saved address does not rewrite history.
             $table->string('delivery_address_line', 255)->nullable();
             $table->text('note')->nullable();
@@ -70,8 +70,11 @@ return new class extends Migration
             $table->char('currency', 3)->default('VND');
             // When the order entered the service flow. Null while it is still
             // waiting for a transfer that may never arrive.
-            $table->timestampTz('placed_at')->nullable();
-            $table->timestampsTz();
+            $table->dateTime('placed_at')->nullable();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             // Target for every child table's composite foreign key, so a line
             // or a payment can only ever belong to its order's store.
@@ -92,7 +95,7 @@ return new class extends Migration
         });
 
         Schema::create('order_items', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             $table->uuid('order_id');
             // Nullable because the snapshot is the authority: a line stays
@@ -108,7 +111,10 @@ return new class extends Migration
             $table->char('currency', 3)->default('VND');
             $table->text('note')->nullable();
             $table->integer('sort_order')->default(0);
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->index(['order_id', 'sort_order']);
 
@@ -122,14 +128,14 @@ return new class extends Migration
             // lets the snapshot outlive the master row.
             $table->foreign(['product_id', 'store_id'])
                 ->references(['id', 'store_id'])->on('products')
-                ->nullOnDelete();
+                ->restrictOnDelete();
             $table->foreign(['product_variant_id', 'store_id'])
                 ->references(['id', 'store_id'])->on('product_variants')
-                ->nullOnDelete();
+                ->restrictOnDelete();
         });
 
         Schema::create('order_status_history', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             $table->uuid('order_id');
             // Null on the row that records the order being created.
@@ -139,7 +145,7 @@ return new class extends Migration
             // unpaid transfer. A real distinction, not a gap to fill.
             $table->uuid('actor_id')->nullable();
             $table->string('reason', 255)->nullable();
-            $table->timestampTz('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index(['order_id', 'created_at']);
 
@@ -280,13 +286,14 @@ return new class extends Migration
             CHECK (from_status IS NULL OR from_status <> to_status)
         ');
 
-        // The queue's own read: this store's open orders, oldest first. A
-        // partial index keeps it proportional to today rather than to every
-        // order the store has ever served.
-        DB::statement("
+        // The queue's own read: this store's open orders, oldest first.
+        // MariaDB has no partial index, so status leads created_at instead of
+        // being filtered out of it. The open statuses are a small set, so the
+        // planner seeks once per status rather than walking the whole history
+        // the store has ever served.
+        DB::statement('
             CREATE INDEX idx_orders_open_queue
-            ON orders (store_id, created_at)
-            WHERE status IN ('PENDING_PAYMENT', 'PLACED', 'CONFIRMED', 'PREPARING', 'READY')
-        ");
+            ON orders (store_id, status, created_at)
+        ');
     }
 };

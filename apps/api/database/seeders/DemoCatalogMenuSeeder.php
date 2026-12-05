@@ -203,6 +203,13 @@ final class DemoCatalogMenuSeeder extends Seeder
                     status: CatalogStatus::Active,
                     variants: $variantInputs,
                     categoryName: $dish['category'],
+                    // A root-relative path, so each frontend serves the file
+                    // from its own origin. Both ship a copy under
+                    // public/assets: the storefront and the dashboard are
+                    // separate static exports on separate domains now
+                    // (CLAUDE.md section 2), so there is no gateway left to
+                    // proxy one host's /assets to the other's. Twelve demo
+                    // photos duplicated is the cheaper half of that trade.
                     imageUrl: '/assets/'.$dish['image'],
                 ));
 

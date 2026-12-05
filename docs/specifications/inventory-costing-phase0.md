@@ -40,7 +40,7 @@ Dự án đang ở tình trạng mà tài liệu và thực tế lệch nhau r�
 
 **Hệ quả:** đây là dự án **greenfield** trên một nền tảng tốt, không phải một
 cuộc refactor. Tin tốt: nền tảng (outbox giao dịch, idempotency, audit, RBAC
-theo store, Money value object, kiểm thử trên PostgreSQL thật) **đã chạy thật**
+theo store, Money value object, kiểm thử trên MariaDB thật) **đã chạy thật**
 và tái sử dụng được nguyên vẹn. Tin xấu: toàn bộ 13 module trong master prompt
 là 0%, và vài tính năng mà master prompt giả định đã có (topping, combo, modifier)
 **cũng không tồn tại**.
@@ -86,7 +86,8 @@ serialize thành chuỗi thập phân).
 ✅ **Số lượng: `integer` thuần.** Không có khái niệm đơn vị tính ở bất kỳ đâu —
 `grep` cho unit/uom/gram/kg/ml/weight chỉ ra văn xuôi trong comment.
 
-✅ **ID: UUID**, PK mặc định `gen_random_uuid()` ở DB, Eloquent override
+✅ **ID: UUID**, `CHAR(36)` không có default ở DB (MariaDB không có
+`gen_random_uuid()`), Eloquent sinh
 `newUniqueId()` trả `Str::uuid7()`. Mọi bảng nghiệp vụ có `store_id`, nhiều bảng
 có FK phức hợp `(id, store_id)` để ép cùng store.
 
@@ -150,7 +151,7 @@ lại bất kỳ thứ nào dưới đây.**
 | ✅ Money                 | `Shared/Domain/ValueObject/Money.php`                           | Tiền (nhưng **không đủ** cho đơn giá — xem §6.2)              |
 | ✅ RBAC 2 lớp            | `store.can:<perm>` + Policy qua `Gate::policy`                  | Mẫu phân quyền; `inventory.read/manage` **đã có sẵn**         |
 | ✅ `StoreContext`        | `Store/Application/StoreContext.php`                            | Store scoping, không bao giờ lấy store từ payload             |
-| ✅ Mẫu test              | `storeWithStaff()` trong `tests/Feature/AdminProductTest.php`   | Feature test theo vai trò, PostgreSQL thật                    |
+| ✅ Mẫu test              | `storeWithStaff()` trong `tests/Feature/AdminProductTest.php`   | Feature test theo vai trò, MariaDB thật                       |
 | ✅ Architecture test     | `tests/Unit/ArchitectureTest.php`                               | Module mới phải thêm `arch()` cho Domain của mình             |
 | ✅ Đăng ký module        | `bootstrap/providers.php`                                       | Thêm provider thủ công; **không cần sửa composer**            |
 | ✅ Mẫu hook độc lập (FE) | `hooks/useDashboardMetrics.ts` + `lib/dashboard-api.ts`         | Lối thoát khỏi `AdminDataProvider` — xem §9.1                 |
@@ -299,12 +300,12 @@ erDiagram
 
 ### 7.3 Quy ước bắt buộc (theo nền tảng hiện có)
 
-- `uuid id PK DEFAULT gen_random_uuid()`, Eloquent sinh UUIDv7.
+- `id CHAR(36) PK`, không có default ở DB; Eloquent sinh UUIDv7.
 - Mọi bảng có `store_id`, FK `restrictOnDelete`, FK phức hợp `(id, store_id)`
   cho quan hệ cha–con để ép cùng store.
 - CHECK constraint viết raw SQL cho enum và cho bất biến số học — đúng như
   `order_items` đang làm.
-- `created_at`/`updated_at` `timestampTz`. **Không xoá cứng** bản ghi đã phát
+- `created_at`/`updated_at` `dateTime` (UTC). **Không xoá cứng** bản ghi đã phát
   sinh giao dịch; dùng `status`/`archived_at`.
 - `inventory_movements` là **append-only**. Sửa sai bằng giao dịch đảo, không
   bằng `UPDATE`.

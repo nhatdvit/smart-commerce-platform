@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
- * The ledger, on PostgreSQL.
+ * The ledger, on MariaDB.
  *
  * The concurrency story, which is the only interesting part:
  *

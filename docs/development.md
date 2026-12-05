@@ -1,13 +1,19 @@
 # Local development
 
-Day-to-day operation of the stack, and what to do when it misbehaves.
-First-time setup is in the [root README](../README.md).
+Day-to-day work on the stack, and what to do when it misbehaves. First-time
+setup is in the [root README](../README.md).
+
+Local development runs **MariaDB and Redis in Docker** plus a **PHP 8.4 toolbox
+image**; the API, the queue and the two frontends run from the checkout.
+Production is a shared hosting account and runs no containers at all
+(CLAUDE.md §2, decision of 2026-12-03), so nothing here describes a deployment
+— that is [infra/deploy/README.md](../infra/deploy/README.md).
 
 Throughout, this is the Compose invocation — run from the repository root so
 `--env-file` finds `.env`:
 
 ```bash
-docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml
+docker compose --env-file .env -f infra/compose.yaml
 ```
 
 `pnpm infra:up`, `infra:down`, `infra:logs` and the `pnpm api:*` scripts are
@@ -19,13 +25,20 @@ thin wrappers around it.
 pnpm infra:up
 ```
 
-The dev override bind-mounts `app/`, `config/`, `database/`, `routes/` and
-`tests/` into the api container and turns OPcache timestamp validation back on,
-so edited PHP takes effect without a rebuild. `vendor/` stays inside the image
-— it is built for Alpine, and a host copy would shadow it with wrong-platform
-binaries.
+Starts MariaDB 10.6.24 and Redis 7.4, both bound to `127.0.0.1` only, and waits
+for them to report healthy. MariaDB is pinned to the patch the hosting account
+runs: 10.6 is where `SKIP LOCKED` arrived and where a generated column still
+refuses to be built from a foreign-key column, so a schema that migrates here
+has to migrate there.
 
-Stop without destroying data:
+Then the API and the frontends:
+
+```bash
+pnpm api:serve     # http://127.0.0.1:8000
+pnpm dev           # both Next.js apps
+```
+
+Stop the containers without destroying data:
 
 ```bash
 pnpm infra:down
@@ -34,28 +47,48 @@ pnpm infra:down
 `docker compose ... down -v` **deletes the database volume**. Use it only when
 you want a clean slate.
 
-## After pulling changes
+## The queue and the scheduler
 
-A changed `composer.lock` or `Dockerfile` needs a rebuild; new migrations need
-applying:
+Neither runs on its own locally, because neither runs as a daemon in
+production: both are cron entries on the hosting account, one minute apart
+(there is no Horizon). Drain the queue by hand when you need to:
 
 ```bash
-pnpm infra:up --build && pnpm api:migrate
+pnpm api:queue       # queue:work --stop-when-empty
+pnpm api:schedule    # one schedule:run tick
+```
+
+A job therefore waits up to about 60 seconds in production. If something looks
+like it never happened, run `pnpm api:queue` before assuming a bug.
+
+## After pulling changes
+
+A changed `composer.lock` needs a reinstall; new migrations need applying:
+
+```bash
+pnpm api:artisan -- --version >/dev/null   # warms the toolbox image
+docker compose --env-file .env -f infra/compose.yaml run --rm php composer install
+pnpm api:migrate
+```
+
+A changed `infra/php/Dockerfile` needs a rebuild:
+
+```bash
+docker compose --env-file .env -f infra/compose.yaml build php
 ```
 
 For the web apps, `pnpm install` as usual.
 
-## Checking the stack is healthy
+## Checking things are healthy
 
 ```bash
-curl -s localhost:8080/health/ready
+curl -s 127.0.0.1:8000/health/ready
 ```
 
 `{"status":"ok","checks":{"database":{"status":"up"},"redis":{"status":"up"}}}`
 means this instance can serve traffic. A 503 names the dependency that is down.
 
-`/health/live` answers without touching any dependency, so a brief database
-outage does not get a healthy container killed and restarted in a loop.
+`/health/live` answers without touching any dependency.
 
 ## Quality gates
 
@@ -68,154 +101,83 @@ in sequence — the same three CI runs. Individually:
 
 ```bash
 pnpm api:pint
-```
-
-```bash
 pnpm api:stan
-```
-
-```bash
 pnpm api:test
 ```
 
-Tests run against real PostgreSQL. `smart_commerce_test` is created on first
-boot by `infra/scripts/postgres-init/`.
+Tests run against real MariaDB. `smart_commerce_test` is created on first boot
+by `infra/mariadb-init/`. SQLite would not do: row locking with `SKIP LOCKED`,
+the stored generated columns that stand in for the partial indexes MariaDB
+lacks, and CHECK constraints are all load-bearing (CLAUDE.md §12).
 
 ## Inspecting data
 
 ```bash
-docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml exec postgres psql -U scp_app -d smart_commerce
+docker compose --env-file .env -f infra/compose.yaml exec mariadb \
+  mariadb -u scp_app -p smart_commerce
 ```
 
-Tinker:
+Tinker and logs:
 
 ```bash
 pnpm api:artisan tinker
-```
-
-Queues — Horizon runs in the `worker` container and its dashboard is at
-http://admin.localhost:8080/horizon:
-
-```bash
-docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml exec worker php artisan horizon:status
-```
-
-Logs:
-
-```bash
 pnpm api:artisan pail
+```
+
+Queue depth, without a dashboard:
+
+```bash
+docker compose --env-file .env -f infra/compose.yaml exec redis \
+  redis-cli --scan --pattern '*queues*'
 ```
 
 ## Troubleshooting
 
-### The api container exits with "Invalid configuration"
+### `app:validate-config` refuses to start
 
-Working as intended — `EnvironmentValidator` runs at boot and the entrypoint
-runs `app:validate-config`. The message names every offending setting. Most
-common cause: `APP_KEY` empty. Generate one:
+It lists every problem it found rather than the first. The usual ones are an
+empty `APP_KEY` (`pnpm api:artisan key:generate`), or `DB_CONNECTION` set to
+anything but `mariadb` — the application refuses other drivers on purpose,
+because the schema depends on behaviour SQLite and plain MySQL do not share.
 
-```bash
-docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml run --rm --no-deps api php artisan key:generate --show
-```
+### `SQLSTATE[HY000] [2002]` connecting to the database
 
-### The gateway will not start
-
-It waits for `api` to report healthy. Check the api container first:
-
-```bash
-docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml ps
-```
-
-The api healthcheck pings the PHP-FPM pool over FastCGI. If the container is up
-but unhealthy, read its logs — a fatal error during boot (bad config, missing
-extension) shows there.
-
-### 502 from the gateway
-
-Nginx reached no PHP-FPM worker. Either the api container is down, or
-`SCRIPT_FILENAME` no longer matches the path inside it. That path is fixed in
-`infra/nginx/conf.d/fastcgi-api.inc` at `/var/www/html/public/index.php`; it
-must match the image `WORKDIR`.
-
-A third cause, and the one that bites right after a rebuild: nginx resolves an
-upstream host name once at startup and caches the address. Recreating `api`
-without recreating `gateway` gives the api container a new IP while nginx keeps
-dialling the old one, so `/health/live` answers 502 even though
-`docker compose ps` reports every container healthy. The gateway log names it:
-
-```text
-connect() failed (111: Connection refused) while connecting to upstream,
-upstream: "fastcgi://172.20.0.5:9000"
-```
-
-while `getent hosts api` inside the gateway already returns the new address.
-Restart the gateway so it re-resolves:
-
-```bash
-docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml restart gateway
-```
-
-`docker compose up -d` only recreates containers whose image or configuration
-changed, so a gateway on the stock `nginx` image is left running untouched
-while `api` is replaced underneath it. That is the whole mechanism.
-
-### 500 with "could not be opened in append mode"
-
-`storage/logs` is not writable by `www-data`. The image sets this up; it breaks
-if you bind-mount a host `storage/` over it. Don't — the dev override
-deliberately mounts only `app/`, `config/`, `database/`, `routes/`, `tests/` and
-the two `bootstrap/*.php` files, leaving `storage/` and `bootstrap/cache/`
-inside the image.
-
-### Changes to config/ have no effect
-
-In `local` the entrypoint clears the config cache, but if you ran
-`config:cache` manually, Laravel keeps serving the cached copy:
-
-```bash
-pnpm api:artisan config:clear
-```
-
-Also remember: `env()` returns null once config is cached. Read configuration
-through `config()` everywhere outside `config/*.php`.
-
-### `SQLSTATE[08006] could not connect to server`
-
-From inside a container the database host is `postgres`; from the host machine
-it is `127.0.0.1`. Check the container is healthy and that `DB_HOST` matches
-where the code is running.
+MariaDB is not up, or `DB_HOST` is wrong for where you are calling from. Inside
+the toolbox container it is the service name `mariadb`; from the host it is
+`127.0.0.1`. `pnpm infra:up` waits for health, so a failure right after it
+usually means the container exited — check `pnpm infra:logs`.
 
 ### Migration drift or a failed migration
 
-Locally, reset and replay:
+`php artisan migrate:status` shows what ran. Never `migrate:fresh` against
+anything you care about; locally it is fine, and `pnpm api:migrate` after a
+`down -v` rebuilds from nothing.
 
-```bash
-pnpm api:artisan migrate:fresh --seed
-```
+### A generated column or CHECK constraint is rejected
 
-This **drops every table**. Never run it against anything shared. For a
-deployed environment, inspect `php artisan migrate:status` and resolve the
-specific migration instead.
+MariaDB refuses a stored generated column built from a foreign-key column, and
+a CHECK constraint that references a column an `ON DELETE SET NULL` could
+blank. Both are deliberate on its side and both bit us during the conversion —
+`infra/deploy/README.md` and the migration comments say what to do instead
+(compute the flag from a non-FK column; make the foreign key `RESTRICT`).
+
+### Changes to `config/` have no effect
+
+Something cached them. `pnpm api:artisan config:clear`. The deploy script
+caches config, routes and views on the host; locally nothing should.
 
 ### `pnpm install` fails with `EISDIR: ... symlink`
 
 The checkout is on exFAT or FAT32, which has no symlinks, and pnpm needs them
 to link workspace packages. Move the repository to NTFS, APFS, ext4 or btrfs.
-Confirm with `df -T .`. Composer and the Docker builds are unaffected.
+Confirm with `df -T .`.
 
-### Next.js build fails with `EPERM: ... symlink`
+### The Next.js build fails with "not supported with output: export"
 
-Windows without symlink privileges, while Next assembles the `standalone`
-output. Only the Docker images need it, so it is gated behind
-`NEXT_OUTPUT_STANDALONE=true`, which only the Dockerfiles set. If you need it
-on Windows, enable Developer Mode or use an elevated shell.
-
-### MinIO will not pull
-
-MinIO images are no longer served anonymously from Docker Hub or quay.io. It is
-optional and sits behind the `storage` profile, so it never blocks the stack.
-Development uses the local filesystem disk; set `MINIO_IMAGE` to a registry you
-can read if you need S3 semantics locally.
+Something added middleware, a route handler or a server action. Those need a
+Node process, and there is none in production — the apps ship as static files
+served by LiteSpeed. Either do the work in the API instead, or bring the change
+to the architecture decision; do not turn the export off to make the build pass.
 
 ### `pnpm audit` fails on picomatch
 
@@ -263,8 +225,8 @@ is not disabled.
 ## Resetting everything
 
 ```bash
-docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml down -v
+docker compose --env-file .env -f infra/compose.yaml down -v
 ```
 
 Destroys all local data, including the seeded store and any test orders. Then
-re-run first-time setup.
+re-run `./infra/scripts/bootstrap-dev.sh`.

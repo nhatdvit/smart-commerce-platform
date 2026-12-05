@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Schema;
  * Inventory: units, ingredients, suppliers, purchase receipts and the ledger.
  *
  * Conventions follow the Catalog and Order migrations (CLAUDE.md section 7):
- * UUID primary keys from gen_random_uuid(), timestamptz everywhere, composite
+ * UUID primary keys from the application, UTC datetimes everywhere, composite
  * (id, store_id) foreign keys so a cross-store row is unrepresentable, and
  * CHECK constraints in raw SQL beside the tables they protect.
  *
@@ -52,7 +52,7 @@ return new class extends Migration
          *
          * `ingredients` is created before `suppliers` but gains a foreign key
          * to it afterwards, so it has to be dropped BEFORE suppliers -
-         * PostgreSQL refuses to drop a table another one still references.
+         * MariaDB refuses to drop a table another one still references.
          */
         Schema::dropIfExists('inventory_movements');
         Schema::dropIfExists('inventory_balances');
@@ -80,7 +80,7 @@ return new class extends Migration
     private function createUnits(): void
     {
         Schema::create('units', function (Blueprint $table): void {
-            $table->uuid('id')->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id');
             $table->primary('id');
             $table->string('code', 16);
             $table->string('name', 40);
@@ -90,7 +90,10 @@ return new class extends Migration
             $table->uuid('base_unit_id')->nullable();
             // How many base units one of these is. 1 for a base unit itself.
             $table->decimal('factor_to_base', 18, 6)->default(1);
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->unique('code');
             $table->index('dimension');
@@ -101,13 +104,16 @@ return new class extends Migration
     private function createIngredients(): void
     {
         Schema::create('ingredient_categories', function (Blueprint $table): void {
-            $table->uuid('id')->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id');
             $table->primary('id');
             $table->uuid('store_id');
             $table->string('name', 120);
             $table->string('name_key', 120);
             $table->integer('sort_order')->default(0);
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->unique(['store_id', 'name_key']);
             $table->unique(['id', 'store_id']);
@@ -115,7 +121,7 @@ return new class extends Migration
         });
 
         Schema::create('ingredients', function (Blueprint $table): void {
-            $table->uuid('id')->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id');
             $table->primary('id');
             $table->uuid('store_id');
             $table->uuid('category_id')->nullable();
@@ -137,7 +143,10 @@ return new class extends Migration
             $table->uuid('default_supplier_id')->nullable();
             $table->string('image_url', 500)->nullable();
             $table->string('status', 20)->default('ACTIVE');
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             // Archived rows keep their code, so the uniqueness rule has to
             // tolerate them - same shape as the catalog's partial indexes.
@@ -147,7 +156,7 @@ return new class extends Migration
 
             $table->foreign('store_id')->references('id')->on('stores')->cascadeOnDelete();
             $table->foreign(['category_id', 'store_id'])
-                ->references(['id', 'store_id'])->on('ingredient_categories')->nullOnDelete();
+                ->references(['id', 'store_id'])->on('ingredient_categories')->restrictOnDelete();
             $table->foreign('base_unit_id')->references('id')->on('units')->restrictOnDelete();
             $table->foreign('purchase_unit_id')->references('id')->on('units')->restrictOnDelete();
         });
@@ -160,14 +169,17 @@ return new class extends Migration
          * ingredient rather than about trays or tins.
          */
         Schema::create('ingredient_unit_conversions', function (Blueprint $table): void {
-            $table->uuid('id')->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id');
             $table->primary('id');
             $table->uuid('store_id');
             $table->uuid('ingredient_id');
             $table->uuid('from_unit_id');
             // How many of the ingredient's BASE unit one from_unit holds.
             $table->decimal('base_quantity', 18, 6);
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->unique(['ingredient_id', 'from_unit_id']);
             $table->foreign('store_id')->references('id')->on('stores')->cascadeOnDelete();
@@ -180,7 +192,7 @@ return new class extends Migration
     private function createSuppliers(): void
     {
         Schema::create('suppliers', function (Blueprint $table): void {
-            $table->uuid('id')->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id');
             $table->primary('id');
             $table->uuid('store_id');
             $table->string('code', 32);
@@ -192,7 +204,10 @@ return new class extends Migration
             $table->string('contact_name', 120)->nullable();
             $table->text('note')->nullable();
             $table->string('status', 20)->default('ACTIVE');
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->unique(['id', 'store_id']);
             $table->index(['store_id', 'status']);
@@ -203,7 +218,7 @@ return new class extends Migration
         // references the other's table.
         Schema::table('ingredients', function (Blueprint $table): void {
             $table->foreign(['default_supplier_id', 'store_id'])
-                ->references(['id', 'store_id'])->on('suppliers')->nullOnDelete();
+                ->references(['id', 'store_id'])->on('suppliers')->restrictOnDelete();
         });
     }
 
@@ -218,15 +233,15 @@ return new class extends Migration
     private function createPurchaseReceipts(): void
     {
         Schema::create('purchase_receipts', function (Blueprint $table): void {
-            $table->uuid('id')->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id');
             $table->primary('id');
             $table->uuid('store_id');
             $table->string('code', 32);
             $table->uuid('supplier_id')->nullable();
             $table->string('status', 20)->default('DRAFT');
-            $table->timestampTz('purchased_at')->nullable();
-            $table->timestampTz('received_at')->nullable();
-            $table->timestampTz('posted_at')->nullable();
+            $table->dateTime('purchased_at')->nullable();
+            $table->dateTime('received_at')->nullable();
+            $table->dateTime('posted_at')->nullable();
             $table->uuid('posted_by')->nullable();
             // Whole dong: these are amounts the shop paid, not ratios.
             $table->bigInteger('subtotal_amount')->default(0);
@@ -237,7 +252,10 @@ return new class extends Migration
             $table->char('currency', 3)->default('VND');
             $table->string('invoice_image_url', 500)->nullable();
             $table->text('note')->nullable();
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->unique(['store_id', 'code']);
             $table->unique(['id', 'store_id']);
@@ -250,7 +268,7 @@ return new class extends Migration
         });
 
         Schema::create('purchase_receipt_items', function (Blueprint $table): void {
-            $table->uuid('id')->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id');
             $table->primary('id');
             $table->uuid('store_id');
             $table->uuid('receipt_id');
@@ -269,7 +287,10 @@ return new class extends Migration
             // enters the weighted average.
             $table->bigInteger('landed_cost_amount')->nullable();
             $table->integer('sort_order')->default(0);
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->index(['store_id', 'ingredient_id']);
             $table->index(['receipt_id', 'sort_order']);
@@ -303,7 +324,7 @@ return new class extends Migration
             $table->bigInteger('value_amount')->default(0);
             // Moving weighted average, in dong per base unit. A ratio.
             $table->decimal('average_unit_cost', 18, 6)->default(0);
-            $table->timestampTz('updated_at')->useCurrent();
+            $table->dateTime('updated_at')->useCurrent();
 
             $table->unique(['ingredient_id', 'store_id']);
             $table->index(['store_id', 'quantity']);
@@ -314,7 +335,7 @@ return new class extends Migration
         });
 
         Schema::create('inventory_movements', function (Blueprint $table): void {
-            $table->uuid('id')->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id');
             $table->primary('id');
             $table->uuid('store_id');
             $table->uuid('ingredient_id');
@@ -337,8 +358,8 @@ return new class extends Migration
             $table->string('reference_id', 64)->nullable();
             $table->uuid('actor_id')->nullable();
             $table->text('note')->nullable();
-            $table->timestampTz('occurred_at');
-            $table->timestampTz('created_at')->useCurrent();
+            $table->dateTime('occurred_at');
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index(['store_id', 'ingredient_id', 'occurred_at']);
             $table->index(['store_id', 'type', 'occurred_at']);
@@ -406,17 +427,26 @@ return new class extends Migration
 
         // A name is unique among the ingredients a shop is still using;
         // archived rows keep theirs so old receipts still read correctly.
+        // MariaDB has no partial index, so "still using" is a stored generated
+        // column that is NULL once the row is archived, and a UNIQUE index
+        // ignores NULL rows.
         DB::statement("
-            CREATE UNIQUE INDEX ingredients_name_unique_active
-            ON ingredients (store_id, name_key)
-            WHERE status <> 'ARCHIVED'
+            ALTER TABLE ingredients
+            ADD COLUMN name_key_live VARCHAR(160)
+            GENERATED ALWAYS AS (IF(status <> 'ARCHIVED', name_key, NULL)) STORED,
+            ADD COLUMN code_live VARCHAR(32)
+            GENERATED ALWAYS AS (IF(status <> 'ARCHIVED', code, NULL)) STORED
         ");
 
-        DB::statement("
+        DB::statement('
+            CREATE UNIQUE INDEX ingredients_name_unique_active
+            ON ingredients (store_id, name_key_live)
+        ');
+
+        DB::statement('
             CREATE UNIQUE INDEX ingredients_code_unique_active
-            ON ingredients (store_id, code)
-            WHERE status <> 'ARCHIVED'
-        ");
+            ON ingredients (store_id, code_live)
+        ');
 
         DB::statement('
             ALTER TABLE ingredient_unit_conversions
@@ -429,11 +459,18 @@ return new class extends Migration
             CHECK (status IN ('ACTIVE', 'ARCHIVED'))
         ");
 
+        // Same rule as ingredients: a supplier code is unique among the ones a
+        // shop still uses, and archived rows keep theirs.
         DB::statement("
-            CREATE UNIQUE INDEX suppliers_code_unique_active
-            ON suppliers (store_id, code)
-            WHERE status <> 'ARCHIVED'
+            ALTER TABLE suppliers
+            ADD COLUMN code_live VARCHAR(32)
+            GENERATED ALWAYS AS (IF(status <> 'ARCHIVED', code, NULL)) STORED
         ");
+
+        DB::statement('
+            CREATE UNIQUE INDEX suppliers_code_unique_active
+            ON suppliers (store_id, code_live)
+        ');
 
         DB::statement("
             ALTER TABLE purchase_receipts ADD CONSTRAINT purchase_receipts_status_valid

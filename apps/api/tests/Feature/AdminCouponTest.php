@@ -9,7 +9,7 @@ use App\Shared\Infrastructure\Persistence\Model\AuditLog;
 use Database\Seeders\RolePermissionSeeder;
 
 /*
- * Admin discount codes, against real PostgreSQL.
+ * Admin discount codes, against real MariaDB.
  *
  * SQLite could not run these: the rules that keep a coupon from costing a
  * shop money - a percentage inside 1..100, a fixed amount no larger than the

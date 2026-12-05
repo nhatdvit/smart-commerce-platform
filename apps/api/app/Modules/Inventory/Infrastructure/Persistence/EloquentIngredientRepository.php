@@ -49,8 +49,8 @@ final readonly class EloquentIngredientRepository implements IngredientRepositor
         if ($search !== null && trim($search) !== '') {
             $needle = '%'.trim($search).'%';
             $query->where(function (Builder $scoped) use ($needle): void {
-                $scoped->where('name', 'ilike', $needle)
-                    ->orWhere('code', 'ilike', $needle);
+                $scoped->where('name', 'like', $needle)
+                    ->orWhere('code', 'like', $needle);
             });
         }
 

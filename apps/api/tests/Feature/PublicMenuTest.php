@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
  * The customer storefront's home screen: today's menu.
  *
  * Public - no session, no permission - so these tests never call actingAs.
- * Against real PostgreSQL, like every other feature test: the UUID and
+ * Against real MariaDB, like every other feature test: the UUID and
  * composite foreign keys here are exactly what SQLite's looser typing would
  * let slide.
  *

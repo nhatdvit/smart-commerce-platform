@@ -3947,7 +3947,7 @@ components:
           type: integer
           minimum: 0
           maximum: 6
-          description: 0 = Sunday, matching PostgreSQL `EXTRACT(DOW)`.
+          description: 0 = Sunday, 6 = Saturday.
         opens_at:
           type: [string, 'null']
           pattern: '^[0-2][0-9]:[0-5][0-9]$'

@@ -20,15 +20,18 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('coupon_redemptions', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             $table->uuid('coupon_id');
             $table->uuid('order_id');
             // Snapshot: the receipt names the code as it was typed.
             $table->string('code', 32);
             $table->bigInteger('discount_amount');
-            $table->timestampTz('released_at')->nullable();
-            $table->timestampsTz();
+            $table->dateTime('released_at')->nullable();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             // One code per order.
             $table->unique('order_id');

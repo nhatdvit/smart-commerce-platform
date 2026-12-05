@@ -41,6 +41,16 @@ return new class extends Migration
 
     public function down(): void
     {
+        // The constraints go before the column. PostgreSQL dropped a CHECK
+        // along with the column it referenced; MariaDB refuses the column
+        // while a CHECK still names it, so the rollback has to say so.
+        foreach ([
+            'payment_discrepancies_disposition_only_for_overpaid',
+            'payment_discrepancies_disposition_check',
+        ] as $constraint) {
+            DB::statement("ALTER TABLE payment_discrepancies DROP CONSTRAINT IF EXISTS {$constraint}");
+        }
+
         Schema::table('payment_discrepancies', function (Blueprint $table): void {
             $table->dropColumn('disposition');
         });

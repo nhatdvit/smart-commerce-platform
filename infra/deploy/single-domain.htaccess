@@ -1,0 +1,78 @@
+# One hostname serving both the API and the storefront.
+#
+# Copy to ~/domains/<domain>/public_html/.htaccess alongside index.php
+# (infra/deploy/api-index.php) and the storefront's exported files, which go
+# in the same directory. See infra/deploy/README.md.
+#
+# Use this instead of api.htaccess + web.htaccess when there is only one
+# hostname to spend - a temporary or staging host, say. Laravel answers
+# /api, /sanctum and /health; every other path is a file the static export
+# produced. Sharing an origin is not only thrifty: the storefront's API
+# client defaults to the relative /api/v1 and the images the API hands back
+# are root-relative paths like /assets/food-1.jpg, so both resolve with no
+# CORS and no absolute origin to configure.
+
+DirectoryIndex index.html index.php
+ErrorDocument 404 /404.html
+Options -Indexes -MultiViews
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Force HTTPS. Comment these two out until a certificate exists for the
+    # host, or every request redirects to a URL the browser cannot verify.
+    RewriteCond %{HTTPS} !=on
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # Authorization header, which CGI drops unless it is handed over.
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Laravel's three prefixes. Everything else falls through to the files
+    # below, so adding a route group means adding it here too.
+    RewriteRule ^(api|sanctum|health)(/|$) index.php [L]
+
+    # The export writes /orders as orders.html.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME}.html -f
+    RewriteRule ^(.*)$ $1.html [L]
+
+    # A directory with its own index.
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteCond %{REQUEST_FILENAME}/index.html -f
+    RewriteRule ^(.*)$ $1/index.html [L]
+
+    # Nothing rewrites a genuine miss to /404.html. A rewrite would serve
+    # that page with a 200, which tells a crawler the page exists; the
+    # ErrorDocument above serves the same file with the 404 it deserves.
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+    # No Content-Security-Policy here, unlike api.htaccess: that one may say
+    # default-src 'none' because the API only ever answers JSON, and the same
+    # header would stop the storefront loading its own scripts.
+
+    # Next fingerprints everything under /_next/static, so it can be cached
+    # for a year; the HTML that points at it must not be.
+    <FilesMatch "\.html$">
+        Header always set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>
+
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 year"
+    ExpiresByType application/javascript "access plus 1 year"
+    ExpiresByType image/jpeg "access plus 30 days"
+    ExpiresByType image/svg+xml "access plus 30 days"
+    ExpiresByType image/webp "access plus 30 days"
+</IfModule>
+
+# The document root is the one place a wrong rule becomes a public file.
+<FilesMatch "^\.|composer\.(json|lock)$|\.env">
+    Require all denied
+</FilesMatch>

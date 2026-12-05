@@ -17,7 +17,7 @@ use DateTimeZone;
  * two modules formatting dates differently is the kind of inconsistency that
  * only shows up in a client, months later.
  *
- * Timestamps are stored in UTC (`TIMESTAMPTZ`) and converted to store-local
+ * Timestamps are stored in UTC (`DATETIME`) and converted to store-local
  * time only where a business rule is evaluated in it - opening hours, menu
  * schedules, daily quotas (CLAUDE.md section 6). A response carries the
  * absolute instant and lets the client render it.

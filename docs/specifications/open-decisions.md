@@ -16,10 +16,10 @@ migration or module that implements it.
 | Default store timezone   | `Asia/Ho_Chi_Minh`, configurable per store                                                                                                                                          | 2026-11-09 |
 | Currency representation  | Whole VND in `BIGINT`, decimal string over the wire                                                                                                                                 | 2026-11-09 |
 | AI scope                 | Not in MVP. Keep business use cases callable without HTTP.                                                                                                                          | 2026-11-09 |
-| Backend stack            | PHP 8.4 + Laravel 13, Eloquent, Laravel Queues + Horizon, Sanctum. Pinned in `apps/api/composer.lock`.                                                                              | 2026-11-09 |
+| Backend stack            | PHP 8.4 + Laravel 13, Eloquent, Laravel Queues drained by cron (no Horizon), Sanctum. Pinned in `apps/api/composer.lock`.                                                           | 2026-11-09 |
 | Commerce scope           | Generic retail commerce is core; menus, modifiers, kitchen and daily portions are extensions. Bookings need a future module.                                                        | 2026-11-09 |
 | OpenAPI generator        | `dedoc/scramble` — derives the document from Form Requests, Resources and types, so docs cannot drift from code. Pinned `^0.13.53` despite being pre-1.0; see `docs/api/README.md`. | 2026-11-09 |
-| Test database            | Real PostgreSQL for every integration and feature test. SQLite is not used at any level.                                                                                            | 2026-11-09 |
+| Test database            | Real MariaDB 10.6 for every integration and feature test. SQLite is not used at any level.                                                                                          | 2026-11-09 |
 | Stock granularity        | **Ingredient-level with recipes is adopted**, reversing the earlier deferral below. Portion-level stays and stays authoritative — see the next row.                                 | 2026-11-30 |
 | Stock authority          | `menu_items.available_quantity` (portions) is the hard limit on what may be sold. Ingredient stock is **advisory**: it warns, it never blocks, until recipe data is proven.         | 2026-11-30 |
 | Stock enforcement        | Inventory **records, it does not block**. Ordering is never refused for want of ingredients, so `CreateOrder` is untouched; consumption is posted asynchronously from the outbox.   | 2026-11-30 |
@@ -118,11 +118,15 @@ to `none`.
 May one order be settled by more than one payment? Recommendation for MVP: **no**.
 **Blocks:** payment amount validation.
 
-### 13. Production hosting
+### 13. Production hosting — ANSWERED 2026-12-03
 
-Single VPS with self-hosted PostgreSQL/Redis, or managed services? Which
-domains, and who manages TLS?
-**Blocks:** `compose.prod.yaml` specifics, backup strategy, SSL automation.
+An OnePanel / CloudLinux shared hosting account: LiteSpeed, MariaDB 10.6.24,
+PHP 8.4, Node 22, Redis over a per-account unix socket, 2 GB RAM, 2 CPU cores,
+shared with two unrelated WordPress sites. See `CLAUDE.md` §2 and
+[`infra/deploy/README.md`](../../infra/deploy/README.md).
+
+Still open: which domains, and who manages TLS. The panel issues certificates,
+so this is an operational question rather than an architectural one.
 
 ## How to use this file
 
