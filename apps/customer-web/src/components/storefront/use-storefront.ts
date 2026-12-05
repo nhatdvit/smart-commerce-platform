@@ -425,22 +425,6 @@ export function useStorefront() {
   );
 
   /** Demo redemption: a local-only preview against the real balance, never sent to the server. */
-  const redeemReward = useCallback(
-    (name: string, cost: number) => {
-      if (loyaltyBalance === null || loyaltyBalance.balance < cost) {
-        return;
-      }
-      if (!window.confirm(`Đổi ${cost} điểm lấy ${name}? (demo)`)) {
-        return;
-      }
-      setLoyaltyBalance((current) =>
-        current === null ? current : { ...current, balance: current.balance - cost },
-      );
-      toast(`Đổi thưởng demo thành công: ${name}`);
-    },
-    [loyaltyBalance, toast],
-  );
-
   const updateProfile = useCallback(
     async (name: string) => {
       setProfileBusy(true);
@@ -581,7 +565,6 @@ export function useStorefront() {
     applyCoupon: coupon.apply,
     openCheckout,
     placeOrder,
-    redeemReward,
     closeLayers,
     toast,
     login,

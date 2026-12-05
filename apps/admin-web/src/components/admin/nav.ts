@@ -7,9 +7,7 @@ import {
   IconDownload,
   IconMenuBook,
   IconReceipt,
-  IconSettings,
   IconStar,
-  IconStorefront,
   IconTicket,
   IconTrendUp,
   IconUsers,
@@ -81,13 +79,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: '/customers', Icon: IconUsers, label: 'Khách hàng' },
       { href: '/loyalty', Icon: IconStar, label: 'Tích điểm & đổi món' },
       { href: '/promotions', Icon: IconTicket, label: 'Mã ưu đãi' },
-    ],
-  },
-  {
-    title: 'HỆ THỐNG',
-    items: [
-      { href: '/storefront', Icon: IconStorefront, label: 'Giao diện cửa hàng' },
-      { href: '/settings', Icon: IconSettings, label: 'Cài đặt' },
     ],
   },
 ];
