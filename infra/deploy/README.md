@@ -177,9 +177,27 @@ cp infra/deploy/single-domain.htaccess ~/domains/<domain>/public_html/.htaccess
 cp infra/deploy/api-index.php          ~/domains/<domain>/public_html/index.php
 ```
 
-The dashboard cannot join them at a sub-path: a Next export writes absolute
-`/_next/...` URLs, so `/admin` would need its own `basePath` build. Give it its
-own hostname instead.
+The dashboard joins them at `/admin` on the same hostname. A Next export writes
+absolute `/_next/...` URLs, so the web server cannot move it to a sub-path on
+its own — the build has to know, which is what `NEXT_BASE_PATH` is for:
+
+```sh
+NEXT_BASE_PATH=/admin pnpm --filter @scp/admin-web build
+tar -czf admin.tar.gz -C apps/admin-web/out .
+# then on the host:
+mkdir -p ~/domains/<domain>/public_html/admin
+tar -xzf admin.tar.gz -C ~/domains/<domain>/public_html/admin
+```
+
+Its API calls are unaffected: `basePath` does not touch a raw `fetch()`, and
+the client asks for the root-relative `/api/v1`, so the dashboard still reaches
+Laravel on the same origin and its session cookie is still sent. The rewrite
+rules above need nothing added — `/admin` resolves as a directory index and
+`/admin/menu` through the same `.html` fallback every other page uses.
+
+Leave `NEXT_BASE_PATH` unset for a dashboard that gets a hostname of its own,
+which is what a real deployment should give it: the staff tool and the public
+storefront then share no origin at all.
 
 ## Cron
 
