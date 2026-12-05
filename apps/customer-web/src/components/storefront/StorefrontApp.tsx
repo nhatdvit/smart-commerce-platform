@@ -256,7 +256,7 @@ export function StorefrontApp() {
               deliveryAddressLine,
             )
           }
-          onInvalidCheckout={() => store.toast('Vui lòng nhập đầy đủ thông tin hợp lệ')}
+          onInvalidCheckout={(message) => store.toast(message)}
           onRedeem={store.redeemReward}
           onLogin={(phone, password) => void store.login(phone, password)}
           onRegister={(fullName, phone, password) => void store.register(fullName, phone, password)}

@@ -3489,3 +3489,18 @@ body {
     scroll-margin-top: calc(var(--header-height) + 100px);
   }
 }
+
+/*
+ * Per-field validation messages in the checkout dialog. The form used to show
+ * one toast for any invalid field, which left the customer guessing which.
+ */
+.form-error {
+  margin: 6px 0 0;
+  color: var(--red);
+  font-size: 13px;
+  font-weight: 600;
+}
+.form-row input[aria-invalid='true'],
+.form-row select[aria-invalid='true'] {
+  border-color: var(--red);
+}
