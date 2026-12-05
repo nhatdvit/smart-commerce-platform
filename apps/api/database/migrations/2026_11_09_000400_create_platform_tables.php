@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -20,16 +19,16 @@ return new class extends Migration
     {
         // Append only. Never updated, never deleted.
         Schema::create('audit_logs', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id')->nullable();
             $table->uuid('actor_id')->nullable();
             $table->string('action', 100);
             $table->string('entity_type', 100);
             $table->string('entity_id', 64);
             // Must arrive already redacted: no passwords, tokens or secrets.
-            $table->jsonb('changes')->nullable();
+            $table->json('changes')->nullable();
             $table->string('request_id', 128)->nullable();
-            $table->timestampTz('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index(['store_id', 'created_at']);
             $table->index(['entity_type', 'entity_id']);
@@ -45,16 +44,16 @@ return new class extends Migration
         // the business change, so an event can never describe a change that
         // rolled back, and a committed change can never lose its event.
         Schema::create('outbox_events', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->string('aggregate_type', 100);
             $table->string('aggregate_id', 64);
             $table->string('event_type', 100);
-            $table->jsonb('payload');
+            $table->json('payload');
             $table->string('status', 20)->default('PENDING');
             $table->integer('attempts')->default(0);
             $table->text('last_error')->nullable();
-            $table->timestampTz('created_at')->useCurrent();
-            $table->timestampTz('published_at')->nullable();
+            $table->dateTime('created_at')->useCurrent();
+            $table->dateTime('published_at')->nullable();
 
             $table->index(['status', 'created_at']);
             $table->index(['aggregate_type', 'aggregate_id']);
@@ -63,7 +62,7 @@ return new class extends Migration
         // Stored result of an idempotent request, so a client retry replays the
         // first outcome instead of creating a second order.
         Schema::create('idempotency_records', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             // Operation namespace, for example order.create
             $table->string('scope', 100);
             $table->string('key', 255);
@@ -72,9 +71,12 @@ return new class extends Migration
             $table->string('request_hash', 128);
             $table->string('status', 20)->default('IN_PROGRESS');
             $table->integer('response_status')->nullable();
-            $table->jsonb('response_body')->nullable();
-            $table->timestampTz('expires_at');
-            $table->timestampsTz();
+            $table->json('response_body')->nullable();
+            $table->dateTime('expires_at');
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             // This unique index is the mechanism: a concurrent retry collides
             // here rather than duplicating the work.

@@ -73,8 +73,8 @@ final class EloquentProductRepository implements ProductRepository
         if ($search !== null && trim($search) !== '') {
             $needle = '%'.trim($search).'%';
             $query->where(function (Builder $scoped) use ($needle): void {
-                $scoped->where('name', 'ilike', $needle)
-                    ->orWhere('description', 'ilike', $needle);
+                $scoped->where('name', 'like', $needle)
+                    ->orWhere('description', 'like', $needle);
             });
         }
 

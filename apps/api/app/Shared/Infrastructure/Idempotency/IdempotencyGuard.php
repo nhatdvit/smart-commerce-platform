@@ -44,13 +44,17 @@ use Throwable;
  *
  * ## Why the insert gets a savepoint
  *
- * PostgreSQL aborts the entire transaction when a statement fails, so a
- * duplicate insert made directly would poison the caller transaction: every
- * later statement returns 25P02, including the read that decides what to
- * answer. Checkout runs inside a transaction (section 16), so that is the
- * normal case here, not an edge case. Wrapping the insert in a nested
- * transaction makes Laravel issue a SAVEPOINT and roll back only to it,
- * leaving the caller transaction usable.
+ * A duplicate insert has to leave the caller transaction usable: checkout
+ * runs inside one (section 16), so that is the normal case here, not an edge
+ * case. Wrapping the insert in a nested transaction makes Laravel issue a
+ * SAVEPOINT and roll back only to it.
+ *
+ * On MariaDB a duplicate-key error rolls back the failing statement alone, so
+ * the savepoint is belt and braces rather than the only thing between us and
+ * a poisoned transaction - which is what it was on PostgreSQL, where the
+ * whole transaction aborts and every later statement returns 25P02. It stays
+ * because this guarantee should not rest on which errors a given engine
+ * happens to treat as statement-local.
  */
 final class IdempotencyGuard
 {

@@ -17,7 +17,7 @@ use JsonSerializable;
  * (CLAUDE.md section 6 forbids floats for exact arithmetic).
  *
  * The arithmetic is bcmath, which operates on decimal strings, so the value is
- * carried as a string end to end: PostgreSQL NUMERIC(18,4) in, string through
+ * carried as a string end to end: MariaDB DECIMAL(18,4) in, string through
  * PHP, decimal string out over the wire. It is never cast to float on the way.
  *
  * Storage:   NUMERIC(18,4)

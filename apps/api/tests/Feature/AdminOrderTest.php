@@ -16,7 +16,7 @@ use App\Shared\Infrastructure\Persistence\Model\OutboxEvent;
 use Database\Seeders\RolePermissionSeeder;
 
 /*
- * The operations queue, against real PostgreSQL.
+ * The operations queue, against real MariaDB.
  *
  * SQLite could not run these: the totals and the placed_at rules are CHECK
  * constraints, cross-store integrity is a composite foreign key, and the

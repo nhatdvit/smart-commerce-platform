@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
  * Row mapper for `ingredients`.
  *
  * Quantities are cast to string, never to float: they are NUMERIC in
- * PostgreSQL and decimal strings in PHP, and a float cast anywhere on that
+ * MariaDB and decimal strings in PHP, and a float cast anywhere on that
  * path reintroduces exactly the drift the NUMERIC columns exist to prevent.
  *
  * @property string $id

@@ -65,10 +65,10 @@ final class EloquentSalesTotalsProvider implements ProvidesSalesTotals
                 oi.variant_name,
                 COALESCE(SUM(oi.quantity), 0) AS quantity,
                 COALESCE(SUM(oi.line_total_amount), 0) AS revenue,
-                COALESCE(SUM(oi.unit_cost_amount * oi.quantity) FILTER (WHERE oi.unit_cost_amount IS NOT NULL), 0) AS costed_cogs,
-                COALESCE(SUM(oi.quantity) FILTER (WHERE oi.unit_cost_amount IS NULL), 0) AS uncosted_quantity,
-                COUNT(*) FILTER (WHERE oi.unit_cost_amount IS NOT NULL) AS costed_lines,
-                COUNT(*) FILTER (WHERE oi.unit_cost_amount IS NULL) AS uncosted_lines
+                COALESCE(SUM(CASE WHEN oi.unit_cost_amount IS NOT NULL THEN oi.unit_cost_amount * oi.quantity END), 0) AS costed_cogs,
+                COALESCE(SUM(CASE WHEN oi.unit_cost_amount IS NULL THEN oi.quantity END), 0) AS uncosted_quantity,
+                SUM(CASE WHEN oi.unit_cost_amount IS NOT NULL THEN 1 ELSE 0 END) AS costed_lines,
+                SUM(CASE WHEN oi.unit_cost_amount IS NULL THEN 1 ELSE 0 END) AS uncosted_lines
             ')
             ->orderByDesc('revenue')
             ->get();

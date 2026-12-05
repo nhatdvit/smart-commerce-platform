@@ -48,7 +48,7 @@ final class EloquentPaymentRepository implements PaymentRepository
     {
         $row = $this->baseQuery($storeId)
             ->whereKey($paymentId)
-            // The row, not the table: PostgreSQL locks exactly this payment
+            // The row, not the table: MariaDB locks exactly this payment
             // for the rest of the caller transaction, so a second confirmation
             // in flight at the same moment waits and then sees the committed
             // result instead of a stale PENDING.

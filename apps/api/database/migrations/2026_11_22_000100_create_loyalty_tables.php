@@ -51,13 +51,16 @@ return new class extends Migration
             // Lifetime points earned at or above this makes a phone "Thân
             // thiết" rather than "Thành viên" - the only tier rule today.
             $table->integer('loyal_tier_threshold_points')->default(100);
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->foreign('store_id')->references('id')->on('stores')->cascadeOnDelete();
         });
 
         Schema::create('loyalty_rewards', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             $table->string('name', 160);
             $table->integer('points_cost');
@@ -65,14 +68,17 @@ return new class extends Migration
             // already uses - a reward is usually a menu item given away free.
             $table->string('icon', 40)->nullable();
             $table->boolean('is_active')->default(true);
-            $table->timestampsTz();
+            // DATETIME, not TIMESTAMP: MariaDB's TIMESTAMP range ends in 2038. The
+            // application writes UTC (config/app.php timezone).
+            $table->dateTime('created_at')->nullable();
+            $table->dateTime('updated_at')->nullable();
 
             $table->index(['store_id', 'is_active']);
             $table->foreign('store_id')->references('id')->on('stores')->restrictOnDelete();
         });
 
         Schema::create('loyalty_ledger_entries', function (Blueprint $table): void {
-            $table->uuid('id')->primary()->default(DB::raw('gen_random_uuid()'));
+            $table->uuid('id')->primary();
             $table->uuid('store_id');
             $table->string('phone', 20);
             $table->string('type', 10);
@@ -89,7 +95,7 @@ return new class extends Migration
             // redemption flow, so this is never null for a REDEEM row. Null
             // for EARN, which the sync job writes on nobody's behalf.
             $table->uuid('actor_id')->nullable();
-            $table->timestampTz('created_at')->useCurrent();
+            $table->dateTime('created_at')->useCurrent();
 
             $table->index(['store_id', 'phone']);
             $table->foreign('store_id')->references('id')->on('stores')->restrictOnDelete();
@@ -157,13 +163,23 @@ return new class extends Migration
             )
         ");
 
-        // The sync job's idempotency guarantee: one EARN row per payment,
-        // ever - a partial index because a payment appears at most once
-        // regardless, but REDEEM rows carry no payment_id to collide on.
+        // The sync job's idempotency guarantee: one EARN row per payment, ever.
+        // REDEEM rows carry no payment_id to collide on, so the rule applies
+        // only to EARN. MariaDB has no partial index, and a stored generated
+        // column may not be built from a foreign-key column - payment_id is
+        // one - so the flag is computed from type instead and payment_id stays
+        // an ordinary column in the index. A UNIQUE index ignores NULL, so
+        // REDEEM rows never collide, while two EARN rows for the same payment
+        // collide on (payment_id, 1).
+        DB::statement("
+            ALTER TABLE loyalty_ledger_entries
+            ADD COLUMN earn_flag TINYINT UNSIGNED
+            GENERATED ALWAYS AS (CASE WHEN type = 'EARN' THEN 1 ELSE NULL END) STORED
+        ");
+
         DB::statement('
             CREATE UNIQUE INDEX loyalty_ledger_entries_one_earn_per_payment
-            ON loyalty_ledger_entries (payment_id)
-            WHERE type = \'EARN\'
+            ON loyalty_ledger_entries (payment_id, earn_flag)
         ');
     }
 };

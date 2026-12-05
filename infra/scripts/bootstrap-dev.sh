@@ -1,86 +1,70 @@
 #!/usr/bin/env bash
-# Bring up a working local stack from a clean checkout.
+# Bring up a working local environment from a clean checkout.
 #
 #   ./infra/scripts/bootstrap-dev.sh
 #
 # Idempotent: safe to re-run. Does nothing destructive - it never drops a
 # database or deletes a volume.
+#
+# Local development is MariaDB and Redis in Docker plus a PHP 8.4 toolbox
+# image; the API, the queue and the two frontends run from the checkout. There
+# is no local copy of production, because production is a shared hosting
+# account (CLAUDE.md section 2, decision of 2026-12-03).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
-COMPOSE=(docker compose --env-file .env -f infra/compose.yaml -f infra/compose.dev.yaml)
+COMPOSE=(docker compose --env-file .env -f infra/compose.yaml)
+PHP=("${COMPOSE[@]}" run --rm -T php)
 
 if [[ ! -f .env ]]; then
   cp .env.example .env
   echo "Created .env from .env.example."
 fi
 
-# The API refuses to boot without an APP_KEY, so generate one before anything
-# else needs the container to start. key:generate --show only prints it.
-if ! grep -qE '^APP_KEY=base64:.+' .env; then
+if [[ ! -f apps/api/.env ]]; then
+  cp apps/api/.env.example apps/api/.env
+  echo "Created apps/api/.env from its example."
+fi
+
+echo "==> Building the php toolbox image"
+"${COMPOSE[@]}" build php
+
+echo "==> Starting MariaDB and Redis"
+"${COMPOSE[@]}" up -d --wait mariadb redis
+
+echo "==> Installing PHP dependencies"
+"${PHP[@]}" composer install --no-interaction --no-progress
+
+# The API refuses to boot without an APP_KEY. key:generate writes it into
+# apps/api/.env, which is the file artisan actually reads.
+if ! grep -qE '^APP_KEY=base64:.+' apps/api/.env; then
   echo "==> Generating APP_KEY"
-  KEY="$("${COMPOSE[@]}" run --rm --no-deps api php artisan key:generate --show | tr -d '\r\n')"
-
-  if [[ -z "$KEY" ]]; then
-    echo "Could not generate APP_KEY. Build the api image first:" >&2
-    echo "  ${COMPOSE[*]} build api" >&2
-    exit 1
-  fi
-
-  # Portable in-place edit: BSD and GNU sed disagree about -i.
-  tmp="$(mktemp)"
-  sed "s|^APP_KEY=.*|APP_KEY=${KEY}|" .env > "$tmp" && mv "$tmp" .env
-  echo "    APP_KEY written to .env"
+  "${PHP[@]}" php artisan key:generate --force
 fi
 
-echo "==> Building images"
-"${COMPOSE[@]}" build
+echo "==> Running migrations"
+"${PHP[@]}" php artisan migrate --force
 
-echo "==> Starting PostgreSQL and Redis"
-"${COMPOSE[@]}" up -d postgres redis
+echo "==> Seeding demo data"
+# Non-production only, and only demo data (CLAUDE.md section 7).
+"${PHP[@]}" php artisan db:seed --force
 
-echo "==> Waiting for PostgreSQL"
-for _ in $(seq 1 60); do
-  if "${COMPOSE[@]}" exec -T postgres pg_isready -q 2>/dev/null; then
-    break
-  fi
-  sleep 1
-done
+echo "==> Installing JavaScript dependencies"
+pnpm install --frozen-lockfile
 
-echo "==> Applying migrations"
-"${COMPOSE[@]}" run --rm migrate
+cat <<'NEXT'
 
-echo "==> Seeding reference and demo data"
-"${COMPOSE[@]}" run --user www-data --rm --no-deps --entrypoint php api artisan db:seed --force --no-interaction
+Ready. From here:
 
-echo "==> Starting the rest of the stack"
-"${COMPOSE[@]}" up -d
+  pnpm dev                      the two Next.js apps
+  pnpm api:serve                the API on http://127.0.0.1:8000
+  pnpm api:check                Pint, PHPStan and Pest
 
-if command -v pnpm >/dev/null 2>&1; then
-  echo "==> Installing JavaScript dependencies"
-  pnpm install --frozen-lockfile
-else
-  echo "==> pnpm not found on PATH; skipping JavaScript install"
-  echo "    The web apps run in containers either way."
-fi
+The queue and the scheduler are cron jobs in production and are not running
+here. Drain the queue by hand when you need to:
 
-cat <<'DONE'
+  pnpm api:queue
 
-Local stack is ready.
-
-  Storefront   http://localhost:8080
-  Admin        http://admin.localhost:8080
-  API          http://localhost:8080/api/v1
-  Liveness     http://localhost:8080/health/live
-  Readiness    http://localhost:8080/health/ready
-  Horizon      http://admin.localhost:8080/horizon
-  OpenAPI      http://admin.localhost:8080/docs/api
-
-  pnpm api:check    Pint, PHPStan and Pest
-  pnpm infra:logs   follow logs
-
-Demo staff accounts (local only), password "password":
-  owner@example.test  manager@example.test  cashier@example.test  kitchen@example.test
-DONE
+NEXT

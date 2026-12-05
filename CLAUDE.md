@@ -22,21 +22,68 @@ Do not implement speculative AI infrastructure in Phase 1.
 | Admin web | Next.js + React + TypeScript |
 | UI | Tailwind CSS + shadcn/ui; mobile-first, accessible |
 | Backend | PHP 8.4+ and a supported stable Laravel release; pin tested compatible versions |
-| Database | PostgreSQL |
+| Database | MariaDB 10.6 (was PostgreSQL; see the decision below) |
 | ORM / migrations | Laravel Eloquent + Laravel migrations / seeders / factories |
-| Cache / background jobs | Redis + Laravel Queues + Horizon |
-| Realtime | Laravel Reverb + Broadcasting (when required) |
+| Cache / background jobs | Redis + Laravel Queues, drained by cron (no Horizon) |
+| Realtime | Not available on the deployment target; clients recover state via REST |
 | API contract | RESTful `/api/v1` + OpenAPI/Swagger |
 | Validation | Laravel Form Requests, validation rules, API Resources |
 | Auth / authorization | Laravel Sanctum, Policies/Gates, RBAC + store-scoped authorization |
-| Storage | S3-compatible; MinIO for local development when needed |
-| Infra | Docker, Docker Compose, Nginx reverse proxy |
+| Storage | Local disk on the hosting account; S3-compatible adapter kept for later |
+| Infra | Shared hosting under LiteSpeed; Docker is local development only |
 | CI/CD | GitHub Actions |
-| Observability | Structured logs, OpenTelemetry, Prometheus/Grafana, Sentry as configured |
+| Observability | Structured logs to files; Sentry as configured |
 | Future AI | Laravel application services and provider adapters; Python/FastAPI only if justified |
 | Repository | Git monorepo; pnpm workspaces + Turborepo for Next.js frontends/packages, Composer for Laravel backend |
 
 Pin and document compatible runtime/library versions when scaffolding. Do not assume the latest major release is compatible with all dependencies.
+
+### Deployment target: shared hosting on MariaDB — approved decision (2026-12-03)
+
+The platform targets an OnePanel / CloudLinux shared hosting account rather than a Docker host:
+LiteSpeed 6.3.5, MariaDB 10.6.24, PHP 8.4, Node 22.22, Redis over a per-account unix socket,
+2 GB RAM, 2 CPU cores, 10 GB disk, shared with two unrelated WordPress sites on the same account.
+Approved by the project owner on 2026-12-03 after a capability review of the account. The rest of
+this document has been brought into line with it, so nothing here contradicts a later section; what
+follows is the record of what changed, what it cost and what did not move, for anyone who finds a
+decision in the code and wants to know why.
+
+**What changes**
+
+- **PostgreSQL to MariaDB 10.6.** Development, CI and production all move together, so the three agree.
+- **No Docker in production.** `infra/compose*.yaml`, the three Dockerfiles and `infra/nginx/` stop
+  describing the deployed environment. Deployment is git plus Composer plus a build step over SSH,
+  with LiteSpeed serving `apps/api/public` and the exported frontends. Docker stays a local-only tool.
+- **Horizon to a cron-driven queue.** `queue:work --stop-when-empty --max-time=55` on a one-minute
+  cron, alongside the existing `schedule:run`. Job latency becomes up to about 60 seconds.
+- **Both Next.js apps ship as static exports** served by LiteSpeed. Neither carries middleware, route
+  handlers or server actions, so no Node process runs in production.
+- **Dropped:** Reverb and broadcasting, Prometheus, Grafana, OpenTelemetry, MinIO. Uploads go to the
+  local disk under the account's quota.
+
+**What this costs, accepted knowingly**
+
+- **MariaDB has no partial indexes.** The 15 in this schema are not speed tuning; they carry
+  invariants such as one default bank account per store, one EARN ledger row per payment, and a live
+  product name unique per store while archived rows keep theirs. Each is re-expressed as a STORED
+  generated column that holds NULL outside the index condition, plus a UNIQUE index on it, because a
+  UNIQUE index ignores NULL rows. The non-unique ones become plain indexes with a wider scan.
+- **No TIMESTAMPTZ.** 62 columns become `DATETIME` with the application writing UTC. `TIMESTAMP` was
+  rejected: its range ends in 2038. Schedule evaluation stays in store-local time as section 6 requires.
+- **UUID keys become `CHAR(36)`** rather than a native 16-byte type, so every index and foreign-key
+  join is about 2.25 times wider. This is the main performance cost on a 2 GB account.
+- **41 `gen_random_uuid()` column defaults are dropped.** The Eloquent models already generate
+  `Str::uuid7()`, so the database default was a safety net, not the path taken.
+- **No dev/prod parity through containers.** Local Docker still runs MariaDB 10.6 to keep the engine
+  identical, but LiteSpeed, the LVE process limits and the shared CPU have no local equivalent.
+
+**What does not change**
+
+`FOR UPDATE SKIP LOCKED` works on MariaDB 10.6, so the outbox dispatcher keeps its concurrency
+guarantee. CHECK constraints are supported from MariaDB 10.2, so all 93 survive; the four using the
+PostgreSQL `~` operator move to `REGEXP`. Server-authoritative pricing, idempotent checkout, row
+locking against overselling, the transactional outbox, separate order and payment state machines,
+store-scoped authorization and the payment decisions recorded in section 6 are all unaffected.
 
 ## 3. Architecture rules (non-negotiable)
 
@@ -50,7 +97,7 @@ Pin and document compatible runtime/library versions when scaffolding. Do not as
 - Controllers must be thin. Use Form Requests for input validation, API Resources for output, and application Actions/Use Cases for orchestration. No complex business logic or Eloquent query chains in controllers.
 - Do not directly access another module's private repository/tables. Use exported application services, contracts, or domain events.
 - Avoid circular module dependencies, hidden container resolution and excessive service-locator/facade use in domain logic.
-- PostgreSQL is the source of truth. Redis is not the authoritative source for orders, payments, or stock.
+- MariaDB is the source of truth. Redis is not the authoritative source for orders, payments, or stock.
 - Expose reusable use cases independent of HTTP, so future AI can call the same validated operations.
 - Use consistent error codes, request IDs, structured logging, and meaningful API status codes.
 - All production changes require tests and migrations where applicable.
@@ -82,9 +129,9 @@ smart-commerce-platform/
 │       ├── routes/api.php
 │       ├── tests/{Unit,Feature}/
 │       ├── composer.json
-│       └── Dockerfile
+│       └── (no Dockerfile: production is the hosting account)
 ├── packages/{api-contracts,ui,config}/
-├── infra/{nginx,monitoring,scripts}/
+├── infra/{php,mariadb-init,deploy,scripts}/
 ├── docs/{architecture,database,api,specifications}/
 ├── .github/workflows/
 ├── pnpm-workspace.yaml
@@ -135,13 +182,13 @@ Infrastructure modules: Database, Cache, Queue, Storage, Health, Observability.
 - Model `Category → Product → ProductVariant` and `ModifierGroup → ModifierOption` with explicit join tables.
 - **Products are master data; menus decide when/where/how products are sold.**
 - Support per-store pricing, recurring weekday schedules, breakfast time windows, date overrides/holidays, sold-out status, daily quotas, and preorder cutoffs.
-- Timezone is configurable per store; default `Asia/Ho_Chi_Minh`. Store timestamps in UTC (`TIMESTAMPTZ`), evaluate schedule in store-local time.
+- Timezone is configurable per store; default `Asia/Ho_Chi_Minh`. Store timestamps in UTC (`DATETIME`; MariaDB has no `TIMESTAMPTZ` and `TIMESTAMP` ends in 2038), evaluate schedule in store-local time.
 - Server revalidates current price, modifiers, menu schedule, availability, and pickup/delivery rules at checkout.
 
 ### Cart, order, stock
 - Allow guest checkout with appropriately scoped and expiring order access; do not expose orders by guessable ID alone.
 - Checkout must be **idempotent**; require an idempotency key for order creation and persist its result.
-- Prevent overselling via PostgreSQL transaction + row locking or conditional stock updates; do not rely solely on Redis locks/cache.
+- Prevent overselling via a MariaDB transaction + row locking or conditional stock updates; do not rely solely on Redis locks/cache.
 - Use stock reservations with expiration and release for pending payments where applicable.
 - Order lines store immutable snapshots of name, variant, selected modifiers, unit price, quantity, discounts, fees/taxes, and totals.
 - Monetary arithmetic must be exact; for VND use `BIGINT` integer đồng or an agreed `DECIMAL`, never floating-point.
@@ -194,7 +241,7 @@ Allow validated transitions to `CANCELLED` / `EXPIRED` under explicit rules. Cas
 - Do not store card credentials or secrets in logs/database.
 
 ### Domain events
-- Persist business state and outbox events in the same PostgreSQL transaction for critical flows.
+- Persist business state and outbox events in the same MariaDB transaction for critical flows.
 - Worker dispatches outbox records to Laravel Queue jobs/realtime/notifications with retries, idempotent consumers, dead-letter handling and monitoring.
 - WebSocket events are hints; clients must recover state via REST after reconnect.
 
@@ -262,46 +309,45 @@ PUT    /api/v1/admin/menus/{id}
 ```
 
 Determine the store context explicitly (e.g. domain, route, or verified membership), not through untrusted query parameters.
+## 9. Hosting and infrastructure standards
 
-## 9. Docker / infrastructure standards
+Production is a shared hosting account, not a Docker host (see the decision in
+section 2). Docker is a local development tool and builds nothing that is deployed.
 
-### Runtime services
-- `gateway`: Nginx, only public entrypoint on ports 80/443.
-- `customer-web`, `admin-web`: Next.js, internal ports only.
-- `api`: Laravel PHP-FPM process behind Nginx; expose `/health/live` and `/health/ready`.
-- `worker`: Laravel `queue:work` or Horizon process from the same PHP image, separate entrypoint; run scheduler as a separate service or supervised process.
-- `postgres`: private persistent database.
-- `redis`: private cache and queue; persistence as needed for job durability.
-- `minio`: optional local S3-compatible storage.
-- `prometheus`, `grafana`: optional monitored deployment, secured access.
+### What runs where
+- **API**: the account's PHP 8.4 under LiteSpeed. Expose `/health/live` and `/health/ready`.
+- **Queue**: `queue:work --stop-when-empty --max-time=55 --tries=3` from cron, once a minute, under `flock` so a slow minute cannot stack workers. No Horizon, no daemon.
+- **Scheduler**: `schedule:run` from cron, once a minute, **exactly one entry**.
+- **Customer web, admin web**: static exports served as plain files. No Node process runs in production, which holds only while neither app has middleware, route handlers or server actions.
+- **Database**: the account's MariaDB 10.6, reachable on `localhost` only.
+- **Cache, session, queue transport**: the account's Redis, over a per-account unix socket.
+- **Local development**: `infra/compose.yaml` runs MariaDB and Redis at the host's versions, plus a PHP 8.4 toolbox image for artisan and the checks.
 
-### Network and secrets
-- Frontend network connects gateway/web/api; backend private network connects api/worker/database/redis/storage.
-- Do not publish PostgreSQL or Redis ports publicly. Restrict outbound connectivity intentionally; workers that send external notifications need controlled egress.
-- `.env` is local only; commit `.env.example`, never real credentials. Use deployment secrets for production.
-- Docker volumes for stateful services; healthchecks and restart policies for services.
+### Document root and secrets
+- The application lives **outside any document root**. The API's document root holds only a `.htaccess` and an `index.php` that resolve the current release through a symlink, so no rewrite mistake can serve `.env` or `vendor/`.
+- `.env` lives in `shared/` on the account and is never part of a release. Commit `.env.example`, never real credentials.
+- Security headers and rewrite rules are committed as `infra/deploy/api.htaccess` and `infra/deploy/web.htaccess`; there is no gateway to put them in.
+- Do not expose the database or Redis beyond the account. Neither has a public port, and neither is ours to configure — the panel owns them.
 
 ### Build and deploy
-- Multi-stage Dockerfiles: reproducible `composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader` for PHP production and `pnpm install --frozen-lockfile` for Next.js workspaces; non-root runtime, `.dockerignore`, small images.
-- Build JS workspace dependencies correctly; optimize Laravel autoload/config/routes only when environment configuration supports it. No Prisma client generation.
-- Pin compatible PHP, Composer, Node LTS and base image versions/digests; scan images and both Composer/npm dependencies.
-- Run migrations as an explicit one-off deploy job, **not** concurrently on API startup.
-- API/worker support graceful shutdown (`SIGTERM`), liveness/readiness endpoints, bounded retries/timeouts. Use `php artisan queue:restart` or Horizon termination as appropriate during deployment.
-- Keep `compose.yaml`, `compose.dev.yaml`, `compose.prod.yaml` separated with documented overrides.
-- Do not use `docker compose down` as a routine production deployment step.
-- Stage deploys before production; preserve rollback compatibility with DB migrations.
+- A release is a git checkout plus `composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader`, switched into place by moving the `current` symlink. `infra/deploy/deploy.sh` does this over SSH.
+- Run migrations as an **explicit, reviewed step**, never as part of a release or of serving a request. `deploy.sh` skips them unless `--with-migrations` is passed.
+- A rollback re-points the symlink; it does **not** undo a migration, so every migration stays compatible with the release before it.
+- `php artisan queue:restart` after a switch, so a worker mid-minute does not finish on the old release.
+- Pin compatible PHP, Composer and Node versions; scan both Composer and npm dependencies.
+- Keep the last few releases on the account so a rollback needs no network.
 
 ### CI/CD
-PR: Laravel Pint → PHPStan/Larastan → Pest/PHPUnit unit/feature/integration tests → frontend ESLint/TypeScript checks → Composer/npm security checks → Docker build.
-Main/release: push versioned image → staging deploy → E2E/smoke → approval → production migration → deploy → health checks/monitoring.
-Back up PostgreSQL automatically and **test restores**; set retention for logs, metrics and backups.
+PR: Laravel Pint → PHPStan/Larastan → Pest/PHPUnit unit/feature/integration tests against real MariaDB → frontend ESLint/TypeScript/build → Composer/npm security checks → local stack renders, toolbox image builds, deploy scripts parse.
+There is no image to push and no staging environment on this account. Releases are cut from `main` with `deploy.sh`, after the checks above are green.
+Back up MariaDB **off the account** (`infra/scripts/db-backup.sh --host`) and **test restores**; set retention for logs and backups.
 
 ## 10. Reliability and observability
 
 - Correlation/request IDs across API, jobs and payment webhooks.
 - JSON structured logs; no secrets, credentials, raw payment payloads, or unnecessary PII.
 - Metrics: HTTP p95/error rate, DB pool, Redis, queue depth/age, order failures, payment mismatch, stock contention.
-- Tracing via OpenTelemetry; error tracking via Sentry if configured.
+- No tracing backend on this account: the request id in the structured logs is the correlation handle. Error tracking via Sentry if configured.
 - Use retry with exponential backoff and dead-letter handling for transient external failures.
 - Initial performance goals (to validate under load): p95 read API < 300ms, p95 order-write API < 800ms, excluding external provider latency.
 - Design for recoverability, not just happy-path success.
@@ -321,7 +367,7 @@ Back up PostgreSQL automatically and **test restores**; set retention for logs, 
 - Small cohesive classes/functions; descriptive naming; use explicit interfaces at boundaries.
 - Prefer clear code over unnecessary abstraction. Avoid overengineering and speculative features.
 - Backend formatting/static analysis: Laravel Pint + PHPStan/Larastan; frontend: Prettier + ESLint + TypeScript; PSR-12/PSR-4 conventions, consistent naming.
-- Tests: Pest or PHPUnit domain unit tests, application action tests, Laravel Feature/API tests, repository integration tests against PostgreSQL, payment adapter/contract tests; frontend E2E tests as needed. Do not rely on SQLite alone for PostgreSQL-specific concurrency/constraints.
+- Tests: Pest or PHPUnit domain unit tests, application action tests, Laravel Feature/API tests, repository integration tests against MariaDB, payment adapter/contract tests; frontend E2E tests as needed. Do not rely on SQLite alone for the concurrency and constraint behaviour MariaDB actually enforces.
 - Critical test scenarios: concurrent last-item purchase, price change during checkout, repeated create-order request, duplicate manual payment confirmation, incorrect/duplicate bank transfer, late payment, invalid order transition, unauthorized confirmation, cross-store bank-account access, stock reservation expiry. Test future webhooks when implemented.
 - All code changes must include relevant tests and update OpenAPI, migrations, or docs where necessary.
 - Security review: injection, broken object authorization, CSRF, XSS, SSRF on external integrations, secrets leakage, rate limiting.
@@ -332,7 +378,7 @@ Back up PostgreSQL automatically and **test restores**; set retention for logs, 
 When receiving an implementation task:
 1. Read `CLAUDE.md`, relevant specs, and existing code; inspect actual dependency versions.
 2. Clarify only material ambiguity; otherwise state assumptions.
-3. Propose a short implementation plan with affected modules, DB changes, API contract, tests and Docker impact.
+3. Propose a short implementation plan with affected modules, DB changes, API contract, tests and deployment impact.
 4. Implement the smallest complete vertical slice, following module boundaries.
 5. Add/update unit, integration and E2E tests for affected behavior.
 6. Run available Laravel Pint, PHPStan/Larastan, Pest/PHPUnit, frontend lint/typecheck/build, migration validation and Compose configuration checks.
@@ -355,14 +401,13 @@ One feature, one branch, cut from `main`:
 
 Build only:
 - Git monorepo with Next.js customer/admin workspaces (pnpm + Turborepo) and Laravel API (Composer).
-- Docker multi-stage PHP-FPM API image; Nginx gateway; separate Laravel worker and scheduler entrypoints; Compose local infrastructure.
-- PostgreSQL, Redis, Eloquent connection and initial Laravel migration; avoid SQLite for critical DB integration tests.
-- Laravel environment/config validation, centralized exception rendering, request/correlation ID, structured logging, Form Request validation, API Resources.
+- Local development stack: MariaDB and Redis at the host's versions, plus a PHP 8.4 toolbox image; the deploy script, cron entries and document-root files under `infra/deploy/`.
+- MariaDB, Redis, Eloquent connection and initial Laravel migration; avoid SQLite for critical DB integration tests.
 - Sanctum baseline, store-scoped authorization conventions, OpenAPI `/api/v1`, `/health/live`, `/health/ready`.
 - Laravel Pint, PHPStan/Larastan, Pest/PHPUnit, frontend ESLint/Prettier/TypeScript, GitHub Actions baseline.
 - `.env.example`, README setup instructions, reproducible local boot and safe `php artisan migrate` workflow.
 
-**Definition of done:** A new developer can clone, configure `.env`, start the stack using documented Docker commands, run Laravel migrations, access health/OpenAPI endpoints, and run PHP/frontend lint/static analysis/tests successfully. No AI service or speculative business features in this milestone.
+**Definition of done:** A new developer can clone, configure `.env`, start the local stack with `./infra/scripts/bootstrap-dev.sh`, run Laravel migrations, access health/OpenAPI endpoints, and run PHP/frontend lint/static analysis/tests successfully. No AI service or speculative business features in this milestone.
 
 ## 15. Open decisions to confirm before implementing affected features
 
@@ -380,10 +425,10 @@ When these decisions are unknown, keep implementations configurable and do not i
 - Treat Laravel as an HTTP/queue/framework adapter, not as the domain model. Keep Domain and Application independent from Eloquent and Facades where feasible; map Eloquent persistence models to domain objects/DTOs at module boundaries.
 - Register module bindings via service providers and Composer PSR-4 autoloading; route grouping and policies must follow the pinned Laravel version. Prefer constructor dependency injection and interfaces at real architectural seams, not interfaces for every trivial class.
 - Use `DB::transaction()` for checkout, stock reservation, order/payment transitions and outbox writes. Use `lockForUpdate()` or conditional SQL updates to prevent overselling; add appropriate database uniqueness and CHECK constraints.
-- Use Laravel Queues/Horizon with Redis and idempotent jobs. Dispatch via transactional outbox for operations that must not be lost; do not assume `afterCommit()` alone is a durable outbox.
+- Use Laravel Queues with Redis and idempotent jobs; the queue is drained by cron, not by a supervisor, so jobs must tolerate a delay of about a minute. Dispatch via transactional outbox for operations that must not be lost; do not assume `afterCommit()` alone is a durable outbox.
 - Use Sanctum appropriately for first-party SPA/cookie authentication, with CSRF, stateful domains, CORS, secure cookies and store-scoped Policies/Gates. Guest order lookup requires a separate secure token/access strategy.
 - Use Laravel Scheduler for expiring stock reservations, payment timeout handling and periodic reconciliation tasks; only one scheduler coordinator per deployment.
-- Realtime is optional in MVP. If enabled later, use Reverb/Broadcasting with authorized private channels and queue-backed event delivery.
+- Realtime is out of scope: the hosting account runs no WebSocket process. Clients recover state via REST. Revisiting this means revisiting the hosting decision in section 2 first.
 - OpenAPI documentation may use a compatible Laravel package or generated specification; choose and pin one after evaluating maintenance and compatibility.
 - Keep generic commerce concepts (`Product`, `Variant`, `Price`, `Inventory`, `Cart`, `Order`, `Payment`) in core modules. Food-specific `Menu`, `Modifiers`, `Kitchen`, `DailyPortions` are extensions. Other retail goods must be possible without a food menu or kitchen ticket. Appointment-based services require a future dedicated Booking module.
 - The existing `docs/database/DATABASE_SPEC.md`, if present, is a design reference; migrate any Prisma-specific directions to Eloquent/Laravel migrations and reconcile schema differences before implementation. Do not silently generate `schema.prisma`.
