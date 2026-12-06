@@ -48,6 +48,7 @@ import {
 } from './icons';
 import { BankTransferPanel, TransferReportForm } from './payment-widgets';
 import { PushOptIn } from './PushOptIn';
+import { useScrollLock } from './use-scroll-lock';
 
 /** Mirrors `CancelOrder::CUSTOMER_CANCELLABLE` on the backend - a hint for the button, not the rule itself: the server is the one source of truth. */
 const CUSTOMER_CANCELLABLE = new Set(['PENDING_PAYMENT', 'PLACED', 'CONFIRMED']);
@@ -554,6 +555,7 @@ export function OrdersPage() {
   const [sort, setSort] = useState<SortMode>('new');
   const [page, setPage] = useState(1);
   const [modal, setModal] = useState<ModalState | null>(null);
+  useScrollLock(modal !== null);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);

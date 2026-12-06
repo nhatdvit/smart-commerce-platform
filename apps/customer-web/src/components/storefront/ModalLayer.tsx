@@ -8,39 +8,12 @@ import type { MenuProductCard } from '@/lib/menu-api';
 import { type FulfillmentType, type OrderConfirmation, type PaymentMethod } from '@/lib/order-api';
 import { ORDER_STATUS_LABELS } from '@/lib/order-status-labels';
 
-import {
-  FoodIcon,
-  IconBag,
-  IconCheckCircle,
-  IconGift,
-  IconLogout,
-  IconShield,
-  IconUser,
-  type FoodIconName,
-} from './icons';
+import { IconBag, IconCheckCircle, IconGift, IconLogout, IconShield, IconUser } from './icons';
 import { ProductDialog } from './ProductDialog';
 import { BankTransferPanel, CopyButton, TransferReportForm } from './payment-widgets';
 import { PushOptIn } from './PushOptIn';
 import { CartTotalsRows } from './CartContents';
 import type { CartTotals, ModalView } from './use-storefront';
-
-/**
- * Sample rewards for the points-redemption demo.
- *
- * Not real menu items: the Loyalty module's reward catalogue is its own thing
- * (CLAUDE.md section 5). The balance they are weighed against is real
- * (`GET /customer/loyalty`); the redemption itself still is not - see
- * `redeemReward` in `use-storefront.ts`.
- */
-const DEMO_REWARDS: readonly {
-  readonly name: string;
-  readonly icon: FoodIconName;
-  readonly points: number;
-}[] = [
-  { name: 'Cà phê sữa đá', icon: 'drink', points: 150 },
-  { name: 'Bánh mì pate trứng', icon: 'banh-mi', points: 200 },
-  { name: 'Chả ốc 250g', icon: 'gift', points: 500 },
-];
 
 interface ModalShellProps {
   readonly title: string;
@@ -560,40 +533,19 @@ function OrderConfirmed({ confirmation, onClose, onToast }: OrderConfirmedProps)
   );
 }
 
-interface RewardListProps {
-  readonly balance: number;
-  readonly onRedeem: (name: string, cost: number) => void;
-}
-
-function RewardList({ balance: points, onRedeem }: RewardListProps) {
+/**
+ * The member's balance, and where to spend it. Redemption happens at the
+ * counter, where staff look the member up by phone number and the server takes
+ * the points; the storefront has no endpoint that spends them.
+ */
+function RewardInfo({ balance }: { readonly balance: number }) {
   return (
     <>
       <p>
-        Bạn đang có <strong>{points} điểm</strong>. Chọn phần thưởng để đổi:
+        Bạn đang có <strong>{balance} điểm</strong>.
       </p>
-      {DEMO_REWARDS.map((reward) => {
-        const affordable = points >= reward.points;
-
-        return (
-          <div className="reward-item" key={reward.name}>
-            <FoodIcon name={reward.icon} size={32} />
-            <div>
-              <strong>{reward.name}</strong>
-              <small>{reward.points} điểm</small>
-            </div>
-            <button
-              type="button"
-              disabled={!affordable}
-              onClick={() => onRedeem(reward.name, reward.points)}
-            >
-              {affordable ? 'Đổi món' : 'Chưa đủ'}
-            </button>
-          </div>
-        );
-      })}
       <p className="modal-note">
-        Số điểm là thật, nhưng việc đổi thưởng ở đây vẫn là mô phỏng - chưa trừ điểm hay xác minh
-        tồn kho trên máy chủ.
+        Để đổi điểm lấy món, vui lòng đọc số điện thoại thành viên cho nhân viên tại quán.
       </p>
     </>
   );
@@ -624,7 +576,6 @@ interface ModalLayerProps {
     deliveryAddressLine?: string,
   ) => void;
   readonly onInvalidCheckout: () => void;
-  readonly onRedeem: (name: string, cost: number) => void;
   readonly onLogin: (phone: string, password: string) => void;
   readonly onRegister: (fullName: string, phone: string, password: string) => void;
   readonly onUpdateName: (name: string) => void;
@@ -652,7 +603,6 @@ export function ModalLayer({
   onBuyNow,
   onPlaceOrder,
   onInvalidCheckout,
-  onRedeem,
   onLogin,
   onRegister,
   onUpdateName,
@@ -694,8 +644,8 @@ export function ModalLayer({
 
   if (view.kind === 'rewards') {
     return (
-      <ModalShell title="Đổi điểm lấy món ngon" icon={<IconGift size={20} />} onClose={onClose}>
-        <RewardList balance={loyaltyBalance?.balance ?? 0} onRedeem={onRedeem} />
+      <ModalShell title="Điểm thưởng của bạn" icon={<IconGift size={20} />} onClose={onClose}>
+        <RewardInfo balance={loyaltyBalance?.balance ?? 0} />
       </ModalShell>
     );
   }

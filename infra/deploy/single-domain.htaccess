@@ -16,6 +16,10 @@ DirectoryIndex index.html index.php
 ErrorDocument 404 /404.html
 Options -Indexes -MultiViews
 
+# Without this the manifest goes out as a plain download and the phone ignores
+# it when the storefront is added to a home screen.
+AddType application/manifest+json .webmanifest
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
 

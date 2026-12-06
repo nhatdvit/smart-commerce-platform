@@ -15,6 +15,7 @@ import { SiteHeader } from './SiteHeader';
 import { IconGift, IconHome, IconLeaf, IconMenuList, IconScooter, IconStar } from './icons';
 import { revealStart, scrollToSection, scrollToTop } from './scroll';
 import { usePinnedHeader } from './use-pinned-header';
+import { useScrollLock } from './use-scroll-lock';
 import { useStorefront } from './use-storefront';
 
 /**
@@ -34,8 +35,10 @@ export function StorefrontApp() {
   const layerOpen = store.drawerOpen || store.modal !== null;
   const headerPinned = usePinnedHeader('hero');
 
-  // Escape closes the drawer and the modal, and the page behind a layer must
-  // not scroll - both behaviours of the delivered design.
+  // The page behind a layer must not scroll, and Escape closes the drawer and
+  // the modal - both behaviours of the delivered design.
+  useScrollLock(layerOpen);
+
   useEffect(() => {
     if (!layerOpen) {
       return;
@@ -48,12 +51,9 @@ export function StorefrontApp() {
     }
 
     document.addEventListener('keydown', onKeyDown);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
 
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = previousOverflow;
     };
   }, [layerOpen, store.closeLayers]);
 
@@ -170,9 +170,7 @@ export function StorefrontApp() {
           )}
         </div>
 
-        <p className="site-footer-bottom">
-          © 2026 Bếp nhà mình · Giao diện demo Smart Commerce Platform · Giá và hình ảnh minh họa
-        </p>
+        <p className="site-footer-bottom">© 2026 Bếp nhà mình</p>
       </footer>
 
       <FloatingCartButton count={store.totals.count} onOpen={() => store.setDrawerOpen(true)} />
@@ -257,7 +255,6 @@ export function StorefrontApp() {
             )
           }
           onInvalidCheckout={() => store.toast('Vui lòng nhập đầy đủ thông tin hợp lệ')}
-          onRedeem={store.redeemReward}
           onLogin={(phone, password) => void store.login(phone, password)}
           onRegister={(fullName, phone, password) => void store.register(fullName, phone, password)}
           onUpdateName={(name) => void store.updateProfile(name)}
