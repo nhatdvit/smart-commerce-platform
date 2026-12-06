@@ -114,8 +114,6 @@ interface AdminContextValue {
   readonly orders: readonly AdminOrder[];
   /** Open orders per status, counted by the server across the whole store. */
   readonly orderCounts: OrderStatusCounts;
-  /** Of this store's `PENDING_PAYMENT` orders, how many a customer has already reported as transferred. */
-  readonly awaitingPaymentConfirmationCount: number;
   readonly products: readonly MenuProduct[];
   /** The menu those products belong to, or null before it has been read. */
   readonly menuInfo: MenuInfo | null;
@@ -328,7 +326,6 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
 
   const [orders, setOrders] = useState<readonly AdminOrder[]>([]);
   const [orderCounts, setOrderCounts] = useState<OrderStatusCounts>({});
-  const [awaitingPaymentConfirmationCount, setAwaitingPaymentConfirmationCount] = useState(0);
   const [orderCursor, setOrderCursor] = useState<string | null>(null);
   const [ordersBusy, setOrdersBusy] = useState(false);
   const [ordersError, setOrdersError] = useState('');
@@ -525,7 +522,6 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
 
         setOrders((current) => (cursor === undefined ? page.orders : [...current, ...page.orders]));
         setOrderCounts(page.counts);
-        setAwaitingPaymentConfirmationCount(page.awaitingPaymentConfirmationCount);
         setOrderCursor(page.nextCursor);
         setOrdersError('');
         setSession('signed-in');
@@ -538,7 +534,6 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
           setSession('signed-out');
           setOrders([]);
           setOrderCounts({});
-          setAwaitingPaymentConfirmationCount(0);
           setOrdersError('');
 
           return;
@@ -1531,13 +1526,10 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
 
   /**
    * Orders the counter has not yet acknowledged - exactly the "Đơn hàng mới"
-   * queue: every `PLACED` order, plus a `PENDING_PAYMENT` one whose transfer
-   * a customer has reported or staff have already confirmed
-   * (`awaitingPaymentConfirmationCount`, CLAUDE.md section 6). A
-   * `PENDING_PAYMENT` order nobody has acted on yet is still excluded -
-   * verifying the bank credit itself is still a different action on the
-   * Payments screen, not something this badge's own "chờ xác nhận" wording
-   * means.
+   * queue: every `PLACED` order plus every `PENDING_PAYMENT` one, with no
+   * payment condition on either (CLAUDE.md section 6, "Order confirmation
+   * never waits on payment"). Whether a transfer has arrived is the Payments
+   * screen's badge to carry, not this one's.
    *
    * Both halves come from the server's own counts, not from the loaded page,
    * so the badge is the real number even when the screen is showing one
@@ -1545,8 +1537,8 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
    * "Chờ xác nhận" card, which counts the exact same two things.
    */
   const pendingCount = useMemo(
-    () => (orderCounts.PLACED ?? 0) + awaitingPaymentConfirmationCount,
-    [orderCounts, awaitingPaymentConfirmationCount],
+    () => (orderCounts.PLACED ?? 0) + (orderCounts.PENDING_PAYMENT ?? 0),
+    [orderCounts],
   );
 
   const products = useMemo<readonly MenuProduct[]>(() => snapshot?.products ?? [], [snapshot]);
@@ -1574,7 +1566,6 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
     () => ({
       orders,
       orderCounts,
-      awaitingPaymentConfirmationCount,
       products,
       menuInfo,
       reloadMenu,
@@ -1665,7 +1656,6 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
     [
       orders,
       orderCounts,
-      awaitingPaymentConfirmationCount,
       products,
       menuInfo,
       reloadMenu,
