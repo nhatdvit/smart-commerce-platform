@@ -110,7 +110,7 @@ it('leaves finished orders out of the open counts', function (): void {
         ->assertJsonMissingPath('status_counts.COMPLETED');
 });
 
-it('counts PENDING_PAYMENT orders a customer has already reported as transferred', function (): void {
+it('counts PENDING_PAYMENT orders waiting on staff rather than on the customer', function (): void {
     [$store, $manager] = storeWithStaff();
 
     // Reported: genuinely waiting on staff, so the operations queue needs it.
@@ -123,6 +123,19 @@ it('counts PENDING_PAYMENT orders a customer has already reported as transferred
         ->reportedByCustomer()
         ->create();
 
+    // Confirmed but not placed yet: the money is in the bank and the outbox
+    // has not advanced the order, which is exactly the window in which this
+    // order must not drop out of the queue.
+    $settled = Order::factory()->inStore($store->id)->status(OrderStatus::PendingPayment)->totalling(40_000)->create();
+    OrderItem::factory()->on($settled->id, $store->id)->quantity(1)->create([
+        'product_name' => 'Bánh mì thịt',
+        'unit_price_amount' => 40_000,
+    ]);
+    Payment::factory()->on($settled->id, $store->id, $settled->order_code, 40_000)
+        ->transfer()
+        ->paid($manager->id)
+        ->create();
+
     // Not reported: nobody has acted on this one yet, so it is not counted.
     orderInStore($store->id, OrderStatus::PendingPayment, method: PaymentMethod::BankTransfer);
 
@@ -132,7 +145,7 @@ it('counts PENDING_PAYMENT orders a customer has already reported as transferred
     $this->actingAs($manager, 'sanctum')
         ->getJson('/api/v1/admin/orders')
         ->assertOk()
-        ->assertJsonPath('awaiting_payment_confirmation_count', 1);
+        ->assertJsonPath('awaiting_payment_confirmation_count', 2);
 });
 
 it('works the queue oldest first, and lists history newest first on request', function (): void {
@@ -396,6 +409,34 @@ it('lets a reported transfer be confirmed by hand, before its payment is verifie
         ->status->toBe(OrderStatus::Confirmed)
         ->placed_at->not->toBeNull();
     expect(Payment::query()->where('order_id', $order->id)->sole()->status)->toBe(PaymentStatus::Processing);
+});
+
+it('lets a confirmed transfer be confirmed by hand before the outbox places the order', function (): void {
+    [$store, $manager] = storeWithStaff();
+    $order = Order::factory()->inStore($store->id)->status(OrderStatus::PendingPayment)->totalling(30_000)->create();
+    OrderItem::factory()->on($order->id, $store->id)->quantity(1)->create([
+        'product_name' => 'Xôi gà',
+        'unit_price_amount' => 30_000,
+    ]);
+    Payment::factory()->on($order->id, $store->id, $order->order_code, 30_000)
+        ->transfer()
+        ->paid($manager->id)
+        ->create();
+
+    // The money is verified, but AdvanceOrderOnPaymentConfirmed runs off the
+    // outbox and has not placed the order yet - a minute on the hosting
+    // account's cron, indefinitely if the queue is behind. Staff must still
+    // be able to accept the order; refusing here would strand a paid order
+    // nobody can serve.
+    $this->actingAs($manager, 'sanctum')
+        ->postJson("/api/v1/admin/orders/{$order->id}/status", ['to_status' => 'CONFIRMED'])
+        ->assertOk()
+        ->assertJsonPath('status', 'CONFIRMED')
+        ->assertJsonPath('payment.status', 'PAID');
+
+    expect($order->refresh())
+        ->status->toBe(OrderStatus::Confirmed)
+        ->placed_at->not->toBeNull();
 });
 
 it('lets an order awaiting a transfer be cancelled', function (): void {

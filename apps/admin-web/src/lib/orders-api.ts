@@ -186,9 +186,10 @@ export interface OrderPage {
   readonly hasMore: boolean;
   /**
    * Store-wide, like `counts` - of this store's `PENDING_PAYMENT` orders, how
-   * many a customer has already reported as transferred. Genuinely waiting
-   * on staff, as opposed to one nobody has acted on yet (CLAUDE.md section
-   * 6 - a display grouping, never an order status of its own).
+   * many are waiting on staff rather than on the customer: the transfer has
+   * been reported, or its money is already confirmed and the order has not
+   * been placed yet. As opposed to one nobody has acted on yet (CLAUDE.md
+   * section 6 - a display grouping, never an order status of its own).
    */
   readonly awaitingPaymentConfirmationCount: number;
 }
@@ -516,18 +517,24 @@ export function forwardStatus(status: OrderStatus): OrderStatus | undefined {
  * the order is a different decision from confirming its payment (CLAUDE.md
  * section 6, "Order confirmation independent of payment confirmation",
  * approved 2026-11-25), so once a customer has reported the transfer
- * (`paymentStatus === 'PROCESSING'`), staff may confirm the order itself
- * right away, before anyone has checked the real bank credit. An order still
- * `PENDING_PAYMENT` with nothing reported has nothing to confirm yet - this
- * is only ever a hint for the button; the server re-checks the real payment
- * status itself.
+ * (`PROCESSING`), staff may confirm the order itself right away, before
+ * anyone has checked the real bank credit.
+ *
+ * `PAID` counts too. Confirming the money places the order through the
+ * outbox, so for a while afterwards the order is still `PENDING_PAYMENT`
+ * with its money already verified, and withholding the button there would
+ * strand a paid order. An order still `PENDING_PAYMENT` with nothing
+ * reported has nothing to confirm yet - this is only ever a hint for the
+ * button; the server re-checks the real payment status itself.
  */
 export function confirmableStatus(order: {
   readonly status: OrderStatus;
   readonly paymentStatus: PaymentStatus | null;
 }): OrderStatus | undefined {
   if (order.status === 'PENDING_PAYMENT') {
-    return order.paymentStatus === 'PROCESSING' ? 'CONFIRMED' : undefined;
+    return order.paymentStatus === 'PROCESSING' || order.paymentStatus === 'PAID'
+      ? 'CONFIRMED'
+      : undefined;
   }
 
   return forwardStatus(order.status);

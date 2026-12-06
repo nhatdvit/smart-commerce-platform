@@ -51,15 +51,27 @@ you want a clean slate.
 
 Neither runs on its own locally, because neither runs as a daemon in
 production: both are cron entries on the hosting account, one minute apart
-(there is no Horizon). Drain the queue by hand when you need to:
+(there is no Horizon). Drive them by hand when you need to:
 
 ```bash
-pnpm api:queue       # queue:work --stop-when-empty
+pnpm api:drain       # outbox:dispatch, then queue:work --stop-when-empty
+pnpm api:queue       # queue:work --stop-when-empty, on its own
 pnpm api:schedule    # one schedule:run tick
 ```
 
 A job therefore waits up to about 60 seconds in production. If something looks
-like it never happened, run `pnpm api:queue` before assuming a bug.
+like it never happened, run `pnpm api:drain` before assuming a bug.
+
+**Reach for `api:drain`, not `api:queue`.** A business transaction does not
+dispatch its domain event directly; it appends a row to `outbox_events`, and
+`outbox:dispatch` is what turns that row into a queued job (CLAUDE.md section
+6). So `queue:work` on its own finds an empty queue and the event never
+arrives. Confirming a bank transfer is the clearest case: `ConfirmPayment`
+writes `payment.confirmed` to the outbox, and `AdvanceOrderOnPaymentConfirmed`
+is what moves the order `PENDING_PAYMENT -> PLACED`. Until both commands have
+run, the order stays `PENDING_PAYMENT` with its payment already `PAID` - a
+real state staff can still confirm by hand, but not the one you were
+expecting to see.
 
 ## After pulling changes
 

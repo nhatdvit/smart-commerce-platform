@@ -5896,11 +5896,13 @@ components:
               type: integer
               minimum: 0
               description: |
-                Of the store's `PENDING_PAYMENT` orders, how many a customer
-                has already reported as transferred
-                (`payment.status = PROCESSING`) — genuinely waiting on staff,
-                as opposed to one nobody has acted on yet. The operations
-                queue ("Đơn hàng mới") shows these alongside `PLACED`; this is
+                Of the store's `PENDING_PAYMENT` orders, how many are waiting
+                on staff rather than on the customer: the transfer has been
+                reported (`payment.status = PROCESSING`), or its money has
+                already been confirmed (`PAID`) and the order has simply not
+                been placed yet, the outbox running a minute behind. Not one
+                nobody has acted on yet. The operations queue ("Đơn hàng mới")
+                shows these alongside `PLACED`; this is
                 the STORE-wide figure behind that badge, not the page's, for
                 the same reason `status_counts` is (CLAUDE.md section 6 — a
                 display grouping, never an order status of its own).

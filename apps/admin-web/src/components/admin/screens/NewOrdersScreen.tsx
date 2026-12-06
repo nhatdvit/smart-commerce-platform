@@ -298,16 +298,17 @@ function QueueDetail({ orderId }: { readonly orderId: string }) {
 /**
  * Đơn hàng mới: the counter's triage board.
  *
- * `PLACED` - a cash order that has just come in, or a bank-transfer order
- * whose payment staff already verified on the Payments screen - plus a
- * `PENDING_PAYMENT` one once a customer has reported the transfer: genuinely
+ * `PLACED` - a cash order that has just come in, or a bank-transfer order the
+ * payment confirmation has already placed - plus a `PENDING_PAYMENT` one
+ * whose transfer a customer has reported or staff have confirmed: genuinely
  * waiting on staff, as opposed to one nobody has acted on. That second group
  * gets its own "✓ Xác nhận đơn" (via `confirmableStatus`, not `forwardStatus`
  * - CLAUDE.md section 6, "Order confirmation independent of payment
  * confirmation"): staff may confirm the order right away, before anyone
- * checks the real bank credit on the Payments screen. An unreported
- * `PENDING_PAYMENT` order is still excluded; there is nothing to triage about
- * it yet.
+ * checks the real bank credit on the Payments screen - and, just as
+ * importantly, still afterwards, during the minute or more the outbox takes
+ * to place a confirmed order. An untouched `PENDING_PAYMENT` order is still
+ * excluded; there is nothing to triage about it yet.
  */
 export function NewOrdersScreen() {
   const {
@@ -347,11 +348,22 @@ export function NewOrdersScreen() {
   }, [loadOrders, search]);
 
   // The query above over-fetches PENDING_PAYMENT (the API has no payment-status
-  // filter - see ListOrdersRequest): keep only the ones a customer has already
-  // reported, same rule the sidebar badge counts by.
+  // filter - see ListOrdersRequest): keep only the ones somebody has acted on,
+  // same rule the sidebar badge counts by.
+  //
+  // PAID matters as much as PROCESSING here. Confirming a payment places the
+  // order through the outbox, so for up to a minute - longer if the queue is
+  // behind - the order is still PENDING_PAYMENT with its money already
+  // verified. Matching PROCESSING alone made exactly that order vanish from
+  // this board the moment staff confirmed its transfer.
   const queue = useMemo(
     () =>
-      orders.filter((order) => order.status === 'PLACED' || order.paymentStatus === 'PROCESSING'),
+      orders.filter(
+        (order) =>
+          order.status === 'PLACED' ||
+          order.paymentStatus === 'PROCESSING' ||
+          order.paymentStatus === 'PAID',
+      ),
     [orders],
   );
 

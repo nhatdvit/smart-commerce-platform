@@ -1471,12 +1471,13 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
 
   /**
    * Orders the counter has not yet acknowledged - exactly the "Đơn hàng mới"
-   * queue: every `PLACED` order, plus a `PENDING_PAYMENT` one only once a
-   * customer has reported the transfer (`awaitingPaymentConfirmationCount`,
-   * CLAUDE.md section 6). A `PENDING_PAYMENT` order nobody has acted on yet
-   * is still excluded - verifying the bank credit itself is still a
-   * different action on the Payments screen, not something this badge's own
-   * "chờ xác nhận" wording means.
+   * queue: every `PLACED` order, plus a `PENDING_PAYMENT` one whose transfer
+   * a customer has reported or staff have already confirmed
+   * (`awaitingPaymentConfirmationCount`, CLAUDE.md section 6). A
+   * `PENDING_PAYMENT` order nobody has acted on yet is still excluded -
+   * verifying the bank credit itself is still a different action on the
+   * Payments screen, not something this badge's own "chờ xác nhận" wording
+   * means.
    *
    * Both halves come from the server's own counts, not from the loaded page,
    * so the badge is the real number even when the screen is showing one

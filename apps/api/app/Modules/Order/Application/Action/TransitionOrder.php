@@ -8,7 +8,6 @@ use App\Modules\Order\Domain\Contract\OrderRepository;
 use App\Modules\Order\Domain\Entity\Order;
 use App\Modules\Order\Domain\Enum\OrderStatus;
 use App\Modules\Payment\Application\Contract\ProvidesPaymentSummaries;
-use App\Modules\Payment\Domain\Enum\PaymentStatus;
 use App\Modules\Pricing\Application\Action\ApplyCoupon;
 use App\Shared\Application\Audit\AuditEntry;
 use App\Shared\Application\Contract\RecordsAuditTrail;
@@ -133,7 +132,7 @@ final readonly class TransitionOrder
      * be a one-click way to queue an order nobody paid for.
      *
      * `PENDING_PAYMENT -> CONFIRMED` is reachable from here, but only once
-     * {@see customerHasReportedTransfer()} says so; an order nobody has acted
+     * {@see paymentAwaitsOrderDecision()} says so; an order nobody has acted
      * on at all stays unconfirmable by hand, same reasoning.
      */
     private function assertSettlementIsNotDoneByHand(Order $order, OrderStatus $to): void
@@ -153,10 +152,10 @@ final readonly class TransitionOrder
             );
         }
 
-        if ($to === OrderStatus::Confirmed && ! $this->customerHasReportedTransfer($order)) {
+        if ($to === OrderStatus::Confirmed && ! $this->paymentAwaitsOrderDecision($order)) {
             throw new BusinessRuleViolation(
                 ErrorCode::InvalidStateTransition,
-                'An order awaiting a bank transfer can only be confirmed by hand once the customer has reported the transfer',
+                'An order awaiting a bank transfer can only be confirmed by hand once its transfer has been reported or confirmed',
                 [[
                     'field' => 'to_status',
                     'message' => 'Chỉ có thể xác nhận đơn này sau khi khách đã báo chuyển khoản.',
@@ -165,13 +164,23 @@ final readonly class TransitionOrder
         }
     }
 
-    /** Re-checks the real payment status itself rather than trusting the request (CLAUDE.md section 6). */
-    private function customerHasReportedTransfer(Order $order): bool
+    /**
+     * Re-checks the real payment status itself rather than trusting the
+     * request (CLAUDE.md section 6).
+     *
+     * A confirmed payment counts as well as a reported one. Confirming the
+     * money places the order through the outbox, so there is a window - a
+     * minute on the hosting account's cron, longer if the queue is behind,
+     * indefinitely if the listener failed - in which the money is in the bank
+     * and the order is still `PENDING_PAYMENT`. Refusing the by-hand
+     * confirmation there would leave a paid order nobody can accept.
+     */
+    private function paymentAwaitsOrderDecision(Order $order): bool
     {
         $orderId = (string) $order->id;
         $snapshot = $this->payments->forOrders($order->storeId, [$orderId])[$orderId] ?? null;
 
-        return $snapshot !== null && $snapshot->status === PaymentStatus::Processing;
+        return $snapshot !== null && $snapshot->status->awaitsOrderDecision();
     }
 
     /** Cancelling is the move a customer will ask about, so it has to say why. */
