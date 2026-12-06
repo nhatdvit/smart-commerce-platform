@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { money } from '@/lib/money';
 import {
@@ -8,8 +8,8 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
   canCancel,
-  confirmableStatus,
   dateTimeLabel,
+  forwardStatus,
   itemsSummary,
   loadOrderDetail,
   timeLabel,
@@ -177,7 +177,7 @@ function QueueDetail({ orderId }: { readonly orderId: string }) {
     moveOrder(order.id, 'CANCELLED', reason.trim());
   }
 
-  const next = confirmableStatus(order);
+  const next = forwardStatus(order.status);
 
   return (
     <div className="order-detail">
@@ -298,28 +298,22 @@ function QueueDetail({ orderId }: { readonly orderId: string }) {
 /**
  * Đơn hàng mới: the counter's triage board.
  *
- * `PLACED` - a cash order that has just come in, or a bank-transfer order the
- * payment confirmation has already placed - plus a `PENDING_PAYMENT` one
- * whose transfer a customer has reported or staff have confirmed: genuinely
- * waiting on staff, as opposed to one nobody has acted on. That second group
- * gets its own "✓ Xác nhận đơn" (via `confirmableStatus`, not `forwardStatus`
- * - CLAUDE.md section 6, "Order confirmation independent of payment
- * confirmation"): staff may confirm the order right away, before anyone
- * checks the real bank credit on the Payments screen - and, just as
- * importantly, still afterwards, during the minute or more the outbox takes
- * to place a confirmed order. An untouched `PENDING_PAYMENT` order is still
- * excluded; there is nothing to triage about it yet.
+ * Every order nobody has accepted or refused yet, with no payment condition
+ * on it: `PLACED` (a cash order that just came in, or a transfer order the
+ * payment confirmation has already placed) and every `PENDING_PAYMENT` one,
+ * whether or not the customer has transferred (CLAUDE.md section 6, "Order
+ * confirmation never waits on payment", approved 2026-12-06).
+ *
+ * This is the whole point of the screen: an order the shop cannot see is an
+ * order nobody prepares. Hiding a transfer order until its money showed up
+ * meant a customer who ordered and paid later - or never - was invisible to
+ * the counter, which is exactly the bug this board now answers for. The row's
+ * payment tag says whether the money has arrived, and each order carries its
+ * own "✓ Xác nhận đơn"; verifying the bank credit stays a separate action on
+ * the Payments screen, taken before or after.
  */
 export function NewOrdersScreen() {
-  const {
-    orders,
-    orderCounts,
-    awaitingPaymentConfirmationCount,
-    ordersBusy,
-    ordersError,
-    loadOrders,
-    newOrderIds,
-  } = useAdminData();
+  const { orders, orderCounts, ordersBusy, ordersError, loadOrders, newOrderIds } = useAdminData();
 
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -347,32 +341,18 @@ export function NewOrdersScreen() {
     });
   }, [loadOrders, search]);
 
-  // The query above over-fetches PENDING_PAYMENT (the API has no payment-status
-  // filter - see ListOrdersRequest): keep only the ones somebody has acted on,
-  // same rule the sidebar badge counts by.
-  //
-  // PAID matters as much as PROCESSING here. Confirming a payment places the
-  // order through the outbox, so for up to a minute - longer if the queue is
-  // behind - the order is still PENDING_PAYMENT with its money already
-  // verified. Matching PROCESSING alone made exactly that order vanish from
-  // this board the moment staff confirmed its transfer.
-  const queue = useMemo(
-    () =>
-      orders.filter(
-        (order) =>
-          order.status === 'PLACED' ||
-          order.paymentStatus === 'PROCESSING' ||
-          order.paymentStatus === 'PAID',
-      ),
-    [orders],
-  );
+  // The two statuses asked for above are the whole queue - nothing is filtered
+  // out here. The screen used to drop PENDING_PAYMENT orders whose transfer
+  // nobody had reported yet; that is precisely what hid a new order from the
+  // counter until the customer got round to paying.
+  const queue = orders;
 
   /**
    * "Đã xử lý trong phiên": how many orders left this fixed-status list since
    * the screen opened. Accurate for a confirm/reject (the order leaves
-   * `PLACED`) without the move itself having to report back; a search change
-   * resets the baseline first, so narrowing the list is never counted as
-   * processing the orders it hides.
+   * `PLACED`/`PENDING_PAYMENT`) without the move itself having to report
+   * back; a search change resets the baseline first, so narrowing the list is
+   * never counted as processing the orders it hides.
    */
   useEffect(() => {
     const currentIds = new Set(queue.map((order) => order.id));
@@ -444,7 +424,7 @@ export function NewOrdersScreen() {
       <div className="metrics">
         <Metric
           title="Chờ xác nhận"
-          value={(orderCounts.PLACED ?? 0) + awaitingPaymentConfirmationCount}
+          value={(orderCounts.PLACED ?? 0) + (orderCounts.PENDING_PAYMENT ?? 0)}
           icon={<IconClock size={18} />}
           color="#fff3d9"
           foot="Trên toàn cửa hàng"

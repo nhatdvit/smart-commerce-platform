@@ -39,31 +39,6 @@ enum PaymentStatus: string
         return $this === self::Pending || $this === self::Processing;
     }
 
-    /**
-     * A transfer the counter now owns, rather than one nobody has touched.
-     *
-     * `PROCESSING` is the customer's own report (never proof of funds) and
-     * `PAID` is a named staff member's confirmation of the real bank credit.
-     * Either one means the order in front of it is a live order somebody has
-     * to accept or refuse, so both belong in the triage queue and both make
-     * `PENDING_PAYMENT -> CONFIRMED` a decision staff may take by hand
-     * (CLAUDE.md section 6, "Order confirmation independent of payment
-     * confirmation").
-     *
-     * `PAID` matters here because placing the order after a confirmation runs
-     * through the outbox: for up to a minute - longer if the queue is behind -
-     * the order is still `PENDING_PAYMENT` while its money is already in the
-     * bank, and an order that drops out of the queue in that window is an
-     * order nobody serves.
-     */
-    public function awaitsOrderDecision(): bool
-    {
-        return match ($this) {
-            self::Processing, self::Paid => true,
-            self::Pending, self::Failed, self::PartiallyRefunded, self::Refunded => false,
-        };
-    }
-
     public function label(): string
     {
         return match ($this) {

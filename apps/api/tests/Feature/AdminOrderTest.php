@@ -110,10 +110,10 @@ it('leaves finished orders out of the open counts', function (): void {
         ->assertJsonMissingPath('status_counts.COMPLETED');
 });
 
-it('counts PENDING_PAYMENT orders waiting on staff rather than on the customer', function (): void {
+it('lists and counts every order awaiting a transfer, paid or not', function (): void {
     [$store, $manager] = storeWithStaff();
 
-    // Reported: genuinely waiting on staff, so the operations queue needs it.
+    // Reported by the customer, but nobody has checked the bank yet.
     $reported = Order::factory()->inStore($store->id)->status(OrderStatus::PendingPayment)->totalling(30_000)->create();
     OrderItem::factory()->on($reported->id, $store->id)->quantity(1)->create([
         'product_name' => 'Xôi gà',
@@ -124,8 +124,7 @@ it('counts PENDING_PAYMENT orders waiting on staff rather than on the customer',
         ->create();
 
     // Confirmed but not placed yet: the money is in the bank and the outbox
-    // has not advanced the order, which is exactly the window in which this
-    // order must not drop out of the queue.
+    // has not advanced the order.
     $settled = Order::factory()->inStore($store->id)->status(OrderStatus::PendingPayment)->totalling(40_000)->create();
     OrderItem::factory()->on($settled->id, $store->id)->quantity(1)->create([
         'product_name' => 'Bánh mì thịt',
@@ -136,16 +135,22 @@ it('counts PENDING_PAYMENT orders waiting on staff rather than on the customer',
         ->paid($manager->id)
         ->create();
 
-    // Not reported: nobody has acted on this one yet, so it is not counted.
+    // Nobody has transferred and nobody has reported anything - the order the
+    // counter used to never see at all. It is a new order like any other
+    // (CLAUDE.md section 6, "Order confirmation never waits on payment").
     orderInStore($store->id, OrderStatus::PendingPayment, method: PaymentMethod::BankTransfer);
 
-    // An ordinary PLACED order is unaffected by this count.
     orderInStore($store->id);
 
     $this->actingAs($manager, 'sanctum')
         ->getJson('/api/v1/admin/orders')
         ->assertOk()
-        ->assertJsonPath('awaiting_payment_confirmation_count', 2);
+        ->assertJsonCount(4, 'items')
+        ->assertJsonPath('status_counts.PENDING_PAYMENT', 3)
+        ->assertJsonPath('status_counts.PLACED', 1)
+        // The queue reads PLACED + PENDING_PAYMENT and needs no second
+        // number; the superseded one is gone rather than left to drift.
+        ->assertJsonMissingPath('awaiting_payment_confirmation_count');
 });
 
 it('works the queue oldest first, and lists history newest first on request', function (): void {
@@ -368,7 +373,7 @@ it('will not place an order awaiting a transfer by hand', function (): void {
         ->and($order->placed_at)->toBeNull();
 });
 
-it('refuses to confirm an order awaiting a transfer nobody has reported', function (): void {
+it('confirms an order awaiting a transfer nobody has paid or reported', function (): void {
     [$store, $manager] = storeWithStaff();
     $order = orderInStore(
         $store->id,
@@ -376,12 +381,22 @@ it('refuses to confirm an order awaiting a transfer nobody has reported', functi
         method: PaymentMethod::BankTransfer,
     );
 
+    // The case the counter never used to see: a customer ordered by transfer
+    // and has not paid. Accepting the order is a decision staff may take now
+    // and settle the money later (CLAUDE.md section 6, "Order confirmation
+    // never waits on payment", approved 2026-12-06).
     $this->actingAs($manager, 'sanctum')
         ->postJson("/api/v1/admin/orders/{$order->id}/status", ['to_status' => 'CONFIRMED'])
-        ->assertStatus(409)
-        ->assertJsonPath('code', 'INVALID_STATE_TRANSITION');
+        ->assertOk()
+        ->assertJsonPath('status', 'CONFIRMED')
+        // Confirming the order collected nothing. Only a named staff member
+        // checking the real bank credit moves this.
+        ->assertJsonPath('payment.status', 'PENDING');
 
-    expect($order->refresh()->status)->toBe(OrderStatus::PendingPayment);
+    expect($order->refresh())
+        ->status->toBe(OrderStatus::Confirmed)
+        ->placed_at->not->toBeNull();
+    expect(Payment::query()->where('order_id', $order->id)->sole()->status)->toBe(PaymentStatus::Pending);
 });
 
 it('lets a reported transfer be confirmed by hand, before its payment is verified', function (): void {
@@ -398,7 +413,7 @@ it('lets a reported transfer be confirmed by hand, before its payment is verifie
     // Confirming the order never touches payment - that stays PROCESSING
     // until staff verify the real bank credit on the Payments screen,
     // whichever order the two confirmations happen in (CLAUDE.md section 6,
-    // approved 2026-11-25).
+    // approved 2026-12-06).
     $this->actingAs($manager, 'sanctum')
         ->postJson("/api/v1/admin/orders/{$order->id}/status", ['to_status' => 'CONFIRMED'])
         ->assertOk()

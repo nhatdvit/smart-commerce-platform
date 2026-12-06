@@ -52,6 +52,11 @@ final class AdminOrderController extends Controller
      * queue: "how many orders are waiting" has to be the real number, not the
      * number that happens to be on the first page. Open statuses only, which
      * is what the partial index covers and what a queue is about.
+     *
+     * `PENDING_PAYMENT` is one of those counts and needs no companion number:
+     * every order waiting on a transfer is a new order the counter has to
+     * accept or refuse, whether or not its money has arrived (CLAUDE.md
+     * section 6, "Order confirmation never waits on payment").
      */
     public function index(ListOrdersRequest $request, StoreContext $storeContext): JsonResponse
     {
@@ -67,7 +72,6 @@ final class AdminOrderController extends Controller
             'next_cursor' => $page['next_cursor'],
             'has_more' => $page['has_more'],
             'status_counts' => $this->orders->openStatusCounts($storeId),
-            'awaiting_payment_confirmation_count' => $this->view->countAwaitingPaymentConfirmation($storeId),
         ]);
     }
 

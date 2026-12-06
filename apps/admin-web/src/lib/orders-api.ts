@@ -184,14 +184,6 @@ export interface OrderPage {
   readonly counts: OrderStatusCounts;
   readonly nextCursor: string | null;
   readonly hasMore: boolean;
-  /**
-   * Store-wide, like `counts` - of this store's `PENDING_PAYMENT` orders, how
-   * many are waiting on staff rather than on the customer: the transfer has
-   * been reported, or its money is already confirmed and the order has not
-   * been placed yet. As opposed to one nobody has acted on yet (CLAUDE.md
-   * section 6 - a display grouping, never an order status of its own).
-   */
-  readonly awaitingPaymentConfirmationCount: number;
 }
 
 interface Money {
@@ -274,7 +266,6 @@ interface ApiOrderPage {
   readonly status_counts: Readonly<Record<string, number>>;
   readonly next_cursor: string | null;
   readonly has_more: boolean;
-  readonly awaiting_payment_confirmation_count: number;
 }
 
 const UNKNOWN_CUSTOMER = 'Khách lẻ';
@@ -399,7 +390,6 @@ function toPage(page: ApiOrderPage): OrderPage {
     counts,
     nextCursor: page.next_cursor,
     hasMore: page.has_more,
-    awaitingPaymentConfirmationCount: page.awaiting_payment_confirmation_count,
   };
 }
 
@@ -488,16 +478,23 @@ export async function transitionOrder(
 
 /**
  * The forward step a staff member can take from here, if any - from the
- * order's status alone, which is enough for every status except
- * `PENDING_PAYMENT` (see {@see confirmableStatus}, which also looks at how
- * it is being paid).
+ * order's status alone, and nothing else.
  *
  * A mirror of the server's state machine, for choosing a button label.
  * CANCELLED is not a step forward; it has its own control and needs a
  * reason, so it is deliberately absent too.
+ *
+ * `PENDING_PAYMENT -> CONFIRMED` needs no look at how the order is being
+ * paid: a new order is accepted or refused when it arrives, and whether the
+ * transfer landed is a separate decision taken on the Payments screen, before
+ * or after this one (CLAUDE.md section 6, "Order confirmation never waits on
+ * payment"). `PENDING_PAYMENT -> PLACED` is deliberately absent: only a
+ * confirmed payment puts a transfer order in the queue, and the server
+ * refuses that move from this endpoint.
  */
 export function forwardStatus(status: OrderStatus): OrderStatus | undefined {
   switch (status) {
+    case 'PENDING_PAYMENT':
     case 'PLACED':
       return 'CONFIRMED';
     case 'CONFIRMED':
@@ -509,35 +506,6 @@ export function forwardStatus(status: OrderStatus): OrderStatus | undefined {
     default:
       return undefined;
   }
-}
-
-/**
- * The forward step for a button labelled "Xác nhận đơn", which - unlike
- * {@see forwardStatus} - also has to answer for `PENDING_PAYMENT`: confirming
- * the order is a different decision from confirming its payment (CLAUDE.md
- * section 6, "Order confirmation independent of payment confirmation",
- * approved 2026-11-25), so once a customer has reported the transfer
- * (`PROCESSING`), staff may confirm the order itself right away, before
- * anyone has checked the real bank credit.
- *
- * `PAID` counts too. Confirming the money places the order through the
- * outbox, so for a while afterwards the order is still `PENDING_PAYMENT`
- * with its money already verified, and withholding the button there would
- * strand a paid order. An order still `PENDING_PAYMENT` with nothing
- * reported has nothing to confirm yet - this is only ever a hint for the
- * button; the server re-checks the real payment status itself.
- */
-export function confirmableStatus(order: {
-  readonly status: OrderStatus;
-  readonly paymentStatus: PaymentStatus | null;
-}): OrderStatus | undefined {
-  if (order.status === 'PENDING_PAYMENT') {
-    return order.paymentStatus === 'PROCESSING' || order.paymentStatus === 'PAID'
-      ? 'CONFIRMED'
-      : undefined;
-  }
-
-  return forwardStatus(order.status);
 }
 
 /** Whether this order can still be cancelled. The server decides for real. */
