@@ -58,6 +58,20 @@ export const ORDER_STATUS_LABELS: Readonly<Record<OrderStatus, string>> = {
   EXPIRED: 'Hết hạn',
 };
 
+/**
+ * What a button that moves an order TO this status says, as a verb.
+ *
+ * Short on purpose: it sits in a table row and on a bulk bar, where the
+ * detail dialog's "Chuyển sang: Đã xác nhận" would not fit. Only the four
+ * forward steps are here - cancelling has its own control and needs a reason.
+ */
+export const ORDER_ACTION_LABELS: Readonly<Partial<Record<OrderStatus, string>>> = {
+  CONFIRMED: 'Xác nhận',
+  PREPARING: 'Chuẩn bị',
+  READY: 'Sẵn sàng',
+  COMPLETED: 'Hoàn thành',
+};
+
 export const PAYMENT_METHOD_LABELS: Readonly<Record<PaymentMethod, string>> = {
   CASH: 'Tiền mặt',
   BANK_TRANSFER: 'Chuyển khoản',
@@ -491,6 +505,99 @@ export async function transitionOrder(
       ...(reason === undefined ? {} : { reason }),
     }),
   );
+}
+
+/** One order a batch moved. */
+export interface BulkMovedOrder {
+  readonly id: string;
+  readonly code: string;
+  readonly status: OrderStatus;
+}
+
+/** One order a batch refused, and the sentence to show the operator about it. */
+export interface BulkRefusedOrder {
+  readonly id: string;
+  /** Null when the order was not found in this store, so there is no code to show. */
+  readonly code: string | null;
+  /** The API's stable error code; branch on this, never on the message. */
+  readonly errorCode: string;
+  readonly message: string;
+}
+
+export interface BulkTransitionResult {
+  readonly moved: readonly BulkMovedOrder[];
+  readonly failed: readonly BulkRefusedOrder[];
+  readonly counts: OrderStatusCounts;
+}
+
+/**
+ * The most orders one batch may carry - the API's own limit, one page of the
+ * queue. A screen showing more than this must not offer to move them all in
+ * one go; see `MAX_BULK_ORDERS` where the selection is built.
+ */
+export const MAX_BULK_ORDERS = 50;
+
+interface ApiBulkResult {
+  readonly moved: readonly {
+    readonly id: string;
+    readonly order_code: string;
+    readonly status: string;
+  }[];
+  readonly failed: readonly {
+    readonly id: string;
+    readonly order_code: string | null;
+    readonly code: string;
+    readonly message: string;
+  }[];
+  readonly status_counts: Readonly<Record<string, number>>;
+}
+
+/**
+ * Moves several orders to the same status in ONE request.
+ *
+ * One request rather than N calls to {@see transitionOrder}, because the API
+ * limits writes to twenty a minute: confirming the morning's rush one order at
+ * a time would be refused partway through. The server still moves each order
+ * in its own transaction through the same rules, so this is a reporting
+ * convenience, not a shortcut - an order that has moved on since the screen
+ * was drawn comes back in `failed` while the rest still move.
+ *
+ * Resolves even when some or all orders were refused; only a request that was
+ * itself invalid or unauthorised rejects.
+ */
+export async function transitionOrders(
+  orderIds: readonly string[],
+  toStatus: OrderStatus,
+  reason?: string,
+): Promise<BulkTransitionResult> {
+  const result = await api.post<ApiBulkResult>('/admin/orders/status', {
+    order_ids: orderIds,
+    to_status: toStatus,
+    ...(reason === undefined ? {} : { reason }),
+  });
+  const counts: Partial<Record<OrderStatus, number>> = {};
+
+  for (const status of OPEN_ORDER_STATUSES) {
+    const count = result.status_counts[status];
+    if (typeof count === 'number') {
+      counts[status] = count;
+    }
+  }
+
+  return {
+    moved: result.moved.map((order) => ({
+      id: order.id,
+      code: order.order_code,
+      status: toOrderStatus(order.status),
+    })),
+    failed: result.failed.map((order) => ({
+      id: order.id,
+      code: order.order_code,
+      errorCode: order.code,
+      message: order.message,
+    })),
+    counts,
+  };
 }
 
 /**

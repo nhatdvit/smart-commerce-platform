@@ -1526,6 +1526,67 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
 
+  /admin/orders/status:
+    post:
+      operationId: bulkTransitionAdminOrders
+      tags: [Admin - Orders]
+      summary: Move several orders to the same status
+      description: |
+        The same move as `POST /admin/orders/{order}/status`, for the orders an
+        operator ticked on the list. It exists because of the write rate limit
+        (`commerce-write`): confirming twenty waiting orders one request at a
+        time would be refused after the twentieth write of the minute, where
+        this is one write.
+
+        Permission `order.transition` or `kitchen.operate`, exactly as for one
+        order, and then **checked again for every order**: a cook may move a
+        batch to `PREPARING` but cannot complete or cancel one, alone or in a
+        group.
+
+        Each order is moved in its own transaction, under its own row lock,
+        through the same use case as the single endpoint. There is no batch
+        state machine and no shortcut past a rule: `PENDING_PAYMENT → PLACED`
+        is still refused, and a transfer order nobody has reported is still not
+        confirmable by hand.
+
+        The response is **200 even when some orders are refused**. The request
+        is valid; what it asked for happened for some orders and not others,
+        and the answer says which. An order that has moved on since the screen
+        was drawn (a stale screen) is reported under `failed` with
+        `INVALID_STATE_TRANSITION` rather than being dragged somewhere nobody
+        chose, and the other orders in the batch still move. Rolling back the
+        orders that did move would undo work the operator asked for, and that a
+        kitchen may already have started.
+
+        An order of another store is reported as `RESOURCE_NOT_FOUND`, the same
+        answer as for an id that does not exist.
+
+        Only the shape of the request is a 422 and moves nothing: no orders,
+        more than 50, an id that is not a UUID or is repeated, an unknown
+        status, or `CANCELLED` without a `reason`. One reason covers the whole
+        batch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkTransitionOrdersRequest'
+      responses:
+        '200':
+          description: What moved, what did not, and why.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkTransitionOrdersResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
   /admin/customers:
     get:
       operationId: listAdminCustomers
@@ -6085,6 +6146,78 @@ components:
           type: [string, 'null']
           maxLength: 255
           description: Recorded in the status history. Required for `CANCELLED`.
+
+    BulkTransitionOrdersRequest:
+      type: object
+      required: [order_ids, to_status]
+      additionalProperties: false
+      properties:
+        order_ids:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          description: |
+            At most one page of the queue. Each id is checked against the
+            store this request resolved to, never one the client names.
+          items:
+            type: string
+            format: uuid
+        to_status:
+          $ref: '#/components/schemas/OrderStatus'
+        reason:
+          type: [string, 'null']
+          maxLength: 255
+          description: |
+            Recorded in every order's status history. Required for
+            `CANCELLED`, once for the whole batch.
+
+    BulkTransitionOrdersResult:
+      type: object
+      required: [moved, failed, status_counts]
+      properties:
+        moved:
+          type: array
+          description: In the order the ids were sent.
+          items:
+            type: object
+            required: [id, order_code, status]
+            properties:
+              id:
+                type: string
+                format: uuid
+              order_code:
+                type: string
+              status:
+                $ref: '#/components/schemas/OrderStatus'
+        failed:
+          type: array
+          description: |
+            Orders that did not move, with the rule that refused each. The
+            others in the batch are unaffected.
+          items:
+            type: object
+            required: [id, order_code, code, message]
+            properties:
+              id:
+                type: string
+                format: uuid
+              order_code:
+                type: [string, 'null']
+                description: Null when the order was not found in this store.
+              code:
+                $ref: '#/components/schemas/ErrorCode'
+              message:
+                type: string
+                description: A sentence for the operator, in Vietnamese.
+        status_counts:
+          type: object
+          description: |
+            The store's open counts after the batch, as on the order list, so a
+            queue badge is right without a second request.
+          additionalProperties:
+            type: integer
+            minimum: 0
 
     BankTransferInstructions:
       type: object
