@@ -3504,6 +3504,28 @@ body {
   }
 }
 
+/* "Bật thông báo", under a confirmation and at the top of my orders. */
+.push-optin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  background: #fff6e0;
+  border: 1px solid #ffe08a;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--navy);
+}
+.push-optin > span {
+  flex: 1 1 200px;
+}
+.push-optin-error {
+  color: #b3261e;
+}
+
 /*
  * Per-field validation messages in the checkout dialog. The form used to show
  * one toast for any invalid field, which left the customer guessing which.

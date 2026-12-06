@@ -3341,6 +3341,43 @@
                 }
             }
         },
+        "/orders/{order}/push-subscription": {
+            "post": {
+                "operationId": "orders.push-subscription",
+                "summary": "Asks to be told on this device what happens to one's own order",
+                "tags": [
+                    "CustomerOrder"
+                ],
+                "parameters": [
+                    {
+                        "name": "order",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PushSubscriptionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/orders/quote": {
             "post": {
                 "operationId": "orders.quote",
@@ -3744,6 +3781,98 @@
                                 }
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/push/config": {
+            "get": {
+                "operationId": "push.config",
+                "summary": "What a browser needs before it can subscribe. The public key is public",
+                "tags": [
+                    "Push"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "enabled": {
+                                            "type": "boolean"
+                                        },
+                                        "public_key": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "enabled",
+                                        "public_key"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/push/unsubscribe": {
+            "post": {
+                "operationId": "push.unsubscribe",
+                "summary": "Turning notifications off. The endpoint is a long unguessable address\nknown only to the device and this server, so presenting it is enough",
+                "tags": [
+                    "Push"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ForgetPushDeviceRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/admin/push-subscription": {
+            "post": {
+                "operationId": "admin.push-subscription.store",
+                "tags": [
+                    "Push"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PushSubscriptionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
                     }
                 }
             }
@@ -4652,6 +4781,19 @@
                     "type"
                 ],
                 "title": "FlagPaymentRequest"
+            },
+            "ForgetPushDeviceRequest": {
+                "type": "object",
+                "properties": {
+                    "endpoint": {
+                        "type": "string",
+                        "maxLength": 1000
+                    }
+                },
+                "required": [
+                    "endpoint"
+                ],
+                "title": "ForgetPushDeviceRequest"
             },
             "IngredientResource": {
                 "type": "object",
@@ -6077,6 +6219,39 @@
                     "items"
                 ],
                 "title": "PurchaseReceiptResource"
+            },
+            "PushSubscriptionRequest": {
+                "type": "object",
+                "description": "A browser's `PushSubscription`, as `toJSON()` gives it.",
+                "properties": {
+                    "endpoint": {
+                        "type": "string",
+                        "maxLength": 1000
+                    },
+                    "keys": {
+                        "type": "object",
+                        "properties": {
+                            "p256dh": {
+                                "type": "string",
+                                "description": "base64url of a 65-byte P-256 point and of a 16-byte secret.",
+                                "pattern": "^[A-Za-z0-9_-]{87}=?$"
+                            },
+                            "auth": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{22}(==)?$"
+                            }
+                        },
+                        "required": [
+                            "p256dh",
+                            "auth"
+                        ]
+                    }
+                },
+                "required": [
+                    "endpoint",
+                    "keys"
+                ],
+                "title": "PushSubscriptionRequest"
             },
             "QuoteOrderRequest": {
                 "type": "object",

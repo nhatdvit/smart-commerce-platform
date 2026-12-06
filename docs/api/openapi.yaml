@@ -116,6 +116,9 @@ tags:
   - name: Admin - Store
     description: Store settings, receiving bank account and payment methods.
 
+  - name: Notification
+    description: Web Push to the devices of customers and staff.
+
 # Cookie session by default. Operations that are public or use a different
 # mechanism override this with their own `security`.
 security:
@@ -963,6 +966,104 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
 
+  /orders/{order}/push-subscription:
+    post:
+      operationId: subscribeToOrderPush
+      tags: [Notification]
+      summary: Be told on this device what happens to one's own order
+      description: |
+        Authorized like reading the order: the owner's session or the guest
+        order token. The device then hears that the shop accepted the order,
+        that it is ready, or that the shop cancelled it. Registering the same
+        device again refreshes it.
+      security:
+        - sanctumSession: []
+        - guestOrderToken: []
+      parameters:
+        - $ref: '#/components/parameters/OrderPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushSubscription'
+      responses:
+        '204':
+          description: Registered.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Malformed keys, or an endpoint outside the browser vendors' push services.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /push/config:
+    get:
+      operationId: getPushConfig
+      tags: [Notification]
+      summary: Whether the server can send Web Push, and its public key
+      security: []
+      responses:
+        '200':
+          description: The VAPID application server key is null while the feature is off.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, public_key]
+                properties:
+                  enabled:
+                    type: boolean
+                  public_key:
+                    type: [string, 'null']
+
+  /push/unsubscribe:
+    post:
+      operationId: unsubscribePush
+      tags: [Notification]
+      summary: Stop sending to one device
+      description: |
+        The endpoint is an unguessable address held only by the device and the
+        server, so presenting it is the authorization. Removes every
+        registration of that device; unknown endpoints answer the same.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              properties:
+                endpoint:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '204':
+          description: Nothing will be sent to that endpoint.
+        '422':
+          description: No endpoint given.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
   /customer/orders:
     get:
       operationId: listOwnOrders
@@ -1186,6 +1287,45 @@ paths:
   # host mapping, or a verified single-store membership — never from a query
   # parameter. A client asking about a store it does not staff gets 404 or 403,
   # not data. Permission codes are the ones seeded by RolePermissionSeeder.
+
+  /admin/push-subscription:
+    post:
+      operationId: subscribeStaffPush
+      tags: [Notification]
+      summary: Be told on this device about the store's orders
+      description: |
+        Permission `order.read`, scoped to the resolved store, and checked
+        again each time something is sent. The device hears of new orders,
+        reported bank transfers and cancellations by customers.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushSubscription'
+      responses:
+        '204':
+          description: Registered.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: No permission in this store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Malformed keys, or an endpoint outside the browser vendors' push services.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
 
   /admin/orders:
     get:
@@ -3631,6 +3771,25 @@ components:
             $ref: '#/components/schemas/ErrorEnvelope'
 
   schemas:
+    PushSubscription:
+      type: object
+      description: A browser's `PushSubscription`, as its `toJSON()` gives it.
+      required: [endpoint, keys]
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 1000
+          description: Must be an https address of a browser vendor's push service.
+        keys:
+          type: object
+          required: [p256dh, auth]
+          properties:
+            p256dh:
+              type: string
+            auth:
+              type: string
+
 
     Uuid:
       type: string

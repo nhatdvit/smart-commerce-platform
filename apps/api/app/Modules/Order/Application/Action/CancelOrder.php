@@ -106,6 +106,8 @@ final readonly class CancelOrder
                 'to' => $saved->status->value,
                 'actor_id' => $actorId,
                 'reason' => $reason,
+                // The shop is the one to tell about this cancellation.
+                'by_customer' => true,
             ]));
 
             return $saved;

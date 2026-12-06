@@ -112,6 +112,7 @@ final readonly class TransitionOrder
                 'to' => $saved->status->value,
                 'actor_id' => $actorId,
                 'reason' => $reason,
+                'fulfillment_type' => $saved->fulfillmentType->value,
             ]));
 
             return $saved;

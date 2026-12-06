@@ -65,6 +65,11 @@ AddType application/manifest+json .webmanifest
     <FilesMatch "\.html$">
         Header always set Cache-Control "no-cache"
     </FilesMatch>
+
+    # A service worker that is cached keeps showing last month's behaviour.
+    <FilesMatch "^sw\.js$">
+        Header always set Cache-Control "no-cache"
+    </FilesMatch>
 </IfModule>
 
 <IfModule mod_expires.c>

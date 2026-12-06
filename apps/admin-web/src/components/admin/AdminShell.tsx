@@ -19,7 +19,9 @@ import {
   IconStorefront,
 } from './icons';
 import { NAV_GROUPS, isCurrentRoute, navLabelFor } from './nav';
+import { PushBanner } from './PushBanner';
 import { SignInPanel } from './SignInPanel';
+import { useStaffPush } from './use-staff-push';
 
 /** Where the collapsed/expanded choice is remembered. */
 const NAV_STATE_KEY = 'scp.admin.nav';
@@ -37,6 +39,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
     useAdminData();
   const pathname = usePathname();
   const identity = useIdentity();
+  const push = useStaffPush(session === 'signed-in', notify);
 
   /*
    * A collapsed sidebar is a preference, so it outlives the page: a counter
@@ -279,6 +282,26 @@ export function AdminShell({ children }: { children: ReactNode }) {
                         <span className="account-role">{ROLE_LABELS[identity.role]}</span>
                       )}
                     </div>
+                    {push.state === 'on' || push.state === 'off' ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="account-item"
+                        disabled={push.busy}
+                        onClick={() => {
+                          setAccountOpen(false);
+                          if (push.state === 'on') {
+                            void push
+                              .disable()
+                              .then(() => notify('Đã tắt thông báo trên thiết bị này.'));
+                          } else {
+                            push.enable();
+                          }
+                        }}
+                      >
+                        {push.state === 'on' ? 'Tắt thông báo' : 'Bật thông báo'}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       role="menuitem"
@@ -288,7 +311,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
                         // The next operator must not be greeted by this
                         // one’s name, nor inherit what they could see.
                         forgetIdentity();
-                        signOut();
+                        // While the session still stands: this device stops hearing
+                        // about the store before anyone else picks it up.
+                        void push.disable().finally(signOut);
                       }}
                     >
                       Đăng xuất
@@ -299,7 +324,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
             </div>
           </header>
 
-          <main>{children}</main>
+          <main>
+            <PushBanner push={push} />
+            {children}
+          </main>
         </div>
       </div>
 

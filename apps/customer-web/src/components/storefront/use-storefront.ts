@@ -29,6 +29,7 @@ import {
   createOrder,
   newIdempotencyKey,
 } from '@/lib/order-api';
+import { turnOffPush } from '@/lib/push-api';
 import { useCoupon } from './use-coupon';
 
 /**
@@ -495,7 +496,9 @@ export function useStorefront() {
   );
 
   const logout = useCallback(() => {
-    logoutCustomer()
+    // A shared phone must not go on hearing about the previous person's orders.
+    turnOffPush()
+      .then(() => logoutCustomer())
       .catch(() => undefined)
       .finally(() => {
         setCurrentCustomer(null);

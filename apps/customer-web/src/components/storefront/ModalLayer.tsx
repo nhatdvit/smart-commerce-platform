@@ -11,6 +11,7 @@ import { ORDER_STATUS_LABELS } from '@/lib/order-status-labels';
 import { IconBag, IconCheckCircle, IconGift, IconLogout, IconShield, IconUser } from './icons';
 import { ProductDialog } from './ProductDialog';
 import { BankTransferPanel, CopyButton, TransferReportForm } from './payment-widgets';
+import { PushOptIn } from './PushOptIn';
 import { CartTotalsRows } from './CartContents';
 import type { CartTotals, ModalView } from './use-storefront';
 
@@ -486,6 +487,10 @@ function OrderConfirmed({ confirmation, onClose, onToast }: OrderConfirmedProps)
       </header>
 
       <div className="confirm-body">
+        <PushOptIn
+          orders={[{ id: confirmation.orderId, guestOrderToken: confirmation.guestOrderToken }]}
+        />
+
         {bankTransfer === null ? null : (
           <section className="confirm-section">
             <h4>Thanh toán chuyển khoản</h4>

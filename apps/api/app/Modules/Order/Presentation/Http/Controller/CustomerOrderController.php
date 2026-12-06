@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Order\Presentation\Http\Controller;
 
+use App\Modules\Notification\Application\Action\RegisterPushDevice;
+use App\Modules\Notification\Presentation\Http\Request\PushSubscriptionRequest;
 use App\Modules\Order\Application\Action\CancelOrder;
 use App\Modules\Order\Application\Action\CreateOrder;
 use App\Modules\Order\Application\ComposeOrderView;
@@ -26,6 +28,7 @@ use App\Shared\Presentation\Http\Controllers\Controller;
 use App\Shared\Presentation\Http\ErrorCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use RuntimeException;
 
 /**
@@ -198,6 +201,22 @@ final class CustomerOrderController extends Controller
         );
 
         return (new OrderResource($this->view->forOrder($storeId, $cancelled)))->response();
+    }
+
+    /** Asks to be told on this device what happens to one's own order. */
+    public function subscribePush(
+        string $order,
+        PushSubscriptionRequest $request,
+        StoreContext $storeContext,
+        RegisterPushDevice $register,
+    ): Response {
+        $storeId = $storeContext->require()->id;
+        // The same proof of ownership as reading the order.
+        $this->findAuthorized($order, $request, $storeId);
+
+        $register->forOrder($storeId, $order, $request->endpoint(), $request->publicKey(), $request->authToken());
+
+        return new Response(status: 204);
     }
 
     private function authenticatedCustomerId(Request $request): ?string
