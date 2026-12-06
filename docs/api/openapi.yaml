@@ -307,6 +307,33 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /store:
+    get:
+      operationId: getCurrentStore
+      tags: [Store]
+      summary: This store's public details and contact channels
+      description: |
+        Name, phone, email, address and the social accounts the shop answers
+        on, for the storefront footer. Public: a shop's phone number and
+        address are what it paints on its window.
+
+        The store is resolved from the host (or the single-store default),
+        never from a parameter, so a storefront never learns a store id. Every
+        key is always present, `null` when the owner has not set it. Each
+        `social.*_url` is an absolute http(s) URL or null - enforced by the
+        request validation and by a database CHECK - so a client may use one as
+        an `href`.
+      security: []
+      responses:
+        '200':
+          description: The store's profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreProfile'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /categories:
     get:
       operationId: listCategories
@@ -1843,6 +1870,67 @@ paths:
                     examples: ['Asia/Ho_Chi_Minh']
         '401':
           $ref: '#/components/responses/Unauthenticated'
+
+  /admin/store/profile:
+    get:
+      operationId: getAdminStoreProfile
+      tags: [Admin - Store]
+      summary: The shop's contact details, for the settings form
+      description: |
+        Permission `store.read`. The same fields `GET /store` shows the public,
+        plus `updated_at`.
+      responses:
+        '200':
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreProfile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+    put:
+      operationId: updateAdminStoreProfile
+      tags: [Admin - Store]
+      summary: Replace the shop's contact details
+      description: |
+        Permission `store.update` (owner and super administrator; a manager may
+        read but not change). A whole replacement, not a patch: a field sent as
+        `null` or blank is cleared, and a field left out is cleared too.
+
+        Links must be absolute `http://` or `https://` URLs. Audited as
+        `store.profile.update` with before/after for the fields that actually
+        changed; saving an identical profile writes no audit row.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone: { type: [string, 'null'], maxLength: 20 }
+                email: { type: [string, 'null'], format: email, maxLength: 254 }
+                address: { type: [string, 'null'], maxLength: 500 }
+                address_note: { type: [string, 'null'], maxLength: 500 }
+                facebook_url: { type: [string, 'null'], format: uri, maxLength: 255 }
+                zalo_url: { type: [string, 'null'], format: uri, maxLength: 255 }
+                tiktok_url: { type: [string, 'null'], format: uri, maxLength: 255 }
+                instagram_url: { type: [string, 'null'], format: uri, maxLength: 255 }
+                youtube_url: { type: [string, 'null'], format: uri, maxLength: 255 }
+      responses:
+        '200':
+          description: The saved profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreProfile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 
   /admin/known-banks:
     get:
@@ -4098,6 +4186,41 @@ components:
           type: boolean
           description: Server-evaluated, in store-local time. Authoritative.
 
+    StoreProfile:
+      type: object
+      required: [id, name, slug, timezone, phone, email, address, address_note, social]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        slug:
+          type: string
+        timezone:
+          type: string
+        phone:
+          type: [string, 'null']
+        email:
+          type: [string, 'null']
+        address:
+          type: [string, 'null']
+        address_note:
+          type: [string, 'null']
+          description: How to find the place once on the street. Plain text, never a link.
+        social:
+          type: object
+          required: [facebook_url, zalo_url, tiktok_url, instagram_url, youtube_url]
+          properties:
+            facebook_url: { type: [string, 'null'], format: uri }
+            zalo_url: { type: [string, 'null'], format: uri }
+            tiktok_url: { type: [string, 'null'], format: uri }
+            instagram_url: { type: [string, 'null'], format: uri }
+            youtube_url: { type: [string, 'null'], format: uri }
+        updated_at:
+          type: string
+          format: date-time
+          description: Admin read only.
+
     StoreHours:
       type: object
       required: [day_of_week, is_closed]
@@ -5841,6 +5964,12 @@ components:
         unit_count:
           type: integer
           description: Units across every line — what the kitchen actually makes.
+        note:
+          type: [string, 'null']
+          description: |
+            What the customer asked for at checkout ("không rau, ít đường").
+            On the summary and not only the detail because it changes how the
+            dish is made, so the counter reads it on the row it works from.
         items:
           type: array
           description: |

@@ -111,6 +111,13 @@ function QueueRow({
         <br />
         {itemsSummary(order.items)}
       </div>
+      {/* On the row, not only in the detail below: a note changes how the
+          dish is made, and the counter picks orders up from this list. */}
+      {order.note === null ? null : (
+        <div className="order-row-note">
+          <strong>Ghi chú:</strong> {order.note}
+        </div>
+      )}
       <div className="order-row-foot">
         <span className="price">{money(order.total)}</span>
         <span className={order.paymentStatus === 'PAID' ? 'tag tag-green' : 'tag'}>

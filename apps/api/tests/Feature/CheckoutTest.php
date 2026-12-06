@@ -111,6 +111,51 @@ it('places a cash order as PLACED, with a payment pending cash', function (): vo
         ->and($response->json('guest_order_token'))->toBeString()->not->toBeEmpty();
 });
 
+it('stores the order note the customer typed, and reads it back', function (): void {
+    [$storeId, $itemId] = readyStore();
+
+    $response = $this->withHeaders(CHECKOUT_HEADERS)
+        ->withHeader('Idempotency-Key', idempotencyKey())
+        ->postJson('/api/v1/orders', checkoutPayload($itemId, [
+            'note' => "Không rau thơm, ít đường.\nGiao trước 7h sáng.",
+        ]))
+        ->assertCreated()
+        ->assertJsonPath('order.note', "Không rau thơm, ít đường.\nGiao trước 7h sáng.");
+
+    // Persisted, not merely echoed: the kitchen reads it from the row.
+    expect(Order::query()->where('store_id', $storeId)->value('note'))
+        ->toBe("Không rau thơm, ít đường.\nGiao trước 7h sáng.");
+
+    // And on the read a customer comes back to afterwards.
+    $this->getJson('/api/v1/orders/'.$response->json('order.id'), [
+        'X-Guest-Order-Token' => $response->json('guest_order_token'),
+    ])
+        ->assertOk()
+        ->assertJsonPath('note', "Không rau thơm, ít đường.\nGiao trước 7h sáng.");
+});
+
+it('stores no note when the customer leaves the box blank', function (): void {
+    [$storeId, $itemId] = readyStore();
+
+    $this->withHeaders(CHECKOUT_HEADERS)
+        ->withHeader('Idempotency-Key', idempotencyKey())
+        ->postJson('/api/v1/orders', checkoutPayload($itemId, ['note' => '   ']))
+        ->assertCreated()
+        ->assertJsonPath('order.note', null);
+
+    expect(Order::query()->where('store_id', $storeId)->value('note'))->toBeNull();
+});
+
+it('refuses an order note longer than the column holds', function (): void {
+    [, $itemId] = readyStore();
+
+    $this->withHeaders(CHECKOUT_HEADERS)
+        ->withHeader('Idempotency-Key', idempotencyKey())
+        ->postJson('/api/v1/orders', checkoutPayload($itemId, ['note' => str_repeat('a', 501)]))
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'VALIDATION_FAILED');
+});
+
 it('places a bank-transfer order as PENDING_PAYMENT, with a real VietQR attached', function (): void {
     $store = Store::factory()->create();
     config(['commerce.default_store_slug' => $store->slug]);

@@ -1199,6 +1199,57 @@ main {
   margin: 15px 0 0;
 }
 
+/*
+ * "Thông tin cửa hàng": one panel, three fieldsets (contact, address, social).
+ * A disabled fieldset is how a read-only role sees the same form with every
+ * box locked, so the greyed state below is styled once for all of them.
+ */
+.store-profile {
+  max-width: 820px;
+}
+.store-profile fieldset {
+  border: 0;
+  margin: 0 0 22px;
+  padding: 0;
+  min-width: 0;
+}
+.store-profile legend {
+  padding: 0 0 4px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--navy);
+}
+.store-profile fieldset:disabled input {
+  background: #f6f7f9;
+  color: var(--muted);
+}
+.store-profile-lock {
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: var(--yellow2);
+  color: #7a4e00;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.store-profile-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.store-profile-foot small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.store-profile-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .field-error,
 .field-hint {
   display: block;
@@ -2074,6 +2125,24 @@ main {
   font-size: 11px;
   margin-top: 5px;
   line-height: 1.5;
+}
+/* The customer's own words, on the queue row. Deliberately louder than
+   .order-row-sub above: it is the one thing on the row that changes what the
+   kitchen does, so it must not read as more grey metadata. `pre-wrap` keeps
+   the line breaks they typed. */
+.order-row-note {
+  margin-top: 7px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: var(--yellow2);
+  color: #7a4e00;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.order-row-note strong {
+  font-weight: 800;
 }
 .order-row-foot {
   display: flex;

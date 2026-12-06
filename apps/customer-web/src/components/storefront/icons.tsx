@@ -451,6 +451,25 @@ export function IconMapPin({ size }: IconProps) {
   );
 }
 
+/** The footer's phone line. */
+export function IconPhone({ size }: IconProps) {
+  return (
+    <Icon size={size}>
+      <path d="M5 4h3.2l1.6 4-2 1.3a11 11 0 0 0 5 5l1.3-2 4 1.6V17a2 2 0 0 1-2 2A14 14 0 0 1 3 6a2 2 0 0 1 2-2Z" />
+    </Icon>
+  );
+}
+
+/** The footer's email line. */
+export function IconMail({ size }: IconProps) {
+  return (
+    <Icon size={size}>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m4 7 8 6 8-6" />
+    </Icon>
+  );
+}
+
 /** "Mã giảm giá của tôi" - a coupon, distinct from the ticket icon used for promotions. */
 export function IconTag({ size }: IconProps) {
   return (

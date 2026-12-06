@@ -3012,6 +3012,62 @@
                 }
             }
         },
+        "/admin/store/profile": {
+            "get": {
+                "operationId": "admin.store.profile.show",
+                "tags": [
+                    "AdminStoreProfile"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`StoreProfileResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StoreProfileResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "put": {
+                "operationId": "admin.store.profile.update",
+                "tags": [
+                    "AdminStoreProfile"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateStoreProfileRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`StoreProfileResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StoreProfileResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/customer/loyalty": {
             "get": {
                 "operationId": "customer.loyalty.show",
@@ -3778,6 +3834,26 @@
                                     "required": [
                                         "items"
                                     ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/store": {
+            "get": {
+                "operationId": "store.show",
+                "tags": [
+                    "PublicStore"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`StoreProfileResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StoreProfileResource"
                                 }
                             }
                         }
@@ -7166,6 +7242,148 @@
                 ],
                 "title": "StoreBankAccountResource"
             },
+            "StoreProfileResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            []
+                        ]
+                    },
+                    "name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            []
+                        ]
+                    },
+                    "slug": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            []
+                        ]
+                    },
+                    "timezone": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            []
+                        ]
+                    },
+                    "phone": {
+                        "anyOf": [
+                            {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            []
+                        ]
+                    },
+                    "email": {
+                        "anyOf": [
+                            {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            []
+                        ]
+                    },
+                    "address": {
+                        "anyOf": [
+                            {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            []
+                        ]
+                    },
+                    "address_note": {
+                        "anyOf": [
+                            {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            []
+                        ]
+                    },
+                    "social": {
+                        "anyOf": [
+                            {
+                                "type": "object",
+                                "description": "Absolute http(s) URLs or null, guaranteed by a CHECK constraint\nas well as by the Form Request, so a client may use one as an\nhref directly (see the migration's own note).",
+                                "properties": {
+                                    "facebook_url": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "zalo_url": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "tiktok_url": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "instagram_url": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "youtube_url": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "facebook_url",
+                                    "zalo_url",
+                                    "tiktok_url",
+                                    "instagram_url",
+                                    "youtube_url"
+                                ]
+                            },
+                            []
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "slug",
+                    "timezone",
+                    "phone",
+                    "email",
+                    "address",
+                    "address_note",
+                    "social"
+                ],
+                "additionalProperties": [],
+                "title": "StoreProfileResource"
+            },
             "TransitionOrderRequest": {
                 "type": "object",
                 "description": "Validates `TransitionOrderRequest`: where this order is going, and why.\n\nThe target status is explicit rather than a \"next\" command. Two staff\nmembers tapping at once would both mean something different by \"next\", and\nthe second tap would move the order one step further than anyone intended.\nSending the status the operator saw turns that race into a 409 they can see\n(CLAUDE.md section 6).\n\nWhether the move is legal at all is the state machine's answer, not this\none. A Form Request can only say the field is a known status.",
@@ -7320,6 +7538,82 @@
                     "name"
                 ],
                 "title": "UpdateProfileRequest"
+            },
+            "UpdateStoreProfileRequest": {
+                "type": "object",
+                "description": "The shop's public contact details.\n\nEvery field is `nullable` and none is `sometimes`: this is a whole\nreplacement, so a key the client leaves out clears that channel. The form\nsends all nine boxes, which is the only client there is.\n\nThe five links are validated as absolute http(s) URLs. The protocols are\nnamed explicitly rather than left to a bare `url`, which accepts every\nscheme the validator recognises, and these values are rendered as an `href`\nby the storefront. The database repeats the scheme check as a CHECK\nconstraint, so the guarantee does not depend on this class being the only\nwriter.",
+                "properties": {
+                    "phone": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 20
+                    },
+                    "email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "email",
+                        "maxLength": 254
+                    },
+                    "address": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 500
+                    },
+                    "address_note": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 500
+                    },
+                    "facebook_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri",
+                        "maxLength": 255
+                    },
+                    "zalo_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri",
+                        "maxLength": 255
+                    },
+                    "tiktok_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri",
+                        "maxLength": 255
+                    },
+                    "instagram_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri",
+                        "maxLength": 255
+                    },
+                    "youtube_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri",
+                        "maxLength": 255
+                    }
+                },
+                "title": "UpdateStoreProfileRequest"
             },
             "UploadProductImageRequest": {
                 "type": "object",
