@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Modules\Order\Domain\Enum\OrderStatus;
 use App\Modules\Order\Infrastructure\Persistence\Model\OrderStatusChange;
+use App\Modules\Payment\Application\Contract\ReactsToConfirmedPayment;
 use App\Modules\Payment\Domain\Enum\PaymentMethod;
 use App\Modules\Payment\Infrastructure\Persistence\Model\Payment;
 use App\Shared\Application\Outbox\OutboxMessage;
@@ -13,7 +14,7 @@ use App\Shared\Infrastructure\Persistence\Model\OutboxEvent;
 use Database\Seeders\RolePermissionSeeder;
 
 /*
- * The one place `payment.confirmed` actually does something: it is what
+ * Confirming a payment is what
  * finally places an order a customer paid for by bank transfer, since
  * TransitionOrder's own HTTP-facing guard refuses to make that exact move by
  * hand (see AdminOrderTest's "will not place an order awaiting a transfer by
@@ -27,7 +28,7 @@ beforeEach(function (): void {
     $this->seed(RolePermissionSeeder::class);
 });
 
-it('places an order once its bank transfer is confirmed', function (): void {
+it('places an order as soon as its bank transfer is confirmed, without waiting for cron', function (): void {
     [$store, $manager] = storeWithStaff();
     $order = orderInStore($store->id, OrderStatus::PendingPayment, method: PaymentMethod::BankTransfer);
     $payment = Payment::query()->where('order_id', $order->id)->sole();
@@ -40,12 +41,8 @@ it('places an order once its bank transfer is confirmed', function (): void {
         )
         ->assertOk();
 
-    // Confirming only records the fact and queues the event; nothing about
-    // the order moves until the outbox actually publishes it.
-    expect($order->refresh()->status)->toBe(OrderStatus::PendingPayment);
-
-    (new DispatchPendingOutboxEvents)();
-
+    // No outbox dispatch: this is what the customer sees on a server whose
+    // cron has not ticked yet.
     expect($order->refresh()->status)->toBe(OrderStatus::Placed)
         ->and($order->placed_at)->not->toBeNull()
         ->and(
@@ -54,6 +51,31 @@ it('places an order once its bank transfer is confirmed', function (): void {
                 ->where('to_status', 'PLACED')
                 ->exists(),
         )->toBeTrue();
+});
+
+it('still places the order from the outbox when the immediate step did not happen', function (): void {
+    [$store, $manager] = storeWithStaff();
+    $order = orderInStore($store->id, OrderStatus::PendingPayment, method: PaymentMethod::BankTransfer);
+    $payment = Payment::query()->where('order_id', $order->id)->sole();
+
+    app()->instance(ReactsToConfirmedPayment::class, new class implements ReactsToConfirmedPayment
+    {
+        public function paymentConfirmed(string $storeId, string $orderId): void {}
+    });
+
+    $this->actingAs($manager, 'sanctum')
+        ->postJson(
+            "/api/v1/admin/payments/{$payment->id}/confirm",
+            ['amount' => (string) $payment->amount],
+            ['Idempotency-Key' => 'confirm-advance-fallback'],
+        )
+        ->assertOk();
+
+    expect($order->refresh()->status)->toBe(OrderStatus::PendingPayment);
+
+    (new DispatchPendingOutboxEvents)();
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Placed);
 });
 
 it('leaves a cash order alone: it is already past PENDING_PAYMENT', function (): void {

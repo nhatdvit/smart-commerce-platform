@@ -13,6 +13,7 @@ use App\Modules\Order\Infrastructure\Persistence\EloquentCustomerDirectory;
 use App\Modules\Order\Infrastructure\Persistence\EloquentOrderRepository;
 use App\Modules\Order\Infrastructure\Persistence\EloquentSalesTotalsProvider;
 use App\Modules\Order\Presentation\Policy\OrderPolicy;
+use App\Modules\Payment\Application\Contract\ReactsToConfirmedPayment;
 use App\Shared\Infrastructure\Outbox\OutboxEventPublished;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -40,15 +41,18 @@ final class OrderServiceProvider extends ServiceProvider
         // The module's exported reporting read model. Reporting binds to the
         // interface; nothing outside Order reads `orders` or `order_items`.
         $this->app->singleton(ProvidesSalesTotals::class, EloquentSalesTotalsProvider::class);
+
+        // Payment's hook for moving a paid order on without waiting for cron.
+        $this->app->bind(ReactsToConfirmedPayment::class, AdvanceOrderOnPaymentConfirmed::class);
     }
 
     public function boot(): void
     {
         Gate::policy(Order::class, OrderPolicy::class);
 
-        // The only consumer of the outbox today: Order reacts to Payment's
-        // `payment.confirmed` without depending on the Payment module itself
-        // (CLAUDE.md section 3) - see AdvanceOrderOnPaymentConfirmed.
+        // The durable fallback for the binding above: Order reacts to
+        // `payment.confirmed` again from the outbox - see
+        // AdvanceOrderOnPaymentConfirmed.
         Event::listen(OutboxEventPublished::class, AdvanceOrderOnPaymentConfirmed::class);
     }
 }
