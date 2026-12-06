@@ -1677,6 +1677,173 @@
                 }
             }
         },
+        "/admin/orders/status": {
+            "post": {
+                "operationId": "admin.orders.bulk-status",
+                "description": "This exists because of the write rate limit, not to save typing: a\ncounter confirming the morning's twenty orders one request at a time\nwould be refused after the first twenty writes of the minute\n(`commerce-write`, AppServiceProvider). One request, one write against\nthat limit, twenty answers.\n\nEach order still moves in its own transaction, under its own row lock,\nthrough the same use case the single-order endpoint calls: there is no\nbatch state machine and no batch shortcut past the rules. What a batch\nchanges is only the reporting - an order that has moved on since the\nscreen was drawn, or one this role may not move, comes back in `failed`\nwith the reason, while the rest of the batch still happens. Failing all\ntwenty because the nineteenth was already confirmed would be the\nunhelpful answer, and rolling the other nineteen back would undo work\nthe operator asked for and the kitchen may already have started.\n\nThe response is deliberately not a list of full orders: the screen\nre-reads its page afterwards anyway, and a batch of fifty order\nresources is a payload nobody looks at.",
+                "summary": "Moves a batch of orders to the same status, and reports on each one",
+                "tags": [
+                    "AdminOrder"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BulkTransitionOrdersRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "moved": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "order_code": {
+                                                        "type": "string"
+                                                    },
+                                                    "status": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "PENDING_PAYMENT",
+                                                            "PLACED",
+                                                            "CONFIRMED",
+                                                            "PREPARING",
+                                                            "READY",
+                                                            "COMPLETED",
+                                                            "CANCELLED",
+                                                            "EXPIRED"
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "order_code",
+                                                    "status"
+                                                ]
+                                            }
+                                        },
+                                        "failed": {
+                                            "type": "array",
+                                            "items": {
+                                                "anyOf": [
+                                                    {
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "order_code": {
+                                                                        "type": "null"
+                                                                    },
+                                                                    "code": {
+                                                                        "type": "string",
+                                                                        "const": "RESOURCE_NOT_FOUND"
+                                                                    },
+                                                                    "message": {
+                                                                        "type": "string",
+                                                                        "const": "Không tìm thấy đơn hàng."
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "id",
+                                                                    "order_code",
+                                                                    "code",
+                                                                    "message"
+                                                                ]
+                                                            },
+                                                            {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "order_code": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "code": {
+                                                                        "type": "string",
+                                                                        "const": "FORBIDDEN"
+                                                                    },
+                                                                    "message": {
+                                                                        "type": "string",
+                                                                        "const": "Bạn không có quyền chuyển đơn này sang trạng thái đó."
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "id",
+                                                                    "order_code",
+                                                                    "code",
+                                                                    "message"
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "order_code": {
+                                                                "type": "string"
+                                                            },
+                                                            "code": {
+                                                                "type": "string"
+                                                            },
+                                                            "message": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "order_code",
+                                                            "code",
+                                                            "message"
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        "status_counts": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "integer"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "moved",
+                                        "failed",
+                                        "status_counts"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/admin/payments": {
             "get": {
                 "operationId": "admin.payments.index",
@@ -4201,6 +4368,48 @@
                     "events"
                 ],
                 "title": "AdminPaymentResource"
+            },
+            "BulkTransitionOrdersRequest": {
+                "type": "object",
+                "description": "Validates a batch of orders being moved to the same status.\n\nOne target status for the whole batch, never \"next\" per order: the operator\nticked a set of rows that all read the same on screen and pressed one\nbutton, so what they meant is one named destination. An order that has\nmoved on since the screen was drawn is reported back as a per-order\nconflict rather than being dragged somewhere nobody chose - the same\nreasoning {@see TransitionOrderRequest} records for the single-order\nendpoint.\n\nWhether any of the moves is legal is the state machine's answer. A Form\nRequest can only say the ids look like ids and the status is a known one.",
+                "properties": {
+                    "order_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "uniqueItems": true
+                    },
+                    "to_status": {
+                        "type": "string",
+                        "enum": [
+                            "PENDING_PAYMENT",
+                            "PLACED",
+                            "CONFIRMED",
+                            "PREPARING",
+                            "READY",
+                            "COMPLETED",
+                            "CANCELLED",
+                            "EXPIRED"
+                        ]
+                    },
+                    "reason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "A cancellation says why, and here the rule is worth stating up\nfront rather than leaving to the use case: without it a batch\nof twelve would come back as twelve identical refusals instead\nof one \"say why\".",
+                        "maxLength": 255
+                    }
+                },
+                "required": [
+                    "order_ids",
+                    "to_status"
+                ],
+                "title": "BulkTransitionOrdersRequest"
             },
             "CancelOrderRequest": {
                 "type": "object",

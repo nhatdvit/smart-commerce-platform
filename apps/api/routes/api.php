@@ -317,6 +317,20 @@ Route::middleware(['auth:sanctum', 'store.resolve'])
             ->name('orders.status');
 
         /*
+         * The same move for a set of orders the operator ticked on the list.
+         *
+         * Its own route rather than a flag on the one above, because the
+         * reason it exists is the write rate limit: twenty confirmations in a
+         * row is twenty writes and the limit is twenty a minute. The guard is
+         * identical - every order is authorized and moved one at a time
+         * inside, so a cook can no more complete an order in a batch than
+         * alone. Never matched by the route above: `status` is not a UUID.
+         */
+        Route::post('/orders/status', [AdminOrderController::class, 'bulkTransition'])
+            ->middleware(['store.can:order.transition|kitchen.operate', 'throttle:commerce-write'])
+            ->name('orders.bulk-status');
+
+        /*
          * The guest-customer directory: orders grouped by contact phone.
          * Same `order.read` grant as the queue above - there is no dedicated
          * Customer module yet to give this a permission of its own.
