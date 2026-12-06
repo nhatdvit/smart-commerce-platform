@@ -365,17 +365,27 @@ jobs:
 
       - name: Deploy scripts parse
         run: |
-          bash -n infra/deploy/deploy.sh
-          bash -n infra/scripts/bootstrap-dev.sh
-          bash -n infra/scripts/db-backup.sh
-          bash -n infra/scripts/export-openapi.sh
-          bash -n infra/mariadb-init/01-test-database.sh
+          # Every script under these directories, by glob: a new one is part of
+          # a deploy the moment it exists, and naming them one at a time is how
+          # one gets left out.
+          for script in infra/deploy/*.sh infra/scripts/*.sh infra/mariadb-init/*.sh; do
+            bash -n "$script"
+          done
           php -l infra/deploy/api-index.php
 
       - name: shellcheck
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
-          shellcheck infra/deploy/deploy.sh infra/scripts/*.sh infra/mariadb-init/*.sh
+          shellcheck infra/deploy/*.sh infra/scripts/*.sh infra/mariadb-init/*.sh
+
+      - name: actionlint
+        run: |
+          # deploy.yml cannot be tried out before it is merged, because
+          # workflow_run only fires for workflows already on the default
+          # branch. Static checking is the only review it gets before it is
+          # live, so it is not optional here.
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          ./actionlint -color
 
   # ==================================================================== GATE
   # One required check for branch protection.

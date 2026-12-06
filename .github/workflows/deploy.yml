@@ -1,0 +1,233 @@
+# Release to production, started by a green CI run on main and held until a
+# person approves it.
+#
+# Two rules from CLAUDE.md shape this file, and both survive the automation:
+#
+#   section 13  a production deploy needs explicit approval. The `production`
+#               environment's required reviewer is that approval, recorded by
+#               GitHub rather than asserted in a commit message. Nothing here
+#               reaches the account until someone clicks Approve.
+#   section 9   migrations are an explicit, reviewed step. They are not in this
+#               workflow at all - see migrate.yml - so a release can never
+#               surprise the database, and a rollback never has to undo one.
+#
+# The order of operations is chosen so a failure costs as little as possible:
+# the frontends are built before anything remote is touched, the API is
+# released and proved healthy before the document root is synchronised, and a
+# health check that fails puts the previous release back.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit SHA to release
+        required: false
+        default: main
+
+# One release at a time, and never cancel one in flight: a job cancelled
+# between `composer install` and the symlink switch leaves a half-built release
+# directory behind, and a cancelled rsync a half-synchronised document root.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Release to production
+    # workflow_run fires on every conclusion, failure and cancelled included,
+    # so this is the gate that makes a red CI run release nothing.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ vars.DEPLOY_SITE_URL }}
+
+    env:
+      NODE_VERSION: '22.12.0'
+      PNPM_VERSION: '10.34.9'
+      # The storefront, the dashboard and the API share one hostname today, so
+      # the dashboard lives under a sub-path that has to be baked into its
+      # build (infra/deploy/README.md).
+      WEB_MODE: ${{ vars.DEPLOY_WEB_MODE || 'single' }}
+      WEB_BASE_PATH: ${{ vars.DEPLOY_ADMIN_BASE_PATH || '/admin' }}
+      SITE_URL: ${{ vars.DEPLOY_SITE_URL }}
+
+    steps:
+      - name: Work out what to release
+        id: target
+        env:
+          CI_SHA: ${{ github.event.workflow_run.head_sha }}
+          DISPATCH_REF: ${{ inputs.ref }}
+        run: |
+          # The exact commit that passed CI, not whatever main points at by
+          # now: another merge can land while this job waits for approval, and
+          # that commit has been approved by nobody.
+          if [ -n "$CI_SHA" ]; then
+            REF="$CI_SHA"
+          else
+            REF="${DISPATCH_REF:-main}"
+          fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "releasing $REF"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.ref }}
+
+      - name: Refuse a commit that main has moved past
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          REF: ${{ steps.target.outputs.ref }}
+        run: |
+          # Two merges landing close together produce two of these runs, and
+          # they are approved and finish in whatever order they are approved
+          # in. Releasing the older one afterwards would quietly move
+          # production backwards, so it stops here instead; the newer commit
+          # has a run of its own and releases itself.
+          git fetch --depth 1 origin main
+          TIP="$(git rev-parse FETCH_HEAD)"
+          if [ "$TIP" != "$REF" ]; then
+            echo "::error::main is at $TIP now, not $REF - releasing this would undo it"
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the frontends
+        env:
+          # Only the dashboard reads it; the storefront's config does not.
+          # It is in turbo.json's globalEnv, so it is part of the cache key and
+          # a cached build made without it cannot be reused here.
+          NEXT_BASE_PATH: ${{ env.WEB_MODE == 'single' && env.WEB_BASE_PATH || '' }}
+        run: |
+          # Before any remote change, so a broken build costs nothing: the
+          # account carries on serving the release it served a minute ago.
+          pnpm build
+          for app in customer-web admin-web; do
+            test -f "apps/$app/out/index.html" ||
+              { echo "::error::apps/$app/out/index.html missing: was output: 'export' dropped?"; exit 1; }
+          done
+
+      - name: Connect to the account
+        uses: ./.github/actions/ssh-to-account
+        with:
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          known-hosts: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          host: ${{ secrets.DEPLOY_SSH_HOST }}
+          user: ${{ secrets.DEPLOY_SSH_USER }}
+          port: ${{ secrets.DEPLOY_SSH_PORT }}
+
+      - name: Note the release that is live now
+        id: previous
+        run: |
+          # Captured before the switch, so the rollback step has somewhere to
+          # go back to.
+          PREVIOUS="$(ssh production 'readlink ~/apps/smart-commerce/current || true')"
+          echo "release=$PREVIOUS" >> "$GITHUB_OUTPUT"
+          echo "currently live: ${PREVIOUS:-nothing}"
+
+      - name: Release the API
+        env:
+          REF: ${{ steps.target.outputs.ref }}
+        run: infra/deploy/deploy.sh production --ref "$REF"
+
+      - name: The API is serving the new release
+        run: |
+          if [ -z "$SITE_URL" ]; then
+            echo "::error::the DEPLOY_SITE_URL variable is not set - see infra/deploy/README.md"
+            exit 1
+          fi
+
+          # Readiness, not liveness: /health/ready is the one that touches
+          # MariaDB and Redis, which is what a bad .env, or an extension
+          # missing from the PHP version the panel serves with, actually
+          # breaks. It answers 503 when a dependency is down, so the status
+          # code is the whole check.
+          CODE=''
+          for attempt in 1 2 3 4 5; do
+            CODE="$(curl -sS -o ready.json -w '%{http_code}' --max-time 20 \
+              "$SITE_URL/health/ready" || echo '')"
+            [ "$CODE" = 200 ] && break
+            echo "attempt $attempt: /health/ready answered ${CODE:-nothing}"
+            sleep 5
+          done
+
+          if [ "$CODE" != 200 ]; then
+            cat ready.json 2>/dev/null || true
+            echo "::error::the new release is not serving; rolling back"
+            exit 1
+          fi
+          cat ready.json
+
+      - name: Release the storefront and the dashboard
+        env:
+          WEB_ROOT: ${{ secrets.DEPLOY_WEB_ROOT }}
+        run: |
+          if [ -z "$WEB_ROOT" ]; then
+            echo "::error::the DEPLOY_WEB_ROOT secret is not set - see infra/deploy/README.md"
+            exit 1
+          fi
+          # --no-build: the exports are already in apps/*/out from the build
+          # step above, and building them again would double the deploy.
+          infra/deploy/deploy-web.sh production \
+            --web-root "$WEB_ROOT" \
+            --mode "$WEB_MODE" \
+            --base-path "$WEB_BASE_PATH" \
+            --no-build
+
+      - name: The site is serving the new files
+        run: |
+          # An array, so the one-or-two paths are iterated rather than split
+          # out of a string: shellcheck is right that an unquoted variable in a
+          # for list is a bug waiting to happen, and actionlint runs it on this.
+          PATHS=('/')
+          [ "$WEB_MODE" != single ] || PATHS+=("$WEB_BASE_PATH/")
+          for path in "${PATHS[@]}"; do
+            CODE="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 \
+              "$SITE_URL$path" || echo '')"
+            echo "$path answered ${CODE:-nothing}"
+            if [ "$CODE" != 200 ]; then
+              echo "::error::$SITE_URL$path did not answer 200"
+              exit 1
+            fi
+          done
+
+      - name: Put the previous release back
+        if: failure() && steps.previous.outputs.release != ''
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.release }}
+        run: |
+          # The documented rollback: re-point the symlink. Nothing else is
+          # needed, because the queue worker is not a daemon - cron starts a
+          # fresh one every minute and it reads whatever `current` points at.
+          # It does not undo a migration, and this workflow runs none.
+          #
+          # The document root is only synchronised after the API is proved
+          # healthy, so a rollback up to that point leaves it untouched. A
+          # failure after it does leave the new static files against the older
+          # API; the exports are backward compatible in practice, but a failed
+          # deploy is something a person looks at, not something that resolves
+          # itself.
+          ssh production "ln -sfn '$PREVIOUS' ~/apps/smart-commerce/current"
+          echo "::warning::rolled back to $PREVIOUS"
