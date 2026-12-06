@@ -54,6 +54,12 @@ final class SaveCouponRequest extends FormRequest
 
             'status' => ['required', 'string', Rule::in(array_column(CouponStatus::cases(), 'value'))],
 
+            // Optional, and false when absent: an operator who says nothing
+            // about who may see a code has not agreed to advertise it, and an
+            // older client that does not send the field must not start
+            // publishing codes by upgrading the server.
+            'is_public' => ['sometimes', 'boolean'],
+
             // Designed for later: a limit per customer needs an identity to
             // count against, and guest checkout has no answer to that yet
             // (CLAUDE.md section 15). Accepting it would promise a rule
@@ -96,6 +102,7 @@ final class SaveCouponRequest extends FormRequest
             startsAt: $this->timestamp($data['starts_at'] ?? null),
             endsAt: $this->timestamp($data['ends_at'] ?? null),
             status: CouponStatus::from((string) $data['status']),
+            isPublic: (bool) ($data['is_public'] ?? false),
         );
     }
 

@@ -326,7 +326,7 @@ function OrderModal({ orderId }: { orderId: string }) {
     );
   }
 
-  const next = confirmableStatus(order);
+  const next = forwardStatus(order.status);
   // No money was ever collected, so there is nothing a refund policy needs
   // to look at - a real anomaly (a payment row with no method at all) reads
   // the same way, honestly, rather than as a settled transaction.
@@ -1180,6 +1180,25 @@ function CouponFormModal({ couponId }: { readonly couponId?: string }) {
             ))}
           </select>
         </Field>
+
+        {/*
+         * Who may see the code, which is a different question from whether it
+         * works. Off by default: a code meant for one customer, one flyer or
+         * one partner must never reach the storefront by forgetting a field.
+         */}
+        <label className="form-field form-field-checkbox">
+          <input
+            type="checkbox"
+            checked={values.isPublic}
+            onChange={(event) => set('isPublic', event.target.checked)}
+          />
+          <span>Hiện trong mục &quot;Ưu đãi&quot; của khách (ai cũng dùng được mã này)</span>
+        </label>
+        <em className="field-hint">
+          {values.isPublic
+            ? 'Khách mở mục Ưu đãi sẽ thấy và lấy được mã. Mã chỉ hiện khi đang chạy: tạm dừng, hết hạn hay hết lượt là tự ẩn.'
+            : 'Mã riêng: chỉ ai được bạn đưa mã mới nhập được. Không xuất hiện ở đâu trên trang khách.'}
+        </em>
 
         {editing === undefined ? null : (
           <p className="notice">

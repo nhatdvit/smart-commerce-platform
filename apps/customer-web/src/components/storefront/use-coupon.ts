@@ -88,14 +88,26 @@ export function useCoupon(items: readonly CreateOrderLine[], toast: (message: st
         : (current?.message ?? 'Đang kiểm tra mã…');
   }
 
-  const apply = useCallback(() => {
-    const next = input.trim().toUpperCase();
-    setInput(next);
-    setCode(next);
-    setNotice(next === '' && code !== '' ? 'Đã bỏ mã ưu đãi' : '');
-    setAttempt((value) => value + 1);
-    announce.current = next !== '';
-  }, [input, code]);
+  /**
+   * Takes a code, fills the field with it and asks the server.
+   *
+   * Given the code explicitly rather than read from state, because the offers
+   * tab applies one the customer never typed: calling `setInput` and then an
+   * `apply` that closes over `input` would send the previous value.
+   */
+  const applyCode = useCallback(
+    (raw: string) => {
+      const next = raw.trim().toUpperCase();
+      setInput(next);
+      setCode(next);
+      setNotice(next === '' && code !== '' ? 'Đã bỏ mã ưu đãi' : '');
+      setAttempt((value) => value + 1);
+      announce.current = next !== '';
+    },
+    [code],
+  );
+
+  const apply = useCallback(() => applyCode(input), [applyCode, input]);
 
   /** Asks again for the same basket: checkout may have just learned the answer changed. */
   const refresh = useCallback(() => setAttempt((value) => value + 1), []);
@@ -116,6 +128,7 @@ export function useCoupon(items: readonly CreateOrderLine[], toast: (message: st
     /** Only a code the server accepted for this very basket goes with the order. */
     acceptedCode: current?.accepted === true ? code : undefined,
     apply,
+    applyCode,
     refresh,
     reset,
   };

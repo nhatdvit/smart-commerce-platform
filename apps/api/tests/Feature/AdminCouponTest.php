@@ -326,3 +326,67 @@ it('refuses an unauthenticated caller', function (): void {
     $this->getJson('/api/v1/admin/coupons')->assertUnauthorized();
     $this->postJson('/api/v1/admin/coupons', couponPayload())->assertUnauthorized();
 });
+
+/*
+ * Publishing a code to the storefront's offers tab.
+ *
+ * The default is the interesting half: a form that says nothing about who may
+ * see a code must not start advertising it, because every code created before
+ * the flag existed was created under exactly that silence.
+ */
+
+it('keeps a code private unless the operator says otherwise', function (): void {
+    [$store, $manager] = storeWithStaff();
+
+    $this->actingAs($manager, 'sanctum')
+        ->postJson('/api/v1/admin/coupons', couponPayload())
+        ->assertCreated()
+        ->assertJsonPath('is_public', false)
+        ->assertJsonPath('is_listed', false);
+
+    expect(Coupon::query()->where('store_id', $store->id)->sole()->is_public)->toBeFalse();
+});
+
+it('publishes a code to the storefront when asked', function (): void {
+    [$store, $manager] = storeWithStaff();
+
+    $this->actingAs($manager, 'sanctum')
+        ->postJson('/api/v1/admin/coupons', couponPayload(['is_public' => true]))
+        ->assertCreated()
+        ->assertJsonPath('is_public', true)
+        // Published AND running: both halves, which is what the screen shows.
+        ->assertJsonPath('is_listed', true);
+
+    expect(Coupon::query()->where('store_id', $store->id)->sole()->is_public)->toBeTrue();
+});
+
+it('reports a published code that is paused as not listed', function (): void {
+    [$store, $manager] = storeWithStaff();
+
+    $this->actingAs($manager, 'sanctum')
+        ->postJson('/api/v1/admin/coupons', couponPayload([
+            'is_public' => true,
+            'status' => 'PAUSED',
+        ]))
+        ->assertCreated()
+        ->assertJsonPath('is_public', true)
+        ->assertJsonPath('is_listed', false);
+
+    expect(Coupon::query()->where('store_id', $store->id)->sole()->is_public)->toBeTrue();
+});
+
+it('takes a code back off the storefront', function (): void {
+    [$store, $manager] = storeWithStaff();
+    $coupon = Coupon::factory()->inStore($store->id)->code('SANG10')->advertised()->create();
+
+    $this->actingAs($manager, 'sanctum')
+        ->putJson("/api/v1/admin/coupons/{$coupon->id}", couponPayload(['is_public' => false]))
+        ->assertOk()
+        ->assertJsonPath('is_public', false);
+
+    expect($coupon->refresh()->is_public)->toBeFalse();
+
+    $entry = AuditLog::query()->where('action', 'pricing.coupon.update')->sole();
+
+    expect($entry->changes['is_public'] ?? null)->toBe(['from' => true, 'to' => false]);
+});
