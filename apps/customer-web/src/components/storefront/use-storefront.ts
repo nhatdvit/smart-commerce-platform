@@ -23,9 +23,8 @@ import {
   type MenuProductCard,
 } from '@/lib/menu-api';
 import {
-  type FulfillmentType as OrderFulfillmentType,
+  type CheckoutDraft,
   type OrderConfirmation,
-  type PaymentMethod as OrderPaymentMethod,
   createOrder,
   newIdempotencyKey,
 } from '@/lib/order-api';
@@ -387,23 +386,13 @@ export function useStorefront() {
    * cart surfaces as PRICE_CHANGED rather than silently charging another.
    */
   const placeOrder = useCallback(
-    async (
-      contactName: string,
-      contactPhone: string,
-      fulfillmentType: OrderFulfillmentType,
-      paymentMethod: OrderPaymentMethod,
-      deliveryAddressLine?: string,
-    ) => {
+    async (draft: CheckoutDraft) => {
       setCheckoutBusy(true);
       setCheckoutError('');
       try {
         const confirmation = await createOrder(
           {
-            fulfillmentType,
-            paymentMethod,
-            contactName,
-            contactPhone,
-            deliveryAddressLine,
+            ...draft,
             items: orderItems,
             couponCode: coupon.acceptedCode,
             expectedTotalAmount: totals.total,

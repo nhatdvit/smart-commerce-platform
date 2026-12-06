@@ -1673,6 +1673,173 @@
                 }
             }
         },
+        "/admin/orders/status": {
+            "post": {
+                "operationId": "admin.orders.bulk-status",
+                "description": "This exists because of the write rate limit, not to save typing: a\ncounter confirming the morning's twenty orders one request at a time\nwould be refused after the first twenty writes of the minute\n(`commerce-write`, AppServiceProvider). One request, one write against\nthat limit, twenty answers.\n\nEach order still moves in its own transaction, under its own row lock,\nthrough the same use case the single-order endpoint calls: there is no\nbatch state machine and no batch shortcut past the rules. What a batch\nchanges is only the reporting - an order that has moved on since the\nscreen was drawn, or one this role may not move, comes back in `failed`\nwith the reason, while the rest of the batch still happens. Failing all\ntwenty because the nineteenth was already confirmed would be the\nunhelpful answer, and rolling the other nineteen back would undo work\nthe operator asked for and the kitchen may already have started.\n\nThe response is deliberately not a list of full orders: the screen\nre-reads its page afterwards anyway, and a batch of fifty order\nresources is a payload nobody looks at.",
+                "summary": "Moves a batch of orders to the same status, and reports on each one",
+                "tags": [
+                    "AdminOrder"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BulkTransitionOrdersRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "moved": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "string"
+                                                    },
+                                                    "order_code": {
+                                                        "type": "string"
+                                                    },
+                                                    "status": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "PENDING_PAYMENT",
+                                                            "PLACED",
+                                                            "CONFIRMED",
+                                                            "PREPARING",
+                                                            "READY",
+                                                            "COMPLETED",
+                                                            "CANCELLED",
+                                                            "EXPIRED"
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "order_code",
+                                                    "status"
+                                                ]
+                                            }
+                                        },
+                                        "failed": {
+                                            "type": "array",
+                                            "items": {
+                                                "anyOf": [
+                                                    {
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "order_code": {
+                                                                        "type": "null"
+                                                                    },
+                                                                    "code": {
+                                                                        "type": "string",
+                                                                        "const": "RESOURCE_NOT_FOUND"
+                                                                    },
+                                                                    "message": {
+                                                                        "type": "string",
+                                                                        "const": "Không tìm thấy đơn hàng."
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "id",
+                                                                    "order_code",
+                                                                    "code",
+                                                                    "message"
+                                                                ]
+                                                            },
+                                                            {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "order_code": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "code": {
+                                                                        "type": "string",
+                                                                        "const": "FORBIDDEN"
+                                                                    },
+                                                                    "message": {
+                                                                        "type": "string",
+                                                                        "const": "Bạn không có quyền chuyển đơn này sang trạng thái đó."
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "id",
+                                                                    "order_code",
+                                                                    "code",
+                                                                    "message"
+                                                                ]
+                                                            }
+                                                        ]
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "string"
+                                                            },
+                                                            "order_code": {
+                                                                "type": "string"
+                                                            },
+                                                            "code": {
+                                                                "type": "string"
+                                                            },
+                                                            "message": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "id",
+                                                            "order_code",
+                                                            "code",
+                                                            "message"
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                        "status_counts": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "integer"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "moved",
+                                        "failed",
+                                        "status_counts"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/admin/payments": {
             "get": {
                 "operationId": "admin.payments.index",
@@ -3008,6 +3175,62 @@
                 }
             }
         },
+        "/admin/store/profile": {
+            "get": {
+                "operationId": "admin.store.profile.show",
+                "tags": [
+                    "AdminStoreProfile"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`StoreProfileResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StoreProfileResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "put": {
+                "operationId": "admin.store.profile.update",
+                "tags": [
+                    "AdminStoreProfile"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateStoreProfileRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`StoreProfileResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StoreProfileResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/customer/loyalty": {
             "get": {
                 "operationId": "customer.loyalty.show",
@@ -3781,6 +4004,26 @@
                 }
             }
         },
+        "/store": {
+            "get": {
+                "operationId": "store.show",
+                "tags": [
+                    "PublicStore"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`StoreProfileResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/StoreProfileResource"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/push/config": {
             "get": {
                 "operationId": "push.config",
@@ -4197,6 +4440,48 @@
                     "events"
                 ],
                 "title": "AdminPaymentResource"
+            },
+            "BulkTransitionOrdersRequest": {
+                "type": "object",
+                "description": "Validates a batch of orders being moved to the same status.\n\nOne target status for the whole batch, never \"next\" per order: the operator\nticked a set of rows that all read the same on screen and pressed one\nbutton, so what they meant is one named destination. An order that has\nmoved on since the screen was drawn is reported back as a per-order\nconflict rather than being dragged somewhere nobody chose - the same\nreasoning {@see TransitionOrderRequest} records for the single-order\nendpoint.\n\nWhether any of the moves is legal is the state machine's answer. A Form\nRequest can only say the ids look like ids and the status is a known one.",
+                "properties": {
+                    "order_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "uniqueItems": true
+                    },
+                    "to_status": {
+                        "type": "string",
+                        "enum": [
+                            "PENDING_PAYMENT",
+                            "PLACED",
+                            "CONFIRMED",
+                            "PREPARING",
+                            "READY",
+                            "COMPLETED",
+                            "CANCELLED",
+                            "EXPIRED"
+                        ]
+                    },
+                    "reason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "A cancellation says why, and here the rule is worth stating up\nfront rather than leaving to the use case: without it a batch\nof twelve would come back as twelve identical refusals instead\nof one \"say why\".",
+                        "maxLength": 255
+                    }
+                },
+                "required": [
+                    "order_ids",
+                    "to_status"
+                ],
+                "title": "BulkTransitionOrdersRequest"
             },
             "CancelOrderRequest": {
                 "type": "object",
@@ -7162,6 +7447,148 @@
                 ],
                 "title": "StoreBankAccountResource"
             },
+            "StoreProfileResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            []
+                        ]
+                    },
+                    "name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            []
+                        ]
+                    },
+                    "slug": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            []
+                        ]
+                    },
+                    "timezone": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            []
+                        ]
+                    },
+                    "phone": {
+                        "anyOf": [
+                            {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            []
+                        ]
+                    },
+                    "email": {
+                        "anyOf": [
+                            {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            []
+                        ]
+                    },
+                    "address": {
+                        "anyOf": [
+                            {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            []
+                        ]
+                    },
+                    "address_note": {
+                        "anyOf": [
+                            {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            []
+                        ]
+                    },
+                    "social": {
+                        "anyOf": [
+                            {
+                                "type": "object",
+                                "description": "Absolute http(s) URLs or null, guaranteed by a CHECK constraint\nas well as by the Form Request, so a client may use one as an\nhref directly (see the migration's own note).",
+                                "properties": {
+                                    "facebook_url": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "zalo_url": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "tiktok_url": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "instagram_url": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "youtube_url": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "facebook_url",
+                                    "zalo_url",
+                                    "tiktok_url",
+                                    "instagram_url",
+                                    "youtube_url"
+                                ]
+                            },
+                            []
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "slug",
+                    "timezone",
+                    "phone",
+                    "email",
+                    "address",
+                    "address_note",
+                    "social"
+                ],
+                "additionalProperties": [],
+                "title": "StoreProfileResource"
+            },
             "TransitionOrderRequest": {
                 "type": "object",
                 "description": "Validates `TransitionOrderRequest`: where this order is going, and why.\n\nThe target status is explicit rather than a \"next\" command. Two staff\nmembers tapping at once would both mean something different by \"next\", and\nthe second tap would move the order one step further than anyone intended.\nSending the status the operator saw turns that race into a 409 they can see\n(CLAUDE.md section 6).\n\nWhether the move is legal at all is the state machine's answer, not this\none. A Form Request can only say the field is a known status.",
@@ -7316,6 +7743,82 @@
                     "name"
                 ],
                 "title": "UpdateProfileRequest"
+            },
+            "UpdateStoreProfileRequest": {
+                "type": "object",
+                "description": "The shop's public contact details.\n\nEvery field is `nullable` and none is `sometimes`: this is a whole\nreplacement, so a key the client leaves out clears that channel. The form\nsends all nine boxes, which is the only client there is.\n\nThe five links are validated as absolute http(s) URLs. The protocols are\nnamed explicitly rather than left to a bare `url`, which accepts every\nscheme the validator recognises, and these values are rendered as an `href`\nby the storefront. The database repeats the scheme check as a CHECK\nconstraint, so the guarantee does not depend on this class being the only\nwriter.",
+                "properties": {
+                    "phone": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 20
+                    },
+                    "email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "email",
+                        "maxLength": 254
+                    },
+                    "address": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 500
+                    },
+                    "address_note": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 500
+                    },
+                    "facebook_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri",
+                        "maxLength": 255
+                    },
+                    "zalo_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri",
+                        "maxLength": 255
+                    },
+                    "tiktok_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri",
+                        "maxLength": 255
+                    },
+                    "instagram_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri",
+                        "maxLength": 255
+                    },
+                    "youtube_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "uri",
+                        "maxLength": 255
+                    }
+                },
+                "title": "UpdateStoreProfileRequest"
             },
             "UploadProductImageRequest": {
                 "type": "object",
