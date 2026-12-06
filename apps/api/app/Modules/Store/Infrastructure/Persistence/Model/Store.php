@@ -19,10 +19,26 @@ use Illuminate\Support\Str;
  * opening hours, menu schedules and daily quotas. Timestamps are stored in UTC
  * (CLAUDE.md section 6).
  *
+ * The contact columns below are the shop's own public details, kept here
+ * rather than in `store_settings`: a customer reads them, and they belong
+ * beside the name and the address that are already public. Every `*_url` is
+ * an absolute http(s) URL or NULL - the database refuses anything else, so a
+ * storefront may render one as an `href` without re-checking the scheme (see
+ * 2026_12_06_000300_add_contact_channels_to_stores.php).
+ *
  * @property string $id
  * @property string $code
  * @property string $name
  * @property string $slug
+ * @property string|null $phone
+ * @property string|null $email
+ * @property string|null $address
+ * @property string|null $address_note
+ * @property string|null $facebook_url
+ * @property string|null $zalo_url
+ * @property string|null $tiktok_url
+ * @property string|null $instagram_url
+ * @property string|null $youtube_url
  * @property string $timezone
  * @property StoreStatus $status
  */
@@ -33,7 +49,22 @@ final class Store extends Model
 
     protected $table = 'stores';
 
-    protected $fillable = ['code', 'name', 'slug', 'phone', 'address', 'timezone', 'status'];
+    protected $fillable = [
+        'code',
+        'name',
+        'slug',
+        'phone',
+        'email',
+        'address',
+        'address_note',
+        'facebook_url',
+        'zalo_url',
+        'tiktok_url',
+        'instagram_url',
+        'youtube_url',
+        'timezone',
+        'status',
+    ];
 
     public function newUniqueId(): string
     {

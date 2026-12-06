@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { CartDrawer } from './CartDrawer';
 import { CategoryBar } from './CategoryBar';
@@ -11,10 +11,13 @@ import { MobileAccountButton } from './MobileAccountButton';
 import { ModalLayer } from './ModalLayer';
 import { ProductSections } from './ProductSections';
 import { SidePanels } from './SidePanels';
+import { SiteFooter } from './SiteFooter';
 import { SiteHeader } from './SiteHeader';
 import { IconGift, IconHome, IconLeaf, IconMenuList, IconScooter, IconStar } from './icons';
+import type { NavTarget } from './nav';
 import { revealStart, scrollToSection, scrollToTop } from './scroll';
 import { usePinnedHeader } from './use-pinned-header';
+import { useStoreProfile } from './use-store-profile';
 import { useScrollLock } from './use-scroll-lock';
 import { useStorefront } from './use-storefront';
 
@@ -32,8 +35,27 @@ import { useStorefront } from './use-storefront';
  */
 export function StorefrontApp() {
   const store = useStorefront();
+  const storeProfile = useStoreProfile();
   const layerOpen = store.drawerOpen || store.modal !== null;
   const headerPinned = usePinnedHeader('hero');
+
+  /*
+   * Which section the reader asked for last, so the header nav and the mobile
+   * bar both show where they are. Driven by taps alone, deliberately: the
+   * page scrolls smoothly, and an IntersectionObserver watching the sections
+   * would fire part-way through that animation and move the highlight off the
+   * item just tapped.
+   */
+  const [activeNav, setActiveNav] = useState<NavTarget>('top');
+
+  const navigate = useCallback((target: NavTarget) => {
+    setActiveNav(target);
+    if (target === 'top') {
+      scrollToTop();
+    } else {
+      scrollToSection(target);
+    }
+  }, []);
 
   // The page behind a layer must not scroll, and Escape closes the drawer and
   // the modal - both behaviours of the delivered design.
@@ -64,7 +86,9 @@ export function StorefrontApp() {
         cartCount={store.totals.count}
         pinned={headerPinned}
         currentCustomer={store.currentCustomer}
+        activeNav={activeNav}
         onSearchChange={store.setSearch}
+        onNavigate={navigate}
         onOpenCart={() => store.setDrawerOpen(true)}
         onOpenLogin={() => store.setModal({ kind: 'login' })}
         onOpenProfile={() => store.setModal({ kind: 'profile' })}
@@ -81,6 +105,7 @@ export function StorefrontApp() {
             // when the reader is far down the old list, back to the new one's start.
             onSelect={(category) => {
               store.setCategoryFilter(category);
+              setActiveNav('menu');
               revealStart('menu');
             }}
           />
@@ -97,7 +122,11 @@ export function StorefrontApp() {
               favorites={store.favorites}
               onAdd={store.addToCart}
               onToggleFavorite={store.toggleFavorite}
-              onSeeAll={store.setCategoryFilter}
+              // "Xem tất cả" scrolls to the menu itself, so the nav follows.
+              onSeeAll={(category) => {
+                store.setCategoryFilter(category);
+                setActiveNav('menu');
+              }}
               onViewProduct={(productId) => store.setModal({ kind: 'product', productId })}
               categoryFilter={store.categoryFilter}
             />
@@ -138,49 +167,40 @@ export function StorefrontApp() {
         <DeliveryBanner />
       </main>
 
-      <footer className="site-footer">
-        <div className="site-footer-grid">
-          <div className="site-footer-brand">
-            <strong>Bếp nhà mình</strong>
-            <p>
-              Món ngon nhà làm - đồ ăn sáng, bánh mì, xôi, bún phở và chả đặc sản, chuẩn bị mỗi
-              ngày.
-            </p>
-          </div>
-
-          {store.categories.length === 0 ? null : (
-            <nav className="site-footer-links" aria-label="Danh mục sản phẩm">
-              <h3>Danh mục</h3>
-              <ul>
-                {store.categories.map((category) => (
-                  <li key={category.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        store.setCategoryFilter(category.id);
-                        scrollToSection('menu');
-                      }}
-                    >
-                      {category.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
-        </div>
-
-        <p className="site-footer-bottom">© 2026 Bếp nhà mình</p>
-      </footer>
+      <SiteFooter
+        categories={store.categories}
+        profile={storeProfile}
+        onSelectCategory={(categoryId) => {
+          store.setCategoryFilter(categoryId);
+          navigate('menu');
+        }}
+      />
 
       <FloatingCartButton count={store.totals.count} onOpen={() => store.setDrawerOpen(true)} />
 
+      {/*
+       * The same two destinations as the header nav above, so a tap here
+       * highlights the row AND the header item. "Tích điểm" and the account
+       * button open a layer rather than going anywhere - the rewards panel
+       * the header scrolls to is `display: none` at this width - so neither
+       * takes the current-item state.
+       */}
       <div className="mobile-bar">
-        <button type="button" onClick={scrollToTop}>
+        <button
+          type="button"
+          className={activeNav === 'top' ? 'mobile-bar-active' : undefined}
+          aria-current={activeNav === 'top' ? true : undefined}
+          onClick={() => navigate('top')}
+        >
           <IconHome size={22} />
           <span>Trang chủ</span>
         </button>
-        <button type="button" onClick={() => scrollToSection('menu')}>
+        <button
+          type="button"
+          className={activeNav === 'menu' ? 'mobile-bar-active' : undefined}
+          aria-current={activeNav === 'menu' ? true : undefined}
+          onClick={() => navigate('menu')}
+        >
           <IconMenuList size={22} />
           <span>Thực đơn</span>
         </button>
@@ -239,21 +259,7 @@ export function StorefrontApp() {
             store.closeLayers();
           }}
           onBuyNow={store.buyNow}
-          onPlaceOrder={(
-            contactName,
-            contactPhone,
-            fulfillmentType,
-            paymentMethod,
-            deliveryAddressLine,
-          ) =>
-            void store.placeOrder(
-              contactName,
-              contactPhone,
-              fulfillmentType,
-              paymentMethod,
-              deliveryAddressLine,
-            )
-          }
+          onPlaceOrder={(draft) => void store.placeOrder(draft)}
           onInvalidCheckout={(message) => store.toast(message)}
           onLogin={(phone, password) => void store.login(phone, password)}
           onRegister={(fullName, phone, password) => void store.register(fullName, phone, password)}

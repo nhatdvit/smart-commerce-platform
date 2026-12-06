@@ -20,12 +20,22 @@ export interface CreateOrderInput {
   readonly contactName: string;
   readonly contactPhone: string;
   readonly deliveryAddressLine?: string;
+  /** "Không rau, ít đường" - the whole order's instruction, for the kitchen. */
   readonly note?: string;
   readonly items: readonly CreateOrderLine[];
   readonly couponCode?: string;
   /** A consent check against the server's own total - never an input to pricing. */
   readonly expectedTotalAmount: number;
 }
+
+/**
+ * What the checkout form itself supplies.
+ *
+ * The three fields left out come from the cart, not from anything the
+ * customer types into the form, and `placeOrder` adds them: the lines, the
+ * accepted coupon code and the total the screen was showing.
+ */
+export type CheckoutDraft = Omit<CreateOrderInput, 'items' | 'couponCode' | 'expectedTotalAmount'>;
 
 interface ApiMoney {
   readonly amount: string;
@@ -52,6 +62,7 @@ interface ApiOrder {
     readonly email: string | null;
   };
   readonly delivery_address_line: string | null;
+  readonly note: string | null;
   readonly items: readonly ApiOrderItem[];
   readonly totals: {
     readonly subtotal: ApiMoney;
@@ -128,6 +139,8 @@ export interface OrderConfirmation extends OrderPaymentInfo {
   readonly status: string;
   readonly createdAt: string;
   readonly contactName: string;
+  /** What the customer asked for in writing, as the server stored it. */
+  readonly note: string | null;
   readonly items: readonly OrderLine[];
   readonly total: number;
   /** Only for a guest checkout - needed to read this order back later. */
@@ -167,6 +180,7 @@ function toConfirmation(data: ApiOrderCreated): OrderConfirmation {
     status: order.status,
     createdAt: order.created_at,
     contactName: order.contact.name,
+    note: order.note,
     items: order.items.map((item) => ({
       productName: item.product_name,
       variantName: item.variant_name,
@@ -270,6 +284,7 @@ interface ApiOrderSummary {
   readonly total: ApiMoney;
   readonly item_count: number;
   readonly unit_count: number;
+  readonly note: string | null;
   readonly items: readonly ApiOrderLinePreview[];
   readonly placed_at: string | null;
   readonly created_at: string;
@@ -295,6 +310,8 @@ export interface MyOrderSummary {
   readonly paymentMethod: PaymentMethod | null;
   readonly fulfillmentType: FulfillmentType;
   readonly total: number;
+  /** What the customer asked for when they ordered; null when they asked nothing. */
+  readonly note: string | null;
   readonly items: readonly OrderLinePreview[];
   readonly placedAt: string | null;
   readonly createdAt: string;
@@ -320,6 +337,7 @@ export async function listMyOrders(cursor?: string): Promise<MyOrdersPage> {
       paymentMethod: order.payment_method,
       fulfillmentType: order.fulfillment_type,
       total: toAmount(order.total),
+      note: order.note,
       items: order.items.map((item) => ({
         productName: item.product_name,
         variantName: item.variant_name,

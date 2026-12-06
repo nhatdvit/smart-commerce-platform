@@ -8,6 +8,7 @@ import {
   IconMenuBook,
   IconReceipt,
   IconStar,
+  IconStorefront,
   IconTicket,
   IconTrendUp,
   IconUsers,
@@ -80,6 +81,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { href: '/loyalty', Icon: IconStar, label: 'Tích điểm & đổi món' },
       { href: '/promotions', Icon: IconTicket, label: 'Mã ưu đãi' },
     ],
+  },
+  {
+    title: 'HỆ THỐNG',
+    items: [{ href: '/settings', Icon: IconStorefront, label: 'Thông tin cửa hàng' }],
   },
 ];
 

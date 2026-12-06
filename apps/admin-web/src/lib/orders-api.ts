@@ -104,6 +104,12 @@ export interface AdminOrder {
   readonly status: OrderStatus;
   readonly fulfillment: FulfillmentType;
   readonly contactName: string;
+  /**
+   * What the customer asked for, in their own words. Carried on the summary
+   * and not only on the detail because it changes how the dish is MADE: the
+   * counter has to read it on the row it works from.
+   */
+  readonly note: string | null;
   /** Integer đồng, as the API sends it. */
   readonly total: number;
   readonly lineCount: number;
@@ -139,7 +145,6 @@ export interface AdminOrderDetail extends AdminOrder {
   readonly contactPhone: string;
   readonly contactEmail: string | null;
   readonly deliveryAddress: string | null;
-  readonly note: string | null;
   /** Null when the order has no payment row at all; see `paymentMethod`. */
   readonly paymentId: string | null;
   readonly lines: readonly OrderLine[];
@@ -216,6 +221,7 @@ interface ApiOrderSummary {
   readonly item_count: number;
   readonly unit_count: number;
   readonly contact_name: string | null;
+  readonly note: string | null;
   readonly items: readonly ApiLinePreview[];
   readonly scheduled_at: string | null;
   readonly placed_at: string | null;
@@ -324,6 +330,7 @@ function toOrder(summary: ApiOrderSummary): AdminOrder {
     status: toOrderStatus(summary.status),
     fulfillment: toFulfillment(summary.fulfillment_type),
     contactName: summary.contact_name ?? UNKNOWN_CUSTOMER,
+    note: summary.note,
     total: toAmount(summary.total),
     lineCount: summary.item_count,
     unitCount: summary.unit_count,

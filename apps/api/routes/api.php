@@ -28,6 +28,8 @@ use App\Modules\Payment\Presentation\Http\Controller\PublicPaymentMethodControll
 use App\Modules\Pricing\Presentation\Http\Controller\AdminCouponController;
 use App\Modules\Reporting\Presentation\Http\Controller\AdminReportController;
 use App\Modules\Store\Presentation\Http\Controller\AdminStoreContextController;
+use App\Modules\Store\Presentation\Http\Controller\AdminStoreProfileController;
+use App\Modules\Store\Presentation\Http\Controller\PublicStoreController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -168,6 +170,20 @@ Route::get('/menus/today', [PublicMenuController::class, 'today'])
     ->name('api.menus.today');
 
 /*
+ * Who the shop is and how to reach it: name, phone, email, address and the
+ * social accounts it answers on. Public for the same reason the menu is -
+ * these are the details a shop paints on its own window - so `store.resolve`
+ * alone, never `auth:sanctum`.
+ *
+ * `/store`, not the designed `/stores/{id}`: the storefront never learns a
+ * store id, and section 8 requires the store context to come from a trusted
+ * source rather than a parameter. See PublicStoreController's own note.
+ */
+Route::get('/store', [PublicStoreController::class, 'show'])
+    ->middleware('store.resolve')
+    ->name('api.store.show');
+
+/*
  * This store's accepted payment methods - public, so the checkout screen can
  * show (and explain) its choices before anyone signs in.
  */
@@ -236,6 +252,20 @@ Route::middleware(['auth:sanctum', 'store.resolve'])
         // URLs below without an operator ever typing a store id.
         Route::get('/store', [AdminStoreContextController::class, 'show'])
             ->name('store.show');
+
+        /*
+         * The shop's contact details - phone, email, address, social links.
+         * Anyone on staff may read what the storefront already shows to the
+         * public; only `store.update` (owner, super admin) may change it,
+         * because which Zalo account is "the shop" is the owner's call.
+         */
+        Route::get('/store/profile', [AdminStoreProfileController::class, 'show'])
+            ->middleware('store.can:store.read')
+            ->name('store.profile.show');
+
+        Route::put('/store/profile', [AdminStoreProfileController::class, 'update'])
+            ->middleware(['store.can:store.update', 'throttle:commerce-write'])
+            ->name('store.profile.update');
 
         // Before /products/{product}, or the literal path would be read as a
         // product id - and refused, since that id is not a UUID.
