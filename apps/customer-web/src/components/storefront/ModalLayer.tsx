@@ -52,7 +52,7 @@ interface CheckoutFormProps {
     paymentMethod: PaymentMethod,
     deliveryAddressLine?: string,
   ) => void;
-  readonly onInvalid: () => void;
+  readonly onInvalid: (message: string) => void;
 }
 
 /** Prefilled from the signed-in customer's own profile, still editable - someone else may be picking up the order. */
@@ -69,19 +69,35 @@ function CheckoutForm({
   const [fulfillmentType, setFulfillmentType] = useState<FulfillmentType>('PICKUP');
   const [address, setAddress] = useState('');
   const [method, setMethod] = useState<PaymentMethod>('CASH');
+  const [showErrors, setShowErrors] = useState(false);
+
+  const trimmedName = name.trim();
+  const trimmedPhone = phone.trim();
+  const trimmedAddress = address.trim();
+
+  /*
+   * One message per field, so a rejected submit says which field it means.
+   * Kept no stricter than CreateOrderRequest on the server, which only
+   * requires a delivery address to be present: a short but real address
+   * ("Flc", a building name) failed a five-character minimum here and the
+   * toast never said which field it meant.
+   */
+  const nameError =
+    trimmedName.length >= 2 ? '' : 'Vui lòng nhập tên người nhận (ít nhất 2 ký tự).';
+  const phoneError = /^[0-9+().\s-]{9,15}$/.test(trimmedPhone)
+    ? ''
+    : 'Số điện thoại chưa hợp lệ (9-15 ký tự).';
+  const addressError =
+    fulfillmentType === 'PICKUP' || trimmedAddress !== '' ? '' : 'Vui lòng nhập địa chỉ giao hàng.';
+  const firstError = [nameError, phoneError, addressError].find((message) => message !== '') ?? '';
 
   function submit() {
     if (busy) {
       return;
     }
-    const trimmedName = name.trim();
-    const trimmedPhone = phone.trim();
-    const trimmedAddress = address.trim();
-    const validContact = trimmedName.length >= 2 && /^[0-9+().\s-]{9,15}$/.test(trimmedPhone);
-    const validAddress = fulfillmentType === 'PICKUP' || trimmedAddress.length >= 5;
-
-    if (!validContact || !validAddress) {
-      onInvalid();
+    if (firstError !== '') {
+      setShowErrors(true);
+      onInvalid(firstError);
 
       return;
     }
@@ -102,9 +118,11 @@ function CheckoutForm({
           id="customerName"
           maxLength={100}
           placeholder="Họ và tên"
+          aria-invalid={showErrors && nameError !== ''}
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
+        {showErrors && nameError !== '' ? <p className="form-error">{nameError}</p> : null}
       </div>
       <div className="form-row">
         <label htmlFor="customerPhone">Số điện thoại *</label>
@@ -113,9 +131,11 @@ function CheckoutForm({
           inputMode="tel"
           maxLength={15}
           placeholder="09xxxxxxxx"
+          aria-invalid={showErrors && phoneError !== ''}
           value={phone}
           onChange={(event) => setPhone(event.target.value)}
         />
+        {showErrors && phoneError !== '' ? <p className="form-error">{phoneError}</p> : null}
       </div>
       <div className="form-row">
         <label htmlFor="fulfillmentType">Hình thức nhận hàng</label>
@@ -137,9 +157,11 @@ function CheckoutForm({
             id="deliveryAddress"
             maxLength={255}
             placeholder="Số nhà, đường, phường/xã..."
+            aria-invalid={showErrors && addressError !== ''}
             value={address}
             onChange={(event) => setAddress(event.target.value)}
           />
+          {showErrors && addressError !== '' ? <p className="form-error">{addressError}</p> : null}
         </div>
       ) : null}
       <div className="form-row">
@@ -570,7 +592,7 @@ interface ModalLayerProps {
     paymentMethod: PaymentMethod,
     deliveryAddressLine?: string,
   ) => void;
-  readonly onInvalidCheckout: () => void;
+  readonly onInvalidCheckout: (message: string) => void;
   readonly onLogin: (phone: string, password: string) => void;
   readonly onRegister: (fullName: string, phone: string, password: string) => void;
   readonly onUpdateName: (name: string) => void;
