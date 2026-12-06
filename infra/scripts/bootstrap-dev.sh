@@ -63,8 +63,9 @@ Ready. From here:
   pnpm api:check                Pint, PHPStan and Pest
 
 The queue and the scheduler are cron jobs in production and are not running
-here. Drain the queue by hand when you need to:
+here. Drive them by hand when you need to - this publishes the outbox first,
+which is what puts a domain event on the queue in the first place:
 
-  pnpm api:queue
+  pnpm api:drain
 
 NEXT

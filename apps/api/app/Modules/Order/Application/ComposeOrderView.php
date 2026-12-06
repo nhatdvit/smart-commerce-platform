@@ -8,7 +8,6 @@ use App\Modules\Order\Application\DTO\OrderView;
 use App\Modules\Order\Domain\Contract\OrderRepository;
 use App\Modules\Order\Domain\Entity\Order;
 use App\Modules\Payment\Application\Contract\ProvidesPaymentSummaries;
-use App\Modules\Payment\Domain\Enum\PaymentStatus;
 
 /**
  * Joins orders to their payments for display.
@@ -51,12 +50,13 @@ final readonly class ComposeOrderView
     }
 
     /**
-     * How many `PENDING_PAYMENT` orders a customer has already reported as
-     * transferred - the ones genuinely waiting on staff, as opposed to one
-     * nobody has done anything about yet. The operations queue shows these
-     * alongside `PLACED`; the sidebar badge counts them the same way, so the
-     * two never disagree (CLAUDE.md section 6 - this is a display grouping,
-     * never a status of its own).
+     * How many `PENDING_PAYMENT` orders are waiting on staff rather than on
+     * the customer: the transfer has been reported, or its money has already
+     * been confirmed and the order has simply not been placed yet, the outbox
+     * running a minute behind. Not one nobody has done anything about yet.
+     * The operations queue shows these alongside `PLACED`; the sidebar badge
+     * counts them the same way, so the two never disagree (CLAUDE.md section
+     * 6 - this is a display grouping, never a status of its own).
      */
     public function countAwaitingPaymentConfirmation(string $storeId): int
     {
@@ -70,7 +70,7 @@ final readonly class ComposeOrderView
 
         return count(array_filter(
             $snapshots,
-            static fn ($snapshot): bool => $snapshot->status === PaymentStatus::Processing,
+            static fn ($snapshot): bool => $snapshot->status->awaitsOrderDecision(),
         ));
     }
 }

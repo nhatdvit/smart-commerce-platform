@@ -132,10 +132,12 @@ staff account per role — `owner@example.test`, `manager@example.test`,
 `password`, and only outside production.
 
 The queue and the scheduler do not run on their own, locally or in production;
-drain them by hand while developing:
+drive them by hand while developing. `api:drain` is the one to reach for: a
+domain event reaches the queue only after `outbox:dispatch` has published it,
+so `queue:work` alone usually finds nothing to do.
 
 ```bash
-pnpm api:queue
+pnpm api:drain      # outbox:dispatch, then queue:work
 pnpm api:schedule
 ```
 
@@ -152,6 +154,7 @@ Backend (each runs in the PHP toolbox container; `pnpm api:*` wraps them):
 | `pnpm api:check`         | Pint check, PHPStan and Pest in sequence |
 | `pnpm api:migrate`       | Run migrations                           |
 | `pnpm api:seed`          | Seed roles, permissions and a demo store |
+| `pnpm api:drain`         | Publish the outbox, then drain the queue |
 | `pnpm api:queue`         | Drain the queue once and exit            |
 | `pnpm api:schedule`      | One `schedule:run` tick                  |
 | `pnpm api:artisan <cmd>` | Any artisan command                      |
