@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Payment\Application\Action;
 
 use App\Modules\Identity\Application\StaffDirectory;
+use App\Modules\Payment\Application\Contract\ReactsToConfirmedPayment;
 use App\Modules\Payment\Application\DTO\ConfirmPaymentInput;
 use App\Modules\Payment\Domain\Contract\PaymentRepository;
 use App\Modules\Payment\Domain\Entity\Payment;
@@ -41,6 +42,7 @@ final readonly class ConfirmPayment
         private RecordsAuditTrail $audit,
         private RecordsDomainEvents $events,
         private StaffDirectory $staff,
+        private ReactsToConfirmedPayment $follower,
     ) {}
 
     public function handle(
@@ -132,6 +134,11 @@ final readonly class ConfirmPayment
                 'confirmed_by' => $actorId,
                 'discrepancy' => $mismatch?->value,
             ]));
+
+            // Acted on as soon as the money is committed, so the customer does
+            // not wait for two cron ticks to see their order move. After
+            // commit, so a failure there can never undo the confirmation.
+            DB::afterCommit(fn () => $this->follower->paymentConfirmed($storeId, $saved->orderId));
 
             return $saved;
         });
