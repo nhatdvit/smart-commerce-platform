@@ -31,6 +31,7 @@ use Illuminate\Support\Str;
  * @property \Carbon\CarbonImmutable|null $starts_at
  * @property \Carbon\CarbonImmutable|null $ends_at
  * @property CouponStatus $status
+ * @property bool $is_public
  * @property string $currency
  * @property \Carbon\CarbonImmutable|null $created_at
  */
@@ -54,6 +55,7 @@ final class Coupon extends Model
         'starts_at',
         'ends_at',
         'status',
+        'is_public',
         'currency',
     ];
 
@@ -69,6 +71,9 @@ final class Coupon extends Model
         return [
             'discount_type' => DiscountType::class,
             'status' => CouponStatus::class,
+            // MariaDB stores a boolean as TINYINT(1); without this the entity
+            // would be built from 0/1 and `isPublic` would always be true.
+            'is_public' => 'boolean',
             // Whole dong or whole percent; never a float (CLAUDE.md section 6).
             'discount_value' => 'integer',
             'max_discount_amount' => 'integer',

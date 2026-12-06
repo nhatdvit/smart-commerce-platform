@@ -90,6 +90,22 @@ final class EloquentCouponRepository implements CouponRepository
         ];
     }
 
+    public function listAdvertised(string $storeId, int $limit): array
+    {
+        // Served by the (store_id, is_public, status) index: the stored half
+        // of "what may be advertised". The clock-dependent half stays in the
+        // entity, so the list and checkout can never disagree about whether a
+        // code has expired.
+        $rows = $this->baseQuery($storeId)
+            ->where('is_public', true)
+            ->where('status', CouponStatus::Active->value)
+            ->orderByDesc('id')
+            ->limit(max(1, min($limit, self::MAX_LIMIT)))
+            ->get();
+
+        return array_values($rows->map(fn (CouponModel $row): Coupon => $this->toEntity($row))->all());
+    }
+
     public function codeExists(string $storeId, string $code, ?string $exceptCouponId = null): bool
     {
         // Compared on the stored form, which the entity has already upper-cased,
@@ -153,6 +169,7 @@ final class EloquentCouponRepository implements CouponRepository
             'starts_at' => $coupon->startsAt,
             'ends_at' => $coupon->endsAt,
             'status' => $coupon->status->value,
+            'is_public' => $coupon->isPublic,
         ];
     }
 
@@ -172,6 +189,7 @@ final class EloquentCouponRepository implements CouponRepository
             $row->starts_at,
             $row->ends_at,
             $row->status,
+            $row->is_public,
             $row->created_at,
         );
     }

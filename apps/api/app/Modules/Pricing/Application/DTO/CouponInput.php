@@ -28,5 +28,7 @@ final readonly class CouponInput
         public ?DateTimeImmutable $startsAt,
         public ?DateTimeImmutable $endsAt,
         public CouponStatus $status,
+        /** Advertised in the storefront's offers tab; false unless the operator ticked it. */
+        public bool $isPublic = false,
     ) {}
 }

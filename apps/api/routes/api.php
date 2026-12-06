@@ -26,6 +26,7 @@ use App\Modules\Payment\Presentation\Http\Controller\AdminPaymentController;
 use App\Modules\Payment\Presentation\Http\Controller\AdminStorePaymentSettingsController;
 use App\Modules\Payment\Presentation\Http\Controller\PublicPaymentMethodController;
 use App\Modules\Pricing\Presentation\Http\Controller\AdminCouponController;
+use App\Modules\Pricing\Presentation\Http\Controller\PublicCouponController;
 use App\Modules\Reporting\Presentation\Http\Controller\AdminReportController;
 use App\Modules\Store\Presentation\Http\Controller\AdminStoreContextController;
 use Illuminate\Http\Request;
@@ -174,6 +175,20 @@ Route::get('/menus/today', [PublicMenuController::class, 'today'])
 Route::get('/payment-methods', [PublicPaymentMethodController::class, 'index'])
     ->middleware('store.resolve')
     ->name('api.payment-methods.index');
+
+/*
+ * The discount codes this store advertises - public, because an advertised
+ * code is a sign in the window. Only codes an operator deliberately marked
+ * public and that work right now appear; everything else, including every
+ * code created before the flag existed, stays out.
+ *
+ * Reading this list is not applying a code: what one takes off a particular
+ * basket is still `POST /orders/quote`, and the order transaction checks it
+ * again with the row locked.
+ */
+Route::get('/coupons', [PublicCouponController::class, 'index'])
+    ->middleware('store.resolve')
+    ->name('api.coupons.index');
 
 /*
  * Checkout, and the two reads a customer needs afterwards. Reachable by a

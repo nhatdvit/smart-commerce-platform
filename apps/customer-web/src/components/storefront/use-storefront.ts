@@ -15,6 +15,7 @@ import {
   updateOwnProfile,
 } from '@/lib/auth-api';
 import { type CartState, readCart, writeCart } from '@/lib/cart-storage';
+import { CouponApiError, loadPublicCoupons, type PublicCoupon } from '@/lib/coupon-api';
 import {
   MenuApiError,
   groupIntoCards,
@@ -36,9 +37,10 @@ import { useCoupon } from './use-coupon';
  * Which section of the menu is showing.
  *
  * `'all'` and `'promo'` are reserved navigation values, not real categories;
- * any other string is a category id. One alias rather than a union, because a
- * category id is itself a string and TypeScript collapses `'all' | string` to
- * `string` anyway.
+ * `'promo'` shows the advertised discount codes rather than any dish, which
+ * is the whole point of that tile. Any other string is a category id. One
+ * alias rather than a union, because a category id is itself a string and
+ * TypeScript collapses `'all' | string` to `string` anyway.
  */
 export type CategoryFilter = string;
 
@@ -208,6 +210,55 @@ export function useStorefront() {
 
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [search, setSearch] = useState('');
+
+  const [publicCoupons, setPublicCoupons] = useState<readonly PublicCoupon[]>([]);
+  const [couponsBusy, setCouponsBusy] = useState(false);
+  const [couponsError, setCouponsError] = useState('');
+  const couponsRequested = useRef(false);
+
+  /*
+   * Fetched the first time the offers tab is opened, not on every visit to
+   * the home screen: most customers come for breakfast, and a list of codes
+   * nobody asked for is a request nobody needed. Once loaded it stays, so
+   * leaving the tab and coming back is instant.
+   */
+  useEffect(() => {
+    if (categoryFilter !== 'promo' || couponsRequested.current) {
+      return;
+    }
+
+    couponsRequested.current = true;
+    let cancelled = false;
+
+    setCouponsBusy(true);
+    loadPublicCoupons()
+      .then((coupons) => {
+        if (!cancelled) {
+          setPublicCoupons(coupons);
+          setCouponsError('');
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        // Asking again is worth allowing: this one failed, and the tab is
+        // useless until it succeeds.
+        couponsRequested.current = false;
+        setCouponsError(
+          error instanceof CouponApiError ? error.message : 'Không tải được danh sách ưu đãi.',
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCouponsBusy(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [categoryFilter]);
 
   const [modal, setModal] = useState<ModalView | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -516,17 +567,40 @@ export function useStorefront() {
     setCheckoutError('');
   }, []);
 
+  /**
+   * The dishes the menu is showing.
+   *
+   * `'promo'` is not among the filters: that tile shows discount codes, not
+   * food, and the screen renders `OffersSection` instead of a product grid.
+   * It used to be treated as `'all'` here, which is why tapping "Ưu đãi"
+   * looked like it did nothing but re-draw the menu.
+   */
   const visibleCards = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase('vi');
 
     return cards.filter(
       (card) =>
-        (categoryFilter === 'all' ||
-          categoryFilter === 'promo' ||
-          card.category?.id === categoryFilter) &&
+        (categoryFilter === 'all' || card.category?.id === categoryFilter) &&
         card.name.toLocaleLowerCase('vi').includes(needle),
     );
   }, [cards, categoryFilter, search]);
+
+  /**
+   * "Dùng mã" on the offers tab: into the cart's code field, then straight to
+   * the server for a price.
+   *
+   * The cart drawer opens with it, because applying a code to a basket the
+   * customer cannot see is a change with no visible effect - and when the
+   * cart is empty, the drawer is where the answer ("sẽ được tính khi giỏ có
+   * món") is written.
+   */
+  const applyCouponCode = useCallback(
+    (code: string) => {
+      coupon.applyCode(code);
+      setDrawerOpen(true);
+    },
+    [coupon.applyCode],
+  );
 
   return {
     menuBusy,
@@ -538,6 +612,9 @@ export function useStorefront() {
     favorites,
     couponInput: coupon.input,
     couponMessage: coupon.message,
+    publicCoupons,
+    couponsBusy,
+    couponsError,
     categoryFilter,
     search,
     modal,
@@ -566,6 +643,7 @@ export function useStorefront() {
     clearCart,
     toggleFavorite,
     applyCoupon: coupon.apply,
+    applyCouponCode,
     openCheckout,
     placeOrder,
     closeLayers,

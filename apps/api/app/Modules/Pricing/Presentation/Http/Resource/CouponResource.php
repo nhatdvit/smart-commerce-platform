@@ -47,6 +47,10 @@ final class CouponResource extends JsonResource
             'starts_at' => IsoTimestamp::of($coupon->startsAt),
             'ends_at' => IsoTimestamp::of($coupon->endsAt),
             'status' => $coupon->status->value,
+            'is_public' => $coupon->isPublic,
+            // Both halves of "is it on the storefront right now", so the
+            // screen can say which half is missing instead of guessing.
+            'is_listed' => $coupon->isPublic && $availability->isUsable(),
             'availability' => $availability->value,
             'created_at' => IsoTimestamp::of($coupon->createdAt),
         ];
