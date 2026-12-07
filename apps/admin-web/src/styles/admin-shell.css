@@ -1668,11 +1668,49 @@ main {
 .order-tools .search {
   width: 230px;
 }
+/*
+ * The sort select on Orders and the method filter on Payments were left at the
+ * browser's own rendering - no border, no radius, and a box several pixels
+ * shorter than the search field and the refresh button beside it, so the row
+ * read as two framed controls with a bare label dropped between them. It gets
+ * the same frame as `.search`: identical font, border and vertical padding, so
+ * the two boxes come out the same height without either one being pinned to a
+ * number the other does not share. `appearance: none` drops the platform
+ * chevron, which is what made the control look foreign in the first place; the
+ * replacement is drawn in the background, so the right padding has to reserve
+ * its lane or a long option would run underneath it.
+ */
 .order-tools select {
-  max-width: 170px;
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 auto;
+  max-width: 220px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background-color: white;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' stroke='%2364748b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  color: var(--ink);
+  font-weight: 600;
+  padding: 12px 36px 12px 14px;
+  outline: 0;
+  cursor: pointer;
 }
+.order-tools select:focus-visible {
+  border-color: var(--yellow);
+}
+/*
+ * Stretch rather than a fixed 39px: the search field and the sort select both
+ * size themselves from the shared 13px type and their padding, so a number
+ * typed here only ever agreed with them by luck - and it had stopped agreeing,
+ * leaving this button 6px short of the two boxes it sits between. `min-height`
+ * is the floor for the day it is the only control on its row and there is
+ * nothing to stretch to.
+ */
 .refresh-orders {
-  height: 39px;
+  align-self: stretch;
+  min-height: 39px;
   width: 40px;
   flex: 0 0 40px;
   border: 1px solid var(--line);
