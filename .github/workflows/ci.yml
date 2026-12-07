@@ -183,6 +183,8 @@ jobs:
         run: |
           php artisan config:clear --no-interaction
           php artisan scramble:export --path=storage/app/openapi.json
+          # shellcheck disable=SC2016  # the $ are PHP variables, and the
+          # single quotes are what keep the shell's hands off them.
           php -r '
               $path = "storage/app/openapi.json";
               $document = json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
