@@ -129,20 +129,36 @@ Addon domains live at `~/domains/<domain>/public_html`; the main domain, and
 
 7. Install the cron entries (below).
 
-## Releasing
+## Releasing by hand
 
-From a machine with the repository and SSH access:
+From a machine with the repository and SSH access. The API and the frontends
+are two halves released by two scripts, because they are deployed differently:
+the API is a release directory switched by a symlink, the frontends a document
+root synchronised in place.
 
 ```sh
-infra/deploy/deploy.sh <ssh-host> --ref main
+infra/deploy/deploy.sh     <ssh-host> --ref main
+infra/deploy/deploy-web.sh <ssh-host> --web-root ~/domains/<domain>/public_html
 ```
 
-The script never runs migrations on its own. Run them as their own step, after
-reviewing what is pending (CLAUDE.md section 9):
+`--ref` takes a branch, a tag or a commit SHA. `deploy-web.sh` builds both
+exports, assembles the document root — storefront at `/`, dashboard at
+`/admin`, plus the `index.php` and `.htaccess` committed here — and rsyncs it,
+deleting what the build no longer produces. Give it `--dry-run` the first time
+against a document root it has not touched before: it then reports every file
+it would add and remove and changes nothing.
+
+`deploy-web.sh` needs `rsync`, which **Git Bash on Windows does not ship**. The
+GitHub runner has it, so this only affects a release done by hand from a
+Windows laptop; from there, use the automatic path below or run the script
+under WSL.
+
+Neither script runs migrations. Run them as their own reviewed step
+(CLAUDE.md section 9):
 
 ```sh
-ssh <ssh-host> 'cd ~/apps/smart-commerce/current/apps/api && php artisan migrate --pretend'
-infra/deploy/deploy.sh <ssh-host> --ref main --with-migrations
+infra/deploy/migrate.sh <ssh-host>          # prints the SQL, applies nothing
+infra/deploy/migrate.sh <ssh-host> --run    # applies it
 ```
 
 Rolling back is re-pointing the symlink at the previous release:
@@ -153,6 +169,140 @@ ssh <ssh-host> 'ln -sfn ~/apps/smart-commerce/releases/<previous> ~/apps/smart-c
 
 A rollback does **not** undo a migration. Keep migrations backward compatible
 with the release before them, exactly as section 9 already requires.
+
+## Releasing automatically on merge to main
+
+`.github/workflows/deploy.yml` does the same two halves from GitHub Actions.
+What happens after a pull request is merged:
+
+1. **CI** runs on `main`, as it already did.
+2. If it is green, **Deploy** starts and immediately **waits**: its job targets
+   the `production` environment, whose required reviewer has to approve it.
+   Nothing has reached the account at this point. A red CI run deploys nothing.
+3. On approval it builds both frontends, releases the API, checks
+   `/health/ready`, syncs the document root, and checks the site answers.
+4. If the health check fails it re-points the symlink at the release that was
+   live before and marks the run failed.
+
+The approval is deliberate, not ceremony: CLAUDE.md section 13 requires
+explicit approval for a production deploy, and a required reviewer is that
+approval recorded by GitHub rather than asserted in a commit message. The
+reviewer is also the one check on **what** is being released — the workflow
+only guarantees that the commit passed CI.
+
+**Migrations are not part of it.** `deploy.yml` runs none, so a release can
+never surprise the database. `.github/workflows/migrate.yml` is dispatched by
+hand: run it as `pretend` to print the SQL, read it, then as `run` with
+`MIGRATE` typed into the confirm field. Take the pre-migration backup from your
+own machine (`infra/scripts/db-backup.sh --host <ssh-host>`) — the runner's
+disk is thrown away, and this repository is public, so a dump kept as a run
+artifact would publish customers' orders and phone numbers.
+
+### One-time setup
+
+**1. A deploy key the account accepts.** Passphrase-less, because no one is
+there to type one, and dedicated to this so it can be revoked on its own:
+
+```sh
+ssh-keygen -t ed25519 -C 'github-actions deploy' -f ~/.ssh/scp-deploy -N ''
+```
+
+Add `~/.ssh/scp-deploy.pub` on the account under _Tinh nang nang cao_ → _Quan
+Ly SSH_, then prove it works from your own machine before GitHub tries it:
+
+```sh
+ssh -i ~/.ssh/scp-deploy <user>@<host> 'whoami'
+```
+
+If that times out, the account refuses SSH from outside and no runner will get
+in either; the rest of this section cannot help. A self-hosted runner on a
+machine that can reach the account is then the only way, and releasing by hand
+is the reasonable alternative.
+
+**2. The environment and its reviewer.** Without this the workflow deploys with
+no approval at all — an environment that exists but has no protection rule is
+not a gate:
+
+```sh
+gh api -X PUT repos/nhatdvit/smart-commerce-platform/environments/production \
+  --input - <<JSON
+{
+  "wait_timer": 0,
+  "prevent_self_review": false,
+  "reviewers": [{ "type": "User", "id": $(gh api user -q .id) }],
+  "deployment_branch_policy": null
+}
+JSON
+```
+
+`prevent_self_review` is false on purpose: on a one-person project the reviewer
+and the author are the same person, and true would make every deploy
+impossible rather than safer.
+
+**3. The secrets and variables.**
+
+```sh
+gh secret   set DEPLOY_SSH_KEY         < ~/.ssh/scp-deploy
+ssh-keyscan -p 22 <host> | gh secret set DEPLOY_SSH_KNOWN_HOSTS
+gh secret   set DEPLOY_SSH_HOST        --body '<host>'
+gh secret   set DEPLOY_SSH_USER        --body '<user>'
+gh secret   set DEPLOY_SSH_PORT        --body '22'
+gh secret   set DEPLOY_WEB_ROOT        --body '/home/<user>/domains/<domain>/public_html'
+gh variable set DEPLOY_SITE_URL        --body 'https://<domain>'
+```
+
+| Name                     | Kind     | What it is                                      |
+| ------------------------ | -------- | ----------------------------------------------- |
+| `DEPLOY_SSH_KEY`         | secret   | private half of the deploy key                  |
+| `DEPLOY_SSH_KNOWN_HOSTS` | secret   | `ssh-keyscan` output, so host checking stays on |
+| `DEPLOY_SSH_HOST`        | secret   | hostname or address of the account              |
+| `DEPLOY_SSH_USER`        | secret   | SSH user on the account                         |
+| `DEPLOY_SSH_PORT`        | secret   | SSH port; 22 when unset                         |
+| `DEPLOY_WEB_ROOT`        | secret   | document root the exports are synced into       |
+| `DEPLOY_SITE_URL`        | variable | origin the health and page checks ask           |
+| `DEPLOY_WEB_MODE`        | variable | `single` (default), `storefront` or `admin`     |
+| `DEPLOY_ADMIN_BASE_PATH` | variable | where the dashboard is mounted; `/admin`        |
+
+The host, user and document root are secrets rather than variables although
+they are not credentials: **this repository is public, so its job logs are
+world-readable**, and a secret is masked in them while a variable is printed in
+full. Pointing the internet at the account's SSH endpoint is not a thing to do
+for the sake of a tidier log.
+
+**4. A dry run of the web half**, from your own machine, before the first
+automatic release touches the document root. The sync deletes what the build
+does not produce, and this is how you see what that means for a document root
+that was filled in by hand:
+
+```sh
+infra/deploy/deploy-web.sh <ssh-host> --web-root <root> --dry-run
+```
+
+It keeps `.well-known`, `cgi-bin`, `error_log`, `.user.ini` and `.htpasswd` —
+the panel's ACME challenge and LiteSpeed's own files — and deletes anything
+else it did not put there.
+
+### Trying it out
+
+`workflow_run` only fires for workflows that are already on the default branch,
+so `deploy.yml` does nothing at all until it is merged into `main`. That is
+also why CI runs `actionlint` over these files: static checking is the only
+review they get before they are live.
+
+Once merged, `workflow_dispatch` releases on demand without waiting for a
+merge — Actions → Deploy → Run workflow, with a branch, tag or SHA. It goes
+through the same approval.
+
+### What it still does not do
+
+- **No staging.** The account has one environment, so an approved release is
+  the first time the code runs anywhere but a laptop and CI.
+- **The frontends are not rolled back.** They are synced only after the API is
+  proved healthy, so a rollback up to that point leaves them untouched; a
+  failure after it leaves new static files against the older API.
+- **A release is not atomic across the two halves.** The API switches in one
+  `ln -sfn`; the document root takes as long as rsync takes, with new files
+  landing before old ones are removed (`--delete-after`).
 
 ## One hostname for both
 
