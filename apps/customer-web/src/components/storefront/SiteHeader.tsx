@@ -5,13 +5,13 @@ import type { ReactNode } from 'react';
 import type { CurrentCustomer } from '@/lib/auth-api';
 
 import { IconCart, IconHome, IconMenuList, IconSearch, IconStar, IconUser } from './icons';
-import { scrollToSection, scrollToTop } from './scroll';
+import type { NavTarget } from './nav';
 
 // "Đặt trước" (preorder) is left out: that is Phase 2 scope (CLAUDE.md
 // delivery stages) and isn't built, so the link had nowhere real to go.
 const NAV_ITEMS: readonly {
   readonly label: string;
-  readonly target: string;
+  readonly target: NavTarget;
   readonly icon: ReactNode;
 }[] = [
   { label: 'Trang chủ', target: 'top', icon: <IconHome size={16} /> },
@@ -24,7 +24,10 @@ interface SiteHeaderProps {
   readonly cartCount: number;
   readonly pinned: boolean;
   readonly currentCustomer: CurrentCustomer | null;
+  /** Which nav item reads as the current one; see `NavTarget`. */
+  readonly activeNav: NavTarget;
   readonly onSearchChange: (value: string) => void;
+  readonly onNavigate: (target: NavTarget) => void;
   readonly onOpenCart: () => void;
   readonly onOpenLogin: () => void;
   readonly onOpenProfile: () => void;
@@ -35,7 +38,9 @@ export function SiteHeader({
   cartCount,
   pinned,
   currentCustomer,
+  activeNav,
   onSearchChange,
+  onNavigate,
   onOpenCart,
   onOpenLogin,
   onOpenProfile,
@@ -46,11 +51,11 @@ export function SiteHeader({
         className="brand"
         role="button"
         tabIndex={0}
-        onClick={scrollToTop}
+        onClick={() => onNavigate('top')}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
-            scrollToTop();
+            onNavigate('top');
           }
         }}
       >
@@ -75,12 +80,16 @@ export function SiteHeader({
       </div>
 
       <nav className="topnav" aria-label="Điều hướng">
-        {NAV_ITEMS.map((item, index) => (
+        {NAV_ITEMS.map((item) => (
           <button
             key={item.label}
             type="button"
-            className={index === 0 ? 'nav-active' : undefined}
-            onClick={() => scrollToSection(item.target)}
+            className={item.target === activeNav ? 'nav-active' : undefined}
+            // The current section, not a current page: one scrolling page has
+            // no route to read it from, so `aria-current="true"` is what says
+            // it rather than `page`.
+            aria-current={item.target === activeNav ? true : undefined}
+            onClick={() => onNavigate(item.target)}
           >
             {item.icon} {item.label}
           </button>

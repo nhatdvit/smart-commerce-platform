@@ -59,7 +59,9 @@ import {
   loadOrders,
   orderQueryKey,
   transitionOrder,
+  transitionOrders,
   type AdminOrder,
+  type BulkTransitionResult,
   type OrderQuery,
   type OrderStatus,
   type OrderStatusCounts,
@@ -177,6 +179,15 @@ interface AdminContextValue {
   /** Re-reads the list currently on screen, bypassing the identical-request skip - the manual "↻" a screen offers alongside the 30-second poll. */
   readonly refreshOrders: () => void;
   readonly moveOrder: (orderId: string, toStatus: OrderStatus, reason?: string) => void;
+  /**
+   * Moves several orders to one status in a single request, and says how it
+   * went. Resolves with the per-order result - some may have been refused -
+   * or `null` when the whole request failed, which has already been toasted.
+   */
+  readonly moveOrders: (
+    orderIds: readonly string[],
+    toStatus: OrderStatus,
+  ) => Promise<BulkTransitionResult | null>;
   /** Stops the highlight: one order, or all of them when no id is given. */
   readonly markOrdersSeen: (orderId?: string) => void;
   readonly createProduct: (draft: ProductDraft) => void;
@@ -749,6 +760,55 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
           }
         })
         .finally(() => setOrdersBusy(false));
+    },
+    [notify, runOrderLoad],
+  );
+
+  /**
+   * Moves several orders to one status in a single request.
+   *
+   * The toast stays one short line - it is gone in three seconds - so it says
+   * how many moved and, when some did not, only how many. WHICH ones, and why,
+   * is the caller's to show for as long as the operator needs: the result
+   * carries every refusal with its sentence.
+   *
+   * Always re-reads the list afterwards, a refusal included: an order refused
+   * as stale is refused because the screen was out of date, and showing the
+   * current state is the useful response.
+   */
+  const moveOrders = useCallback(
+    async (
+      orderIds: readonly string[],
+      toStatus: OrderStatus,
+    ): Promise<BulkTransitionResult | null> => {
+      setOrdersBusy(true);
+
+      try {
+        const result = await transitionOrders(orderIds, toStatus);
+        const label = ORDER_STATUS_LABELS[toStatus];
+
+        notify(
+          result.failed.length === 0
+            ? `Đã chuyển ${result.moved.length} đơn sang "${label}"`
+            : `Đã chuyển ${result.moved.length}/${orderIds.length} đơn sang "${label}" · ${result.failed.length} đơn không chuyển được`,
+        );
+        void runOrderLoad(orderQuery.current, undefined, true);
+
+        return result;
+      } catch (error: unknown) {
+        if (error instanceof ApiError && error.status === 401) {
+          setSession('signed-out');
+          notify('Phiên đăng nhập đã hết, vui lòng đăng nhập lại.');
+        } else if (error instanceof ApiError && error.status === 429) {
+          notify('Thao tác quá nhanh, vui lòng thử lại sau ít giây.');
+        } else {
+          notify(error instanceof Error ? error.message : 'Không cập nhật được đơn hàng.');
+        }
+
+        return null;
+      } finally {
+        setOrdersBusy(false);
+      }
     },
     [notify, runOrderLoad],
   );
@@ -1569,6 +1629,7 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       loadMoreOrders,
       refreshOrders,
       moveOrder,
+      moveOrders,
       markOrdersSeen,
       createProduct,
       updateProduct,
@@ -1658,6 +1719,7 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       loadMoreOrders,
       refreshOrders,
       moveOrder,
+      moveOrders,
       markOrdersSeen,
       createProduct,
       updateProduct,

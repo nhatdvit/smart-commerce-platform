@@ -491,6 +491,13 @@ function DetailModal({ order, onClose }: DetailModalProps) {
         ))}
       </ul>
 
+      {order.note === null ? null : (
+        <div className="od-note">
+          <strong>Ghi chú</strong>
+          <p>{order.note}</p>
+        </div>
+      )}
+
       <dl className="od-facts">
         <div>
           <dt>Nhận hàng</dt>

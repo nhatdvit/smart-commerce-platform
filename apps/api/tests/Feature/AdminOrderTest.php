@@ -270,6 +270,23 @@ it('reads one order in full', function (): void {
         ->assertJsonPath('fulfillment_status', null);
 });
 
+it('carries the customer note on the queue row, not only on the detail', function (): void {
+    [$store, $manager] = storeWithStaff();
+    $withNote = orderInStore($store->id, attributes: ['note' => 'Không rau, ít đường']);
+    orderInStore($store->id, dish: 'Bánh mì');
+
+    $response = $this->actingAs($manager, 'sanctum')
+        ->getJson('/api/v1/admin/orders')
+        ->assertOk();
+
+    $rows = collect($response->json('items'))->keyBy('id');
+
+    expect($rows[$withNote->id]['note'])->toBe('Không rau, ít đường')
+        // Every row carries the field, so the screen never has to guess
+        // whether a missing key means "no note" or "an older response".
+        ->and($rows->every(fn (array $row): bool => array_key_exists('note', $row)))->toBeTrue();
+});
+
 it('reports another store order as not found', function (): void {
     [, $manager] = storeWithStaff();
     $theirs = orderInStore(Store::factory()->create()->id);

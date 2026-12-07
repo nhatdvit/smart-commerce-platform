@@ -146,6 +146,16 @@ export function canSeeFinance(role: StaffRole | null): boolean {
   return role === 'SUPER_ADMIN' || role === 'STORE_OWNER' || role === 'STORE_MANAGER';
 }
 
+/**
+ * `store.update`: deciding which phone number, address and social accounts
+ * the storefront presents as the shop's. The seeder gives it to the owner and
+ * the super administrator only - a manager can read the details, not change
+ * them.
+ */
+export function canEditStoreProfile(role: StaffRole | null): boolean {
+  return role === 'SUPER_ADMIN' || role === 'STORE_OWNER';
+}
+
 /** `payment.confirm`: standing at the counter settling money. */
 export function canConfirmPayments(role: StaffRole | null): boolean {
   return canSeeMoney(role);
