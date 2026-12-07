@@ -36,6 +36,19 @@ interface CouponRepository
     public function paginate(string $storeId, CouponCriteria $criteria): array;
 
     /**
+     * This store's advertised, switched-on codes, newest first.
+     *
+     * Narrowed on the two stored facts only - `is_public` and an `ACTIVE`
+     * status. Whether a code actually works right now depends on the clock
+     * and the counter, which the entity answers and SQL would only duplicate;
+     * {@see Coupon::isListableAt()} is the caller's filter.
+     *
+     * @param  int  $limit  hard ceiling, so the caller's in-memory filter can never meet an unbounded list
+     * @return list<Coupon>
+     */
+    public function listAdvertised(string $storeId, int $limit): array;
+
+    /**
      * Whether this store already has a code with this text.
      *
      * Codes are stored upper-case, so this is the case-insensitive question.

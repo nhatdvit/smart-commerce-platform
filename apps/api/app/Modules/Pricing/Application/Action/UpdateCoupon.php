@@ -60,6 +60,7 @@ final readonly class UpdateCoupon
                 $input->startsAt,
                 $input->endsAt,
                 $input->status,
+                $input->isPublic,
             ));
 
             $this->audit->record(
@@ -69,6 +70,9 @@ final readonly class UpdateCoupon
                     'min_order_amount' => ['from' => $existing->minOrder->amount, 'to' => $updated->minOrder->amount],
                     'usage_limit' => ['from' => $existing->usageLimit, 'to' => $updated->usageLimit],
                     'status' => ['from' => $existing->status->value, 'to' => $updated->status->value],
+                    // Publishing a code, or taking it back off the storefront,
+                    // is a decision worth tracing to a person (section 8).
+                    'is_public' => ['from' => $existing->isPublic, 'to' => $updated->isPublic],
                 ])->inStore($storeId),
             );
 

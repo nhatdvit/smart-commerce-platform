@@ -3918,6 +3918,35 @@
                 }
             }
         },
+        "/coupons": {
+            "get": {
+                "operationId": "coupons.index",
+                "tags": [
+                    "PublicCoupon"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "items": []
+                                        }
+                                    },
+                                    "required": [
+                                        "items"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/menus/today": {
             "get": {
                 "operationId": "menus.today",
@@ -4669,6 +4698,13 @@
                             "ARCHIVED"
                         ]
                     },
+                    "is_public": {
+                        "type": "boolean"
+                    },
+                    "is_listed": {
+                        "type": "boolean",
+                        "description": "Both halves of \"is it on the storefront right now\", so the\nscreen can say which half is missing instead of guessing."
+                    },
                     "availability": {
                         "type": "string",
                         "enum": [
@@ -4702,6 +4738,8 @@
                     "starts_at",
                     "ends_at",
                     "status",
+                    "is_public",
+                    "is_listed",
                     "availability",
                     "created_at"
                 ],
@@ -6850,6 +6888,10 @@
                             "PAUSED",
                             "ARCHIVED"
                         ]
+                    },
+                    "is_public": {
+                        "type": "boolean",
+                        "description": "Optional, and false when absent: an operator who says nothing\nabout who may see a code has not agreed to advertise it, and an\nolder client that does not send the field must not start\npublishing codes by upgrading the server."
                     },
                     "usage_limit_per_customer": {
                         "type": "string",

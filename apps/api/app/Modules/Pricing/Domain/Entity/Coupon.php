@@ -45,6 +45,12 @@ final readonly class Coupon
         public ?DateTimeImmutable $startsAt,
         public ?DateTimeImmutable $endsAt,
         public CouponStatus $status,
+        /**
+         * Advertised in the storefront's offers tab, rather than handed out
+         * one at a time. Intent only, like `status`: whether it is listed
+         * right now is `availabilityAt()`.
+         */
+        public bool $isPublic,
         public ?DateTimeImmutable $createdAt,
     ) {}
 
@@ -62,6 +68,7 @@ final readonly class Coupon
         ?DateTimeImmutable $startsAt,
         ?DateTimeImmutable $endsAt,
         CouponStatus $status,
+        bool $isPublic = false,
         ?DateTimeImmutable $createdAt = null,
     ): self {
         $code = self::normaliseCode($code);
@@ -86,6 +93,7 @@ final readonly class Coupon
             $startsAt,
             $endsAt,
             $status,
+            $isPublic,
             $createdAt,
         );
     }
@@ -181,6 +189,20 @@ final readonly class Coupon
     }
 
     /**
+     * Whether this code belongs in the storefront's offers tab right now.
+     *
+     * Two separate questions, deliberately: the operator said it may be
+     * advertised, and the code actually works at this moment. A paused,
+     * expired or exhausted code stays out of the list even when it is marked
+     * public, because listing a code that refuses itself at checkout is worse
+     * than not listing it.
+     */
+    public function isListableAt(DateTimeImmutable $now): bool
+    {
+        return $this->isPublic && $this->availabilityAt($now)->isUsable();
+    }
+
+    /**
      * The same coupon with the operator's edits applied.
      *
      * The code is NOT among them. A code is already in customers' hands and on
@@ -198,6 +220,7 @@ final readonly class Coupon
         ?DateTimeImmutable $startsAt,
         ?DateTimeImmutable $endsAt,
         CouponStatus $status,
+        bool $isPublic,
     ): self {
         return self::create(
             $this->id,
@@ -215,6 +238,7 @@ final readonly class Coupon
             $startsAt,
             $endsAt,
             $status,
+            $isPublic,
             $this->createdAt,
         );
     }

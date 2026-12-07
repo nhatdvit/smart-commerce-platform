@@ -75,6 +75,14 @@ export interface Coupon {
   readonly startsAt: string | null;
   readonly endsAt: string | null;
   readonly status: CouponStatus;
+  /** The operator published it to the storefront's "Ưu đãi" tab. */
+  readonly isPublic: boolean;
+  /**
+   * Published AND working right now, which is what a customer actually sees.
+   * Computed by the server from both halves, so the screen never derives it
+   * and disagrees the moment a window closes.
+   */
+  readonly isListed: boolean;
   readonly availability: CouponAvailability;
 }
 
@@ -90,6 +98,7 @@ export interface CouponDraft {
   readonly startsAt: string | null;
   readonly endsAt: string | null;
   readonly status: CouponStatus;
+  readonly isPublic: boolean;
 }
 
 interface Money {
@@ -111,6 +120,8 @@ interface ApiCoupon {
   readonly starts_at: string | null;
   readonly ends_at: string | null;
   readonly status: string;
+  readonly is_public: boolean;
+  readonly is_listed: boolean;
   readonly availability: string;
 }
 
@@ -153,6 +164,8 @@ function toCoupon(coupon: ApiCoupon): Coupon {
     startsAt: coupon.starts_at,
     endsAt: coupon.ends_at,
     status: toStatus(coupon.status),
+    isPublic: coupon.is_public,
+    isListed: coupon.is_listed,
     availability: toAvailability(coupon.availability),
   };
 }
@@ -170,6 +183,7 @@ function toPayload(draft: CouponDraft) {
     starts_at: draft.startsAt,
     ends_at: draft.endsAt,
     status: draft.status,
+    is_public: draft.isPublic,
   };
 }
 

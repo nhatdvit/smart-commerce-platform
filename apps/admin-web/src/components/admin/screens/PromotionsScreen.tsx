@@ -32,6 +32,17 @@ function windowLabel(coupon: Coupon): string | null {
   return `${dateLabel(coupon.startsAt)} → ${dateLabel(coupon.endsAt)}`;
 }
 
+/** Where a customer can find this code, if anywhere. */
+function visibilityLabel(coupon: Coupon): string {
+  if (!coupon.isPublic) {
+    return 'Mã riêng · chỉ dùng được khi bạn đưa mã cho khách';
+  }
+
+  return coupon.isListed
+    ? 'Đang hiện trong mục Ưu đãi của khách'
+    : 'Đã bật hiện công khai · tạm ẩn vì mã không chạy';
+}
+
 export function PromotionsScreen() {
   const { coupons, couponsBusy, couponsError, loadCoupons, openModal } = useAdminData();
 
@@ -101,6 +112,13 @@ export function PromotionsScreen() {
                       Đã dùng {describeUsage(coupon)}
                       {windowLabel(coupon) === null ? '' : ` · ${windowLabel(coupon)}`}
                     </small>
+                    {/*
+                     * Published and listed are different facts, and an
+                     * operator who ticked the box deserves to know when the
+                     * code is still not on the storefront (paused, expired,
+                     * out of uses) rather than wondering why nobody uses it.
+                     */}
+                    <small>{visibilityLabel(coupon)}</small>
                     {coupon.description === null ? null : <small>{coupon.description}</small>}
                   </div>
                   <button

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cut a release on the shared hosting account and switch to it.
 #
-#   infra/deploy/deploy.sh <ssh-host> [--ref main] [--with-migrations]
+#   infra/deploy/deploy.sh <ssh-host> [--ref main|<tag>|<sha>] [--with-migrations]
 #
 # The deployed environment is the account's own PHP under LiteSpeed, not a
 # container (CLAUDE.md section 2, decision of 2026-12-03). This builds a
@@ -101,7 +101,19 @@ COMPOSER_BIN="$(command -v composer || echo /usr/local/bin/composer)"
 mkdir -p "$ROOT/releases" "$SHARED/storage" "$HOME/logs"
 
 echo "--> fetching $REF"
-git clone --depth 1 --branch "$REF" "$REPO_URL" "$TARGET"
+# `--branch` takes a branch or a tag and refuses a commit, but an automated
+# deploy names the exact commit that passed CI rather than whatever main points
+# at by the time the release is approved - another merge can land in between.
+# A 40-character SHA is therefore fetched directly; GitHub serves an arbitrary
+# commit to a fetch that asks for it by name.
+if printf '%s' "$REF" | grep -Eq '^[0-9a-f]{40}$'; then
+    git init -q "$TARGET"
+    git -C "$TARGET" remote add origin "$REPO_URL"
+    git -C "$TARGET" fetch -q --depth 1 origin "$REF"
+    git -C "$TARGET" checkout -q --detach FETCH_HEAD
+else
+    git clone --depth 1 --branch "$REF" "$REPO_URL" "$TARGET"
+fi
 
 cd "$TARGET/apps/api"
 

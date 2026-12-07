@@ -46,6 +46,7 @@ final readonly class CreateCoupon
                 $input->startsAt,
                 $input->endsAt,
                 $input->status,
+                $input->isPublic,
             );
 
             if ($this->coupons->codeExists($storeId, $draft->code)) {
@@ -66,6 +67,9 @@ final readonly class CreateCoupon
                     'min_order_amount' => $coupon->minOrder->amount,
                     'usage_limit' => $coupon->usageLimit,
                     'status' => $coupon->status->value,
+                    // Who may see the code is a decision worth being able to
+                    // trace back to a person (CLAUDE.md section 8).
+                    'is_public' => $coupon->isPublic,
                 ])->inStore($storeId),
             );
 

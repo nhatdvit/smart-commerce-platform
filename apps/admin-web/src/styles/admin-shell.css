@@ -865,6 +865,25 @@ main {
   border-radius: 9px;
   padding: 11px;
 }
+/* A tick box is not a text field: it keeps its own size and sits beside its
+   label rather than stretching to the full width the rule above gives every
+   other input. */
+.form-field-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.form-field-checkbox input[type='checkbox'] {
+  flex: none;
+  width: auto;
+  margin-top: 2px;
+  padding: 0;
+}
+.form-field-checkbox span {
+  margin-bottom: 0;
+  font-weight: 600;
+  line-height: 1.5;
+}
 .modal-actions {
   display: flex;
   justify-content: flex-end;
