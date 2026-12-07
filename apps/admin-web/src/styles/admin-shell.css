@@ -1500,11 +1500,37 @@ main {
   background: #fff;
 }
 
-/* Uploaded photography fills the square the icon used to occupy. */
+/* Uploaded photography stands in for the dish's icon, so it is sized the way
+ * that icon was: by the `width`/`height` the component asks for.
+ *
+ * It used to be `width: 100%; height: 100%` unconditionally, in dashboard.css,
+ * where every photo happens to sit in a fixed thumb box. The inventory row has
+ * no such box - the photo sits inline next to the dish name - so a 16px
+ * thumbnail there grew to the full width of the name column, one dish's photo
+ * filling the screen. The fill belongs to the box, not to the photo.
+ */
 .product-photo {
+  display: inline-block;
+  vertical-align: -0.2em;
+  max-width: 100%;
   object-fit: cover;
-  border-radius: 10px;
-  display: block;
+  /* Modest, because the same square is 16px in an inventory row: a 10px
+     radius there is a circle. A thumb box lends its own corners below. */
+  border-radius: 4px;
+  /* The alt text of a photo that failed to load, boxed and clipped, instead
+     of flowing across the panel underneath. */
+  overflow: hidden;
+  font-size: 9px;
+  color: var(--muted);
+}
+
+/* Inside a thumb box the photo fills it, edge to edge, as the design wants.
+ * `:where()` keeps this at the specificity of a bare `.product-photo`, so the
+ * declarations above are overridden by position in the file, not by weight. */
+:where(.food-thumb, .top-thumb, .cap-thumb, .dish-thumb) > .product-photo {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
 }
 
 /* --------------------------------------------------------- Order queue ----
@@ -1798,8 +1824,17 @@ main {
 .order-tools select:focus-visible {
   border-color: var(--yellow);
 }
+/*
+ * Stretch rather than a fixed 39px: the search field and the sort select both
+ * size themselves from the shared 13px type and their padding, so a number
+ * typed here only ever agreed with them by luck - and it had stopped agreeing,
+ * leaving this button 6px short of the two boxes it sits between. `min-height`
+ * is the floor for the day it is the only control on its row and there is
+ * nothing to stretch to.
+ */
 .refresh-orders {
-  height: 39px;
+  align-self: stretch;
+  min-height: 39px;
   width: 40px;
   flex: 0 0 40px;
   border: 1px solid var(--line);
