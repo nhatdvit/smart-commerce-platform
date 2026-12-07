@@ -137,13 +137,13 @@ export function DashboardScreen() {
      * Transfers a customer says they have made that nobody has checked
      * against the bank yet, from the window on screen.
      *
-     * Deliberately NOT the server’s `awaiting_payment_confirmation_count`, which
-     * counts only orders still in `PENDING_PAYMENT`. Staff may confirm an
-     * order before its payment is verified (CLAUDE.md section 6, decision of
-     * 2026-11-25), so a reported transfer on an order already CONFIRMED is
-     * still unreconciled money that count reports as zero. A payment in
-     * `PROCESSING` is the question being asked here, whatever the order
-     * has moved on to.
+     * Deliberately read from the payments, not from any order-status count.
+     * Staff confirm an order without waiting for its payment (CLAUDE.md
+     * section 6, "Order confirmation never waits on payment"), so a reported
+     * transfer sits just as often on an order already CONFIRMED as on one
+     * still `PENDING_PAYMENT`, and it is unreconciled money either way. A
+     * payment in `PROCESSING` is the question being asked here, whatever the
+     * order has moved on to.
      *
      * The cost is that it sees only orders placed inside the chosen window,
      * which is why the payment panel spells the figure out as well.

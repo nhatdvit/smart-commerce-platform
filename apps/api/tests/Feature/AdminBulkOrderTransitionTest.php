@@ -88,7 +88,7 @@ it('reports an order that has moved on and still moves the rest', function (): v
         ->and($fresh->refresh()->status)->toBe(OrderStatus::Confirmed);
 });
 
-it('applies the same transfer rules to a batch as to one order', function (): void {
+it('confirms transfer orders in a batch whether or not they were reported', function (): void {
     [$store, $manager] = storeWithStaff();
     $unreported = orderInStore(
         $store->id,
@@ -104,23 +104,22 @@ it('applies the same transfer rules to a batch as to one order', function (): vo
         ->reportedByCustomer()
         ->create();
 
-    // A batch is not a way round "nobody has said they transferred": the
-    // untouched transfer order is refused with the reason the single endpoint
-    // gives, and the reported one is confirmed alongside it.
+    // A batch follows the single endpoint: confirming an order never waits on
+    // its payment (CLAUDE.md section 6, approved 2026-12-06), so the untouched
+    // transfer order and the reported one are both confirmed.
     $this->actingAs($manager, 'sanctum')
         ->postJson('/api/v1/admin/orders/status', [
             'order_ids' => [$unreported->id, $reported->id],
             'to_status' => 'CONFIRMED',
         ])
         ->assertOk()
-        ->assertJsonPath('moved.0.id', $reported->id)
-        ->assertJsonPath('failed.0.id', $unreported->id)
-        ->assertJsonPath('failed.0.code', 'INVALID_STATE_TRANSITION')
-        ->assertJsonPath('failed.0.message', 'Chỉ có thể xác nhận đơn này sau khi khách đã báo chuyển khoản.');
+        ->assertJsonCount(2, 'moved')
+        ->assertJsonCount(0, 'failed');
 
-    expect($unreported->refresh()->status)->toBe(OrderStatus::PendingPayment)
+    expect($unreported->refresh()->status)->toBe(OrderStatus::Confirmed)
         ->and($reported->refresh()->status)->toBe(OrderStatus::Confirmed)
         // Confirming an order never touches its payment.
+        ->and(Payment::query()->where('order_id', $unreported->id)->sole()->status)->toBe(PaymentStatus::Pending)
         ->and(Payment::query()->where('order_id', $reported->id)->sole()->status)->toBe(PaymentStatus::Processing);
 });
 

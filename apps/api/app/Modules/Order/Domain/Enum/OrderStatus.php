@@ -49,11 +49,12 @@ enum OrderStatus: string
     {
         return match ($this) {
             // Placed is reached by confirming the payment, not by hand - see
-            // Application\Action\TransitionOrder. Confirmed is reachable by
-            // hand too, but only once a customer has reported the transfer
-            // (CLAUDE.md section 6, "Order confirmation independent of
-            // payment confirmation") - the same guard decides that, not this
-            // list, since it needs the real payment status to answer.
+            // Application\Action\TransitionOrder, which refuses that one edge
+            // from the admin endpoint. Confirmed is reachable by hand from
+            // here with no payment check at all: the counter accepts or
+            // refuses a new order as soon as it arrives, and the money is a
+            // separate decision taken before or after (CLAUDE.md section 6,
+            // "Order confirmation never waits on payment").
             self::PendingPayment => [self::Placed, self::Confirmed, self::Cancelled, self::Expired],
             self::Placed => [self::Confirmed, self::Cancelled],
             self::Confirmed => [self::Preparing, self::Cancelled],
