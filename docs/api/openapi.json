@@ -1417,7 +1417,7 @@
         "/admin/orders": {
             "get": {
                 "operationId": "admin.orders.index",
-                "description": "`status_counts` comes along because the screen that reads this is a work\nqueue: \"how many orders are waiting\" has to be the real number, not the\nnumber that happens to be on the first page. Open statuses only, which\nis what the partial index covers and what a queue is about.",
+                "description": "`status_counts` comes along because the screen that reads this is a work\nqueue: \"how many orders are waiting\" has to be the real number, not the\nnumber that happens to be on the first page. Open statuses only, which\nis what the partial index covers and what a queue is about.\n\n`PENDING_PAYMENT` is one of those counts and needs no companion number:\nevery order waiting on a transfer is a new order the counter has to\naccept or refuse, whether or not its money has arrived (CLAUDE.md\nsection 6, \"Order confirmation never waits on payment\").",
                 "summary": "A page of this store's orders, oldest first by default",
                 "tags": [
                     "AdminOrder"
