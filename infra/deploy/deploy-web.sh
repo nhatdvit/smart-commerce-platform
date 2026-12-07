@@ -141,7 +141,10 @@ else
     cp infra/deploy/web.htaccess "$STAGE/.htaccess"
 fi
 
-RSYNC_OPTS=(-rlptz --delete-after --chmod=D755,F644)
+# --chmod is quoted because its comma belongs to rsync, not to the array:
+# unquoted, shellcheck reads it as an attempt to separate two elements with a
+# comma (SC2054) and refuses the file.
+RSYNC_OPTS=(-rlptz --delete-after "--chmod=D755,F644")
 
 # Deleting what the build no longer produces is the point - a stale page would
 # otherwise be served forever - but these belong to the account, not to us: the
