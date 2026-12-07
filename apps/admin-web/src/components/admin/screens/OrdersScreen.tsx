@@ -7,7 +7,7 @@ import {
   MAX_BULK_ORDERS,
   ORDER_ACTION_LABELS,
   PAYMENT_STATUS_LABELS,
-  confirmableStatus,
+  forwardStatus,
   itemsSummary,
   timeLabel,
   type AdminOrder,
@@ -126,7 +126,7 @@ const BULK_TARGET_ORDER: readonly OrderStatus[] = ['CONFIRMED', 'PREPARING', 'RE
  * the server still decides for real, and a stale row comes back as a refusal.
  */
 function isMovable(order: AdminOrder): boolean {
-  return confirmableStatus(order) !== undefined;
+  return forwardStatus(order.status) !== undefined;
 }
 
 /**
@@ -307,7 +307,7 @@ export function OrdersScreen() {
     const byTarget = new Map<OrderStatus, string[]>();
 
     for (const order of orders) {
-      const target = selected.has(order.id) ? confirmableStatus(order) : undefined;
+      const target = selected.has(order.id) ? forwardStatus(order.status) : undefined;
       if (target !== undefined) {
         byTarget.set(target, [...(byTarget.get(target) ?? []), order.id]);
       }
@@ -336,7 +336,7 @@ export function OrdersScreen() {
   }
 
   function advance(order: AdminOrder) {
-    const target = confirmableStatus(order);
+    const target = forwardStatus(order.status);
     if (target !== undefined) {
       moveOrder(order.id, target);
     }
@@ -508,7 +508,7 @@ export function OrdersScreen() {
                     </tr>
                   ) : (
                     displayed.map((order) => {
-                      const next = confirmableStatus(order);
+                      const next = forwardStatus(order.status);
                       const ticked = selected.has(order.id);
                       // Past the API's one-batch limit a row is simply not
                       // tickable until something is unticked; it can still be

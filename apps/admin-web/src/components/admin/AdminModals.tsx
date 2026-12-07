@@ -326,7 +326,7 @@ function OrderModal({ orderId }: { orderId: string }) {
     );
   }
 
-  const next = confirmableStatus(order);
+  const next = forwardStatus(order.status);
   // No money was ever collected, so there is nothing a refund policy needs
   // to look at - a real anomaly (a payment row with no method at all) reads
   // the same way, honestly, rather than as a settled transaction.

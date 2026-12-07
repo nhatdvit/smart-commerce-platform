@@ -1546,8 +1546,8 @@ paths:
         Each order is moved in its own transaction, under its own row lock,
         through the same use case as the single endpoint. There is no batch
         state machine and no shortcut past a rule: `PENDING_PAYMENT → PLACED`
-        is still refused, and a transfer order nobody has reported is still not
-        confirmable by hand.
+        is still refused, while `PENDING_PAYMENT → CONFIRMED` is allowed with
+        no condition on the payment (confirming an order never waits on it).
 
         The response is **200 even when some orders are refused**. The request
         is valid; what it asked for happened for some orders and not others,
