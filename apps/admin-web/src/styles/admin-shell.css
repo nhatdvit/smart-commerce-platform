@@ -102,6 +102,35 @@ select {
 }
 button {
   cursor: pointer;
+  /*
+   * No double-tap-to-zoom on anything you press. Safari waits for a possible
+   * second tap before acting, and a staff member tapping a button twice
+   * because the first tap "did nothing" got a zoomed page instead. Pinch-zoom
+   * is untouched.
+   */
+  touch-action: manipulation;
+}
+/*
+ * iOS Safari zooms the whole page in when a form control smaller than 16px
+ * takes focus - which the admin's 13px body type makes every field, so
+ * opening a dialog that focuses its first input zoomed the screen - and it
+ * never zooms back out. Sizing the controls is the fix that leaves pinch-zoom
+ * alone; locking `maximum-scale` in the viewport would take zooming away from
+ * the staff who need it.
+ *
+ * `!important` is deliberate: this has to
+ * beat every component rule that sets a smaller size for its own field
+ * (`.menu-sort select`, `.range-panel input`, `.stock-field > input` ...), and
+ * each of those is more specific than any selector that could be written here.
+ * Touch screens of any width, so a tablet is covered too, and a narrow window
+ * for good measure.
+ */
+@media (pointer: coarse), (max-width: 1024px) {
+  html input:not([type='checkbox'], [type='radio'], [type='range']),
+  html select,
+  html textarea {
+    font-size: 16px !important;
+  }
 }
 button:disabled {
   opacity: 0.45;
@@ -1308,6 +1337,75 @@ main {
   accent-color: var(--brand, #f2b705);
 }
 
+/* ------------------------------------------------------ How a dish is sold --
+ * Two cards side by side, because this is the one answer on the dialog that
+ * changes what the rest of it asks for: a dish off today's tray is counted in
+ * portions, one made to order is counted in days of notice. Each card carries
+ * its own sentence, so the choice does not depend on knowing what the two
+ * words mean. They stack on a phone, where the dialog is one column anyway.
+ */
+.form-fieldset {
+  border: 0;
+  margin: 0 0 14px;
+  padding: 0;
+}
+.form-fieldset > legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.sale-mode-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin-bottom: 11px;
+}
+.sale-mode-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    'radio name'
+    '.     note';
+  align-items: center;
+  gap: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 11px 12px;
+  cursor: pointer;
+}
+.sale-mode-card input[type='radio'] {
+  grid-area: radio;
+  width: auto;
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--brand, #f2b705);
+}
+.sale-mode-name {
+  grid-area: name;
+  font-size: 13px;
+  font-weight: 700;
+}
+.sale-mode-note {
+  grid-area: note;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.sale-mode-card.is-chosen {
+  border-color: #f1bd52;
+  background: #fff9ed;
+}
+.sale-mode .form-field {
+  margin-bottom: 0;
+}
+@media (max-width: 560px) {
+  .sale-mode-choices {
+    grid-template-columns: 1fr;
+  }
+}
+
 .image-upload {
   display: grid;
   gap: 8px;
@@ -1598,8 +1696,37 @@ main {
 .order-tools .search {
   width: 230px;
 }
+/*
+ * The sort select on Orders and the method filter on Payments were left at the
+ * browser's own rendering - no border, no radius, and a box several pixels
+ * shorter than the search field and the refresh button beside it, so the row
+ * read as two framed controls with a bare label dropped between them. It gets
+ * the same frame as `.search`: identical font, border and vertical padding, so
+ * the two boxes come out the same height without either one being pinned to a
+ * number the other does not share. `appearance: none` drops the platform
+ * chevron, which is what made the control look foreign in the first place; the
+ * replacement is drawn in the background, so the right padding has to reserve
+ * its lane or a long option would run underneath it.
+ */
 .order-tools select {
-  max-width: 170px;
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 auto;
+  max-width: 220px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background-color: white;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1.5 1.75 6 6.25l4.5-4.5' stroke='%2364748b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  color: var(--ink);
+  font-weight: 600;
+  padding: 12px 36px 12px 14px;
+  outline: 0;
+  cursor: pointer;
+}
+.order-tools select:focus-visible {
+  border-color: var(--yellow);
 }
 .refresh-orders {
   height: 39px;

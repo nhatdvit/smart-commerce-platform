@@ -46,10 +46,11 @@ import {
   createMenuProduct,
   loadMenu,
   saveDailyPortions,
+  saveMenuProductAvailability,
   saveMenuProductStock,
   updateMenuProduct,
   type MenuInfo,
-  type MenuProduct,
+  type MenuProductRecord,
   type MenuSnapshot,
   type PreparedPortions,
 } from '@/lib/menu-api';
@@ -88,8 +89,8 @@ import { loadStoreContext } from '@/lib/store-api';
 
 export type AdminModal =
   | { readonly kind: 'order'; readonly orderId: string }
-  | { readonly kind: 'product'; readonly productId: string }
-  | { readonly kind: 'stock'; readonly productId: string }
+  | { readonly kind: 'product'; readonly itemId: string }
+  | { readonly kind: 'stock'; readonly itemId: string }
   | { readonly kind: 'daily-portions' }
   /** Create when `couponId` is absent, edit when it is there. */
   | { readonly kind: 'coupon-form'; readonly couponId?: string }
@@ -99,7 +100,7 @@ export type AdminModal =
   /** Balance, history and the redeem action for one member. */
   | { readonly kind: 'loyalty-member'; readonly phone: string; readonly name: string }
   | { readonly kind: 'add-product' }
-  | { readonly kind: 'delete-product'; readonly productId: string }
+  | { readonly kind: 'delete-product'; readonly itemId: string }
   | { readonly kind: 'payment'; readonly paymentId: string }
   | { readonly kind: 'payment-qr'; readonly paymentId: string }
   | { readonly kind: 'bank-account-form' }
@@ -112,7 +113,8 @@ interface AdminContextValue {
   readonly orders: readonly AdminOrder[];
   /** Open orders per status, counted by the server across the whole store. */
   readonly orderCounts: OrderStatusCounts;
-  readonly products: readonly MenuProduct[];
+  /** The menu's rows, each carrying the server ids its screens write back with. */
+  readonly products: readonly MenuProductRecord[];
   /** The menu those products belong to, or null before it has been read. */
   readonly menuInfo: MenuInfo | null;
   readonly coupons: readonly Coupon[];
@@ -178,9 +180,12 @@ interface AdminContextValue {
   /** Stops the highlight: one order, or all of them when no id is given. */
   readonly markOrdersSeen: (orderId?: string) => void;
   readonly createProduct: (draft: ProductDraft) => void;
-  readonly updateProduct: (productId: string, draft: ProductDraft) => void;
-  readonly deleteProduct: (productId: string) => void;
-  readonly saveStock: (productId: string, stock: number) => void;
+  /** Every one of these takes a MENU ROW's id, which is its menu item, not its product. */
+  readonly updateProduct: (itemId: string, draft: ProductDraft) => void;
+  readonly deleteProduct: (itemId: string) => void;
+  readonly saveStock: (itemId: string, stock: number) => void;
+  /** Starts or stops taking orders for a dish made to order. */
+  readonly saveAvailability: (itemId: string, isAvailable: boolean) => void;
   /** The morning prep sheet: what was made today, for several dishes at once. */
   readonly savePortions: (lines: readonly PreparedPortions[]) => void;
   /** Reads the store's discount codes. The promotions screen asks on mount. */
@@ -763,9 +768,9 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
   );
 
   const updateProduct = useCallback(
-    (productId: string, draft: ProductDraft) => {
+    (itemId: string, draft: ProductDraft) => {
       void runMenuWrite(
-        (current) => updateMenuProduct(current, productId, draft),
+        (current) => updateMenuProduct(current, itemId, draft),
         `Đã lưu "${draft.name}"`,
       );
     },
@@ -773,15 +778,15 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
   );
 
   const deleteProduct = useCallback(
-    (productId: string) => {
+    (itemId: string) => {
       // Read the name before the write, for the toast.
-      const removed = snapshot?.products.find((product) => product.id === productId);
+      const removed = snapshot?.products.find((product) => product.id === itemId);
       if (removed === undefined) {
         return;
       }
 
       void runMenuWrite(
-        (current) => archiveMenuProduct(current, productId),
+        (current) => archiveMenuProduct(current, itemId),
         `Đã ngừng bán "${removed.name}"`,
       );
     },
@@ -789,7 +794,7 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
   );
 
   const saveStock = useCallback(
-    (productId: string, stock: number) => {
+    (itemId: string, stock: number) => {
       if (!Number.isInteger(stock) || stock < 0) {
         notify('Số suất không hợp lệ');
 
@@ -797,11 +802,22 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       }
 
       void runMenuWrite(
-        (current) => saveMenuProductStock(current, productId, stock),
+        (current) => saveMenuProductStock(current, itemId, stock),
         'Đã cập nhật số suất',
       );
     },
     [notify, runMenuWrite],
+  );
+
+  /** Starts or stops taking orders for a dish made to order. */
+  const saveAvailability = useCallback(
+    (itemId: string, isAvailable: boolean) => {
+      void runMenuWrite(
+        (current) => saveMenuProductAvailability(current, itemId, isAvailable),
+        isAvailable ? 'Đã mở nhận đặt trước' : 'Đã tạm ngừng nhận đặt trước',
+      );
+    },
+    [runMenuWrite],
   );
 
   /**
@@ -1481,7 +1497,10 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
     [orderCounts],
   );
 
-  const products = useMemo<readonly MenuProduct[]>(() => snapshot?.products ?? [], [snapshot]);
+  const products = useMemo<readonly MenuProductRecord[]>(
+    () => snapshot?.products ?? [],
+    [snapshot],
+  );
 
   /**
    * What the menu itself is, as opposed to what is on it.
@@ -1565,6 +1584,7 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       updateProduct,
       deleteProduct,
       saveStock,
+      saveAvailability,
       savePortions,
       loadCoupons: requestCoupons,
       createCoupon,
@@ -1653,6 +1673,7 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       updateProduct,
       deleteProduct,
       saveStock,
+      saveAvailability,
       savePortions,
       requestCoupons,
       createCoupon,

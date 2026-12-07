@@ -95,11 +95,10 @@ export function StorefrontApp() {
             <ProductSections
               cards={store.visibleCards}
               favorites={store.favorites}
+              serviceDate={store.serviceDate}
               onAdd={store.addToCart}
               onToggleFavorite={store.toggleFavorite}
-              onSeeAll={store.setCategoryFilter}
               onViewProduct={(productId) => store.setModal({ kind: 'product', productId })}
-              categoryFilter={store.categoryFilter}
             />
           )}
 
@@ -208,6 +207,7 @@ export function StorefrontApp() {
         <CartDrawer
           lines={store.lines}
           totals={store.totals}
+          earliestCollection={store.earliestCollection}
           couponInput={store.couponInput}
           couponMessage={store.couponMessage}
           onCouponInputChange={store.setCouponInput}
@@ -233,6 +233,9 @@ export function StorefrontApp() {
           passwordError={store.passwordError}
           checkoutBusy={store.checkoutBusy}
           checkoutError={store.checkoutError}
+          cartNoticeDays={store.cartNoticeDays}
+          earliestCollection={store.earliestCollection}
+          serviceDate={store.serviceDate}
           onClose={store.closeLayers}
           onAddMenuItem={(menuItemId, quantity) => {
             store.addMenuItem(menuItemId, quantity);
@@ -245,6 +248,7 @@ export function StorefrontApp() {
             fulfillmentType,
             paymentMethod,
             deliveryAddressLine,
+            collectionDate,
           ) =>
             void store.placeOrder(
               contactName,
@@ -252,6 +256,7 @@ export function StorefrontApp() {
               fulfillmentType,
               paymentMethod,
               deliveryAddressLine,
+              collectionDate,
             )
           }
           onInvalidCheckout={(message) => store.toast(message)}

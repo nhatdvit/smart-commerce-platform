@@ -2,10 +2,10 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 
-import type { MenuProductCard } from '@/lib/menu-api';
+import { earliestCollectionDate, formatCollectionDate, type MenuProductCard } from '@/lib/menu-api';
 import { money } from '@/lib/money';
 
-import { IconBolt, IconCart, IconLeaf, IconScooter, IconShield } from './icons';
+import { IconBolt, IconCalendar, IconCart, IconLeaf, IconScooter, IconShield } from './icons';
 import { ProductPlaceholder } from './ProductPlaceholder';
 
 /** Far above any real order; only stops a held-down button running away. */
@@ -13,6 +13,8 @@ const MAX_QUANTITY = 99;
 
 interface ProductDialogProps {
   readonly card: MenuProductCard;
+  /** The store's own today (`Y-m-d`), for a preorder's first collection day. */
+  readonly serviceDate: string;
   readonly onClose: () => void;
   readonly onAddToCart: (menuItemId: string, quantity: number) => void;
   readonly onBuyNow: (menuItemId: string, quantity: number) => void;
@@ -25,7 +27,13 @@ interface ProductDialogProps {
  * "was" price and extra photos have no source yet, and a made-up one would
  * read to a customer as fact.
  */
-export function ProductDialog({ card, onClose, onAddToCart, onBuyNow }: ProductDialogProps) {
+export function ProductDialog({
+  card,
+  serviceDate,
+  onClose,
+  onAddToCart,
+  onBuyNow,
+}: ProductDialogProps) {
   const titleId = useId();
   const optionName = useId();
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -90,6 +98,31 @@ export function ProductDialog({ card, onClose, onAddToCart, onBuyNow }: ProductD
         </p>
         {card.description === null || card.description === '' ? null : (
           <p className="pd-description">{card.description}</p>
+        )}
+
+        {/*
+         * Said before the dish goes in the cart, not at checkout: a customer
+         * choosing chả ốc for tomorrow's breakfast should learn here that it
+         * takes two days, and which day is the earliest.
+         */}
+        {card.saleMode !== 'PREORDER' || card.preorderLeadDays === null ? null : (
+          <p className="pd-preorder">
+            <IconCalendar size={16} />
+            {/*
+             * One element for the whole sentence: the box is a flex row, and
+             * loose text nodes beside the icon would each become a column of
+             * their own, breaking the sentence into pieces.
+             */}
+            <span>
+              Món làm theo đơn: đặt trước <strong>{card.preorderLeadDays} ngày</strong>
+              {serviceDate === ''
+                ? ''
+                : `, nhận từ ${formatCollectionDate(
+                    earliestCollectionDate(serviceDate, card.preorderLeadDays),
+                  )}`}
+              . Đơn đặt trước tách riêng với món bán trong ngày.
+            </span>
+          </p>
         )}
 
         {card.options.length > 1 ? (

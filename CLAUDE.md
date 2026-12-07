@@ -236,6 +236,15 @@ Supersedes the decision of 2026-11-25, which allowed a by-hand `PENDING_PAYMENT 
 - The only usage limit is the code's total `usage_limit`. There is no per-customer or per-phone limit.
 - One code per order. A bank-transfer order whose total comes to zero is refused.
 
+### Dishes sold to order — built 2026-12-07, **pending the owner's approval**
+Built because the menu could say only one of the two things a shop actually sells. Bánh mì is made in the morning and sold until the tray is empty; chả ốc and chả tôm are on sale every day of the year but made for the order, with two days' notice. The policy choices below are the narrowest honest reading of "preorder cutoffs", which `docs/specifications/open-decisions.md` §6 still lists as open — confirm or change them before they harden.
+
+- `menu_items.sale_mode` is `TODAY` (off today's tray, counted in portions, collected today) or `PREORDER` (made to order, needs `preorder_lead_days` days of notice, 1–30). The admin menu screen configures it per dish; it is store-scoped menu data, not catalog data, exactly as section 6 places "when and how a product is sold".
+- **A preorder item carries no portion counts at all.** `available_quantity` and `daily_capacity` are today's tray, and a dish collected in two days cannot take one off this morning's count. Enforced in the domain and by a CHECK constraint. Per-day capacity for preorders would need a table of its own and is not in this slice.
+- **An order is either today's or a preorder, never half of each.** One order has one collection day, so a basket mixing the two is refused (`VALIDATION_FAILED`) at both `POST /orders/quote` and `POST /orders`. Without this, today's portions would be promised for a later day.
+- A basket holding a preorder item must name `collection_date` (`Y-m-d`, the **store's own calendar**), and anything sooner than `today + max(preorder_lead_days)` in store-local time is refused. Stored as the store's midnight on that day in `orders.scheduled_at`: the shop's opening hours decide the hour, and checkout must not invent one.
+- Staff may stop taking orders for a preorder dish with its `is_available` switch, which is the whole of its availability — there is no tray to empty.
+
 ### Payment states
 `PENDING`, `PROCESSING`, `PAID`, `FAILED`, `PARTIALLY_REFUNDED`, `REFUNDED` (extend only with documented transitions).
 - Never trust the browser redirect as proof of payment.

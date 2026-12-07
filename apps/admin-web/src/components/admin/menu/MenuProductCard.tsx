@@ -3,10 +3,10 @@
 import type { ReactNode } from 'react';
 
 import { money } from '@/lib/money';
-import { remainingPercent, type MenuProduct } from '@/lib/menu-api';
+import { isPreorder, remainingPercent, variantLabel, type MenuProduct } from '@/lib/menu-api';
 import { AVAILABILITY_LABELS, availabilityOf, type MenuAvailability } from '@/lib/menu-view';
 
-import { IconAlert, IconBoxes, IconCheckCircle, IconXCircle } from '../icons';
+import { IconAlert, IconBoxes, IconCalendar, IconCheckCircle, IconXCircle } from '../icons';
 import { ProductThumb } from '../ProductThumb';
 
 /** The badge's icon, one per state; the label always travels with it. */
@@ -15,6 +15,7 @@ const STATE_ICONS: Readonly<Record<MenuAvailability, ReactNode>> = {
   LOW: <IconAlert size={13} />,
   SOLD_OUT: <IconXCircle size={13} />,
   UNTRACKED: <IconBoxes size={13} />,
+  PREORDER: <IconCalendar size={13} />,
 };
 
 const STATE_CLASS: Readonly<Record<MenuAvailability, string>> = {
@@ -22,6 +23,7 @@ const STATE_CLASS: Readonly<Record<MenuAvailability, string>> = {
   LOW: 'is-low',
   SOLD_OUT: 'is-out',
   UNTRACKED: 'is-untracked',
+  PREORDER: 'is-preorder',
 };
 
 export interface MenuProductCardProps {
@@ -53,6 +55,7 @@ export function MenuProductCard({
   onDelete,
 }: MenuProductCardProps) {
   const state = availabilityOf(product);
+  const weight = variantLabel(product);
   const percent = remainingPercent(product);
 
   return (
@@ -70,7 +73,15 @@ export function MenuProductCard({
           <h3 className="dish-name" title={product.name}>
             {product.name}
           </h3>
-          <p className="dish-cat">{product.cat}</p>
+          <p className="dish-cat">
+            {product.cat}
+            {/*
+             * The packaged weight, when the dish has more than one: three
+             * rows of chả ốc are otherwise the same card at three prices,
+             * and a shop owner cannot tell which one they are about to edit.
+             */}
+            {weight === null ? null : <span className="dish-weight">{weight}</span>}
+          </p>
         </div>
       </div>
 
@@ -81,7 +92,9 @@ export function MenuProductCard({
           <span aria-hidden="true">{STATE_ICONS[state]}</span>
           {AVAILABILITY_LABELS[state]}
         </span>
-        {percent === null ? null : (
+        {isPreorder(product) ? (
+          <span className="dish-count">đặt trước {product.preorderLeadDays ?? 0} ngày</span>
+        ) : percent === null ? null : (
           <span className="dish-count">
             {product.stock}/{product.capacity} suất
           </span>
@@ -110,7 +123,13 @@ export function MenuProductCard({
            * question nobody asked. Starting to count a dish in portions is a
            * deliberate change, and belongs in the edit form.
            */}
-          {product.portionsTracked ? (
+          {isPreorder(product) ? (
+            // The one switch a dish made to order has: whether the shop is
+            // taking orders for it at all.
+            <button type="button" className="dish-action" onClick={onStock}>
+              {product.isAvailable ? 'Ngừng nhận' : 'Nhận đặt'}
+            </button>
+          ) : product.portionsTracked ? (
             <button type="button" className="dish-action" onClick={onStock}>
               Số suất
             </button>

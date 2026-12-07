@@ -1,5 +1,7 @@
 'use client';
 
+import { formatCollectionDate } from '@/lib/menu-api';
+
 import { CartLines, CartTotalsRows } from './CartContents';
 import { CouponEntry } from './CouponEntry';
 import { IconCart } from './icons';
@@ -8,6 +10,8 @@ import type { CartKey, CartLine, CartTotals } from './use-storefront';
 interface CartDrawerProps {
   readonly lines: readonly CartLine[];
   readonly totals: CartTotals;
+  /** The first day this basket may be collected (`Y-m-d`); '' for today's food. */
+  readonly earliestCollection: string;
   readonly couponInput: string;
   readonly couponMessage: string;
   readonly onCouponInputChange: (value: string) => void;
@@ -21,6 +25,7 @@ interface CartDrawerProps {
 export function CartDrawer({
   lines,
   totals,
+  earliestCollection,
   couponInput,
   couponMessage,
   onCouponInputChange,
@@ -41,6 +46,15 @@ export function CartDrawer({
       </div>
       <div>
         <CartLines lines={lines} onChangeQuantity={onChangeQuantity} />
+        {/*
+         * A preordered basket says its earliest day here, where the customer
+         * decides to check out, rather than only inside the checkout form.
+         */}
+        {earliestCollection === '' ? null : (
+          <p className="cart-preorder-note">
+            Đơn đặt trước · nhận từ <strong>{formatCollectionDate(earliestCollection)}</strong>
+          </p>
+        )}
         <CouponEntry
           value={couponInput}
           message={couponMessage}

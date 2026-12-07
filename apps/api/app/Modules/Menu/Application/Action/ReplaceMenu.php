@@ -10,6 +10,7 @@ use App\Modules\Menu\Application\DTO\MenuItemInput;
 use App\Modules\Menu\Domain\Contract\MenuRepository;
 use App\Modules\Menu\Domain\Entity\Menu;
 use App\Modules\Menu\Domain\Entity\MenuItem;
+use App\Modules\Menu\Domain\Enum\SaleMode;
 use App\Shared\Application\Audit\AuditEntry;
 use App\Shared\Application\Contract\RecordsAuditTrail;
 use App\Shared\Domain\Exception\BusinessRuleViolation;
@@ -64,6 +65,20 @@ final readonly class ReplaceMenu
                     static function (MenuItemInput $item) use ($current): MenuItem {
                         $previous = $current[$item->variantId] ?? null;
 
+                        /*
+                         * How a dish is sold is kept the same way the portions
+                         * are: unsaid means unchanged, so a client that has
+                         * never heard of preorders cannot turn a "đặt trước 2
+                         * ngày" dish back into a tray item by saving a price.
+                         * A variant that was not on the menu at all starts on
+                         * the tray, which is what every item was before this.
+                         */
+                        $saleMode = match (true) {
+                            $item->saleModeGiven => $item->saleMode,
+                            $previous !== null => $previous->saleMode,
+                            default => SaleMode::Today,
+                        };
+
                         return MenuItem::create(
                             $item->id,
                             $item->variantId,
@@ -72,6 +87,8 @@ final readonly class ReplaceMenu
                             $item->quantityGiven ? $item->availableQuantity : $previous?->availableQuantity,
                             $item->capacityGiven ? $item->dailyCapacity : $previous?->dailyCapacity,
                             $item->sortOrder,
+                            $saleMode,
+                            $item->saleModeGiven ? $item->preorderLeadDays : $previous?->preorderLeadDays,
                         );
                     },
                     $input->items,

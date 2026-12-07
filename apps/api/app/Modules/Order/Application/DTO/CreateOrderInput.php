@@ -25,6 +25,16 @@ final readonly class CreateOrderInput
         public ?string $contactEmail,
         public ?string $deliveryAddressLine,
         public ?DateTimeImmutable $scheduledAt,
+        /**
+         * The day the customer will collect a preordered order, `Y-m-d` in the
+         * store's own calendar.
+         *
+         * A date and not an instant on purpose: "nhận ngày 09/12" is what both
+         * sides mean, and the store's opening hours - not checkout - decide the
+         * hour. {@see \App\Modules\Order\Application\Action\CreateOrder} reads
+         * it in the store's timezone, which is the only place that knows it.
+         */
+        public ?string $collectionDate,
         public ?string $note,
         public array $items,
         /** A consent check against the price the client last showed, never an input to pricing. */

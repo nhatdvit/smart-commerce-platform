@@ -27,6 +27,8 @@ use Illuminate\Support\Str;
  * @property int $selling_price_amount
  * @property string $currency
  * @property bool $is_available
+ * @property string $sale_mode
+ * @property int|null $preorder_lead_days
  * @property int|null $available_quantity
  * @property int|null $daily_capacity
  * @property int $sort_order
@@ -46,6 +48,8 @@ final class MenuItem extends Model
         'selling_price_amount',
         'currency',
         'is_available',
+        'sale_mode',
+        'preorder_lead_days',
         'available_quantity',
         'daily_capacity',
         'sort_order',
@@ -81,6 +85,7 @@ final class MenuItem extends Model
             // Whole dong as an integer; never a float (CLAUDE.md section 6).
             'selling_price_amount' => 'integer',
             'is_available' => 'boolean',
+            'preorder_lead_days' => 'integer',
             'available_quantity' => 'integer',
             'daily_capacity' => 'integer',
             'sort_order' => 'integer',

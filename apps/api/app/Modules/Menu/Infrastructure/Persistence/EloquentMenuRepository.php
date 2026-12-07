@@ -7,6 +7,7 @@ namespace App\Modules\Menu\Infrastructure\Persistence;
 use App\Modules\Menu\Domain\Contract\MenuRepository;
 use App\Modules\Menu\Domain\Entity\Menu;
 use App\Modules\Menu\Domain\Entity\MenuItem;
+use App\Modules\Menu\Domain\Enum\SaleMode;
 use App\Modules\Menu\Infrastructure\Persistence\Model\Menu as MenuModel;
 use App\Modules\Menu\Infrastructure\Persistence\Model\MenuItem as MenuItemModel;
 use App\Shared\Domain\ValueObject\DisplayName;
@@ -82,6 +83,8 @@ final class EloquentMenuRepository implements MenuRepository
                 'selling_price_amount' => $item->price->amount,
                 'currency' => $item->price->currency,
                 'is_available' => $item->isAvailable,
+                'sale_mode' => $item->saleMode->value,
+                'preorder_lead_days' => $item->preorderLeadDays,
                 'available_quantity' => $item->availableQuantity,
                 'daily_capacity' => $item->dailyCapacity,
                 'sort_order' => $item->sortOrder !== 0 ? $item->sortOrder : $index,
@@ -124,6 +127,29 @@ final class EloquentMenuRepository implements MenuRepository
             ->first();
 
         return $row === null ? null : $this->toItemEntity($row);
+    }
+
+    public function lockItemsInStore(string $storeId, array $menuItemIds): array
+    {
+        if ($menuItemIds === []) {
+            return [];
+        }
+
+        $items = [];
+
+        $rows = MenuItemModel::query()
+            ->where('store_id', $storeId)
+            ->whereIn('id', array_values(array_unique($menuItemIds)))
+            ->listed()
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($rows as $row) {
+            $items[$row->id] = $this->toItemEntity($row);
+        }
+
+        return $items;
     }
 
     public function saveItemAvailability(string $storeId, MenuItem $item): MenuItem
@@ -175,6 +201,8 @@ final class EloquentMenuRepository implements MenuRepository
             $row->available_quantity,
             $row->daily_capacity,
             $row->sort_order,
+            SaleMode::from($row->sale_mode),
+            $row->preorder_lead_days,
         );
     }
 }

@@ -17,7 +17,13 @@ import {
 } from '@/lib/coupon-form';
 import { COUPON_STATUS_LABELS, DISCOUNT_TYPE_LABELS, describeUsage } from '@/lib/coupons-api';
 import { ACCEPTED_IMAGE_TYPES, uploadProductImage } from '@/lib/image-upload';
-import { loadCostPrice, type PreparedPortions } from '@/lib/menu-api';
+import {
+  isPreorder,
+  isSoldToday,
+  loadCostPrice,
+  variantLabel,
+  type PreparedPortions,
+} from '@/lib/menu-api';
 import { money } from '@/lib/money';
 import {
   DISCREPANCY_TYPES,
@@ -50,6 +56,7 @@ import {
   EMPTY_PRODUCT_FORM,
   FOOD_ICON_CHOICES,
   MAX_CATEGORY_LENGTH,
+  MAX_LEAD_DAYS,
   MAX_NAME_LENGTH,
   MAX_PORTIONS,
   productFormValues,
@@ -326,7 +333,7 @@ function OrderModal({ orderId }: { orderId: string }) {
     );
   }
 
-  const next = confirmableStatus(order);
+  const next = forwardStatus(order.status);
   // No money was ever collected, so there is nothing a refund policy needs
   // to look at - a real anomaly (a payment row with no method at all) reads
   // the same way, honestly, rather than as a settled transaction.
@@ -605,15 +612,20 @@ function costHint(values: ProductFormValues, state: 'loading' | 'ready' | 'unava
 }
 
 /**
- * Add and edit are the same dialog: `productId` undefined means add.
+ * Add and edit are the same dialog: `itemId` undefined means add.
  *
  * One component on purpose - the previous pair had drifted to the point where
  * editing could change a price and a portion count while adding was a
  * placeholder with no fields at all.
+ *
+ * `itemId` is the menu row being edited. A dish sold in several packaged
+ * weights has one row per weight, and the dialog edits exactly the one it was
+ * opened on; the product fields it also carries (name, category, photo) are
+ * shared by its siblings, which is what being the same dish means.
  */
-function ProductFormModal({ productId }: { readonly productId?: string }) {
+function ProductFormModal({ itemId }: { readonly itemId?: string }) {
   const { products, createProduct, updateProduct } = useAdminData();
-  const editing = products.find((candidate) => candidate.id === productId);
+  const editing = products.find((candidate) => candidate.id === itemId);
   const [values, setValues] = useState<ProductFormValues>(() =>
     editing === undefined ? EMPTY_PRODUCT_FORM : productFormValues(editing),
   );
@@ -621,18 +633,22 @@ function ProductFormModal({ productId }: { readonly productId?: string }) {
   // A new dish has no stored cost to read; an existing one must be read before
   // the field can be trusted, or saving would overwrite it with a blank.
   const [costState, setCostState] = useState<'loading' | 'ready' | 'unavailable'>(
-    productId === undefined ? 'ready' : 'loading',
+    itemId === undefined ? 'ready' : 'loading',
   );
   const editingName = useRef(editing?.name ?? '');
+  // The catalogue ids behind this row, read once: the cost belongs to the
+  // variant, not to the row, and the row may vanish while the dialog is open.
+  const editingProductId = useRef(editing?.productId ?? '');
+  const editingVariantId = useRef(editing?.variantId);
 
   useEffect(() => {
-    if (productId === undefined) {
+    if (itemId === undefined) {
       return;
     }
 
     let active = true;
 
-    loadCostPrice(productId, editingName.current)
+    loadCostPrice(editingProductId.current, editingName.current, editingVariantId.current)
       .then((cost) => {
         if (active) {
           setValues((current) => ({ ...current, cost: cost === null ? '' : String(cost) }));
@@ -648,11 +664,11 @@ function ProductFormModal({ productId }: { readonly productId?: string }) {
     return () => {
       active = false;
     };
-  }, [productId]);
+  }, [itemId]);
 
-  // An id that matches nothing: the item was deleted under the open dialog.
+  // An id that matches nothing: the row was deleted under the open dialog.
   // Render nothing rather than quietly re-adding it as a new one on save.
-  if (productId !== undefined && editing === undefined) {
+  if (itemId !== undefined && editing === undefined) {
     return null;
   }
 
@@ -674,7 +690,7 @@ function ProductFormModal({ productId }: { readonly productId?: string }) {
   }
 
   function submit() {
-    const result = validateProductForm(values, products, productId);
+    const result = validateProductForm(values, products, itemId);
     if (!result.ok) {
       setErrors(result.errors);
 
@@ -683,20 +699,20 @@ function ProductFormModal({ productId }: { readonly productId?: string }) {
     // Until the stored cost has been read, the save says nothing about it.
     const draft = costState === 'ready' ? result.draft : { ...result.draft, costPrice: undefined };
 
-    if (productId === undefined) {
+    if (itemId === undefined) {
       createProduct(draft);
     } else {
-      updateProduct(productId, draft);
+      updateProduct(itemId, draft);
     }
   }
 
   return (
     <ModalFrame
-      title={productId === undefined ? 'Thêm món mới' : 'Chỉnh sửa món ăn'}
+      title={itemId === undefined ? 'Thêm món mới' : 'Chỉnh sửa món ăn'}
       onSubmit={submit}
       actions={
         <button type="submit" className="btn btn-primary">
-          {productId === undefined ? 'Thêm vào thực đơn' : 'Lưu thay đổi'}
+          {itemId === undefined ? 'Thêm vào thực đơn' : 'Lưu thay đổi'}
         </button>
       }
     >
@@ -759,38 +775,126 @@ function ProductFormModal({ productId }: { readonly productId?: string }) {
         </Field>
       </div>
 
-      <div className="form-row">
-        <Field label="Số suất chuẩn bị" error={errors.capacity}>
-          <input
-            type="number"
-            min={0}
-            placeholder="40"
-            aria-invalid={errors.capacity !== undefined}
-            value={values.capacity}
-            onChange={(event) => set('capacity', event.target.value)}
-          />
-        </Field>
-        <Field label="Số suất còn lại" error={errors.stock}>
-          <input
-            type="number"
-            min={0}
-            placeholder="40"
-            aria-invalid={errors.stock !== undefined}
-            value={values.stock}
-            onChange={(event) => set('stock', event.target.value)}
-          />
-        </Field>
-      </div>
+      <SaleModeField values={values} errors={errors} set={set} />
+
+      {/*
+       * Portions belong to today's tray. A dish made to order has none, so the
+       * fields are not shown rather than shown and ignored - a "0 suất" on chả
+       * ốc would read as sold out to everyone who saw it.
+       */}
+      {values.saleMode === 'PREORDER' ? null : (
+        <div className="form-row">
+          <Field label="Số suất chuẩn bị" error={errors.capacity}>
+            <input
+              type="number"
+              min={0}
+              placeholder="40"
+              aria-invalid={errors.capacity !== undefined}
+              value={values.capacity}
+              onChange={(event) => set('capacity', event.target.value)}
+            />
+          </Field>
+          <Field label="Số suất còn lại" error={errors.stock}>
+            <input
+              type="number"
+              min={0}
+              placeholder="40"
+              aria-invalid={errors.stock !== undefined}
+              value={values.stock}
+              onChange={(event) => set('stock', event.target.value)}
+            />
+          </Field>
+        </div>
+      )}
     </ModalFrame>
   );
 }
 
-function DeleteProductModal({ productId }: { readonly productId: string }) {
+/**
+ * How this dish is sold: off today's tray, or made to order with notice.
+ *
+ * Two cards rather than a `<select>`, because this is the one decision on the
+ * dialog that changes what the rest of it asks for, and a shop owner should be
+ * able to read both answers at once (CLAUDE.md section 6: menus decide when and
+ * how a product is sold).
+ */
+function SaleModeField({
+  values,
+  errors,
+  set,
+}: {
+  readonly values: ProductFormValues;
+  readonly errors: ProductFieldErrors;
+  readonly set: <K extends keyof ProductFormValues>(key: K, value: ProductFormValues[K]) => void;
+}) {
+  const preorder = values.saleMode === 'PREORDER';
+
+  return (
+    <fieldset className="form-fieldset sale-mode">
+      <legend>Cách bán</legend>
+      <div className="sale-mode-choices">
+        <label className={preorder ? 'sale-mode-card' : 'sale-mode-card is-chosen'}>
+          <input
+            type="radio"
+            name="saleMode"
+            checked={!preorder}
+            onChange={() => set('saleMode', 'TODAY')}
+          />
+          <span className="sale-mode-name">Bán trong ngày</span>
+          <span className="sale-mode-note">
+            Lên thực đơn hôm nay, tính theo số suất, khách nhận trong ngày.
+          </span>
+        </label>
+        <label className={preorder ? 'sale-mode-card is-chosen' : 'sale-mode-card'}>
+          <input
+            type="radio"
+            name="saleMode"
+            checked={preorder}
+            onChange={() => set('saleMode', 'PREORDER')}
+          />
+          <span className="sale-mode-name">Đặt trước</span>
+          <span className="sale-mode-note">
+            Bán mọi ngày, làm theo đơn, khách phải đặt trước số ngày bên dưới.
+          </span>
+        </label>
+      </div>
+
+      {preorder ? (
+        <Field
+          label="Số ngày đặt trước"
+          error={errors.leadDays}
+          hint={`Khách phải đặt trước ít nhất bấy nhiêu ngày. Tối đa ${MAX_LEAD_DAYS} ngày.`}
+        >
+          <input
+            type="number"
+            min={1}
+            max={MAX_LEAD_DAYS}
+            placeholder="2"
+            aria-invalid={errors.leadDays !== undefined}
+            value={values.leadDays}
+            onChange={(event) => set('leadDays', event.target.value)}
+          />
+        </Field>
+      ) : null}
+    </fieldset>
+  );
+}
+
+function DeleteProductModal({ itemId }: { readonly itemId: string }) {
   const { products, deleteProduct } = useAdminData();
-  const product = products.find((candidate) => candidate.id === productId);
+  const product = products.find((candidate) => candidate.id === itemId);
   if (product === undefined) {
     return null;
   }
+
+  /*
+   * A dish is archived whole, so every packaged weight of it goes - the
+   * catalogue has no way to retire one weight and keep the rest. The dialog
+   * names the siblings rather than letting a shop owner find out afterwards.
+   */
+  const siblings = products.filter(
+    (candidate) => candidate.productId === product.productId && candidate.id !== product.id,
+  );
 
   return (
     <ModalFrame
@@ -802,9 +906,16 @@ function DeleteProductModal({ productId }: { readonly productId: string }) {
       }
     >
       <p>
-        Xoá <b>{product.name}</b> khỏi thực đơn? Món đang còn {product.stock}/{product.capacity}{' '}
-        suất.
+        Xoá <b>{product.name}</b> khỏi thực đơn?
+        {isSoldToday(product) ? ` Món đang còn ${product.stock}/${product.capacity} suất.` : ''}
       </p>
+      {siblings.length === 0 ? null : (
+        <p className="notice">
+          Món này có {siblings.length + 1} quy cách (
+          {[product, ...siblings].map((row) => variantLabel(row) ?? '—').join(', ')}). Xoá sẽ ngừng
+          bán cả {siblings.length + 1}.
+        </p>
+      )}
       <p className="notice">
         Món sẽ được ngừng bán. Các đơn đã đặt trước đó vẫn giữ nguyên thông tin món.
       </p>
@@ -812,14 +923,67 @@ function DeleteProductModal({ productId }: { readonly productId: string }) {
   );
 }
 
-function StockModal({ productId }: { productId: string }) {
+/**
+ * Whether the shop is taking orders for a dish made to order.
+ *
+ * The preorder half of "Điều chỉnh": such a dish has no tray to count, so its
+ * availability is this switch and nothing else. It writes `is_available` alone
+ * and says nothing about portions, which the API reads as "leave them alone".
+ */
+function PreorderAvailabilityModal({ itemId }: { itemId: string }) {
+  const { products, saveAvailability, menuBusy } = useAdminData();
+  const product = products.find((candidate) => candidate.id === itemId);
+
+  if (product === undefined) {
+    return null;
+  }
+
+  const weight = variantLabel(product);
+  const taking = product.isAvailable;
+
+  return (
+    <ModalFrame
+      title="Nhận đặt trước"
+      actions={
+        <button
+          type="button"
+          className={taking ? 'btn btn-danger' : 'btn btn-primary'}
+          disabled={menuBusy}
+          onClick={() => saveAvailability(product.id, !taking)}
+        >
+          {taking ? 'Tạm ngừng nhận đặt' : 'Mở nhận đặt lại'}
+        </button>
+      }
+    >
+      <p>
+        <FoodIcon name={product.icon} size={16} /> {product.name}
+        {weight === null ? '' : ` · ${weight}`} · đặt trước {product.preorderLeadDays ?? 0} ngày
+      </p>
+      <p className="notice">
+        {taking
+          ? 'Món đang nhận đặt trước. Tạm ngừng sẽ ẩn nút đặt của khách; các đơn đã đặt không thay đổi.'
+          : 'Món đang tạm ngừng nhận đặt. Khách không đặt được cho tới khi mở lại.'}
+      </p>
+    </ModalFrame>
+  );
+}
+
+function StockModal({ itemId }: { itemId: string }) {
   const { products, saveStock } = useAdminData();
-  const product = products.find((candidate) => candidate.id === productId);
+  const product = products.find((candidate) => candidate.id === itemId);
   const [stock, setStock] = useState(String(product?.stock ?? 0));
 
   if (product === undefined) {
     return null;
   }
+
+  // A dish made to order has no portions; its own dialog asks the one question
+  // that does apply to it.
+  if (isPreorder(product)) {
+    return <PreorderAvailabilityModal itemId={itemId} />;
+  }
+
+  const weight = variantLabel(product);
 
   return (
     <ModalFrame
@@ -835,8 +999,8 @@ function StockModal({ productId }: { productId: string }) {
       }
     >
       <p>
-        <FoodIcon name={product.icon} size={16} /> {product.name} · Đã chuẩn bị {product.capacity}{' '}
-        suất
+        <FoodIcon name={product.icon} size={16} /> {product.name}
+        {weight === null ? '' : ` · ${weight}`} · Đã chuẩn bị {product.capacity} suất
       </p>
       <label className="form-field">
         <span>Số suất còn bán</span>
@@ -864,9 +1028,13 @@ function StockModal({ productId }: { productId: string }) {
  * is the per-dish "Điều chỉnh" dialog instead.
  */
 function DailyPortionsModal() {
-  const { products, savePortions, menuBusy } = useAdminData();
+  const { products: everything, savePortions, menuBusy } = useAdminData();
   const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
+
+  // The prep sheet is today's tray. A dish made to order is not on it: there
+  // is no number anyone could write for chả ốc this morning.
+  const products = everything.filter(isSoldToday);
 
   function submit() {
     const lines: PreparedPortions[] = [];
@@ -894,7 +1062,7 @@ function DailyPortionsModal() {
         return;
       }
 
-      lines.push({ productId: product.id, prepared });
+      lines.push({ itemId: product.id, prepared });
     }
 
     if (lines.length === 0) {
@@ -917,7 +1085,10 @@ function DailyPortionsModal() {
       }
     >
       {products.length === 0 ? (
-        <p>Thực đơn chưa có món nào. Thêm món ở màn hình Thực đơn trước.</p>
+        <p>
+          Thực đơn chưa có món bán trong ngày nào. Thêm món, hoặc đổi cách bán của món sang
+          &quot;bán trong ngày&quot;, ở màn hình Thực đơn.
+        </p>
       ) : (
         <>
           <p>
@@ -928,6 +1099,8 @@ function DailyPortionsModal() {
               <label className="portion-row" key={product.id}>
                 <span className="portion-name">
                   <FoodIcon name={product.icon} size={15} /> {product.name}
+                  {/* Two weights of one dish are two lines on the sheet. */}
+                  {variantLabel(product) === null ? '' : ` · ${variantLabel(product)}`}
                 </span>
                 <em className="portion-now">
                   còn {product.stock}/{product.capacity}
@@ -2585,12 +2758,12 @@ export function AdminModals() {
     >
       {modal.kind === 'order' ? <OrderModal orderId={modal.orderId} /> : null}
       {modal.kind === 'product' ? (
-        <ProductFormModal key={modal.productId} productId={modal.productId} />
+        <ProductFormModal key={modal.itemId} itemId={modal.itemId} />
       ) : null}
       {modal.kind === 'delete-product' ? (
-        <DeleteProductModal key={modal.productId} productId={modal.productId} />
+        <DeleteProductModal key={modal.itemId} itemId={modal.itemId} />
       ) : null}
-      {modal.kind === 'stock' ? <StockModal productId={modal.productId} /> : null}
+      {modal.kind === 'stock' ? <StockModal itemId={modal.itemId} /> : null}
       {modal.kind === 'daily-portions' ? <DailyPortionsModal /> : null}
       {modal.kind === 'coupon-form' ? (
         <CouponFormModal key={modal.couponId ?? 'new'} couponId={modal.couponId} />
