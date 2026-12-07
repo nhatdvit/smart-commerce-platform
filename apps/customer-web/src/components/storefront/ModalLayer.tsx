@@ -5,7 +5,12 @@ import Link from 'next/link';
 
 import type { CurrentCustomer, LoyaltyStanding } from '@/lib/auth-api';
 import { formatCollectionDate, type MenuProductCard } from '@/lib/menu-api';
-import { type FulfillmentType, type OrderConfirmation, type PaymentMethod } from '@/lib/order-api';
+import {
+  type CheckoutDraft,
+  type FulfillmentType,
+  type OrderConfirmation,
+  type PaymentMethod,
+} from '@/lib/order-api';
 import { ORDER_STATUS_LABELS } from '@/lib/order-status-labels';
 
 import { IconBag, IconCheckCircle, IconGift, IconLogout, IconShield, IconUser } from './icons';
@@ -50,16 +55,12 @@ interface CheckoutFormProps {
   readonly noticeDays: number;
   /** The first day this basket may be collected (`Y-m-d`); '' when it is today's. */
   readonly earliestCollection: string;
-  readonly onPlace: (
-    contactName: string,
-    contactPhone: string,
-    fulfillmentType: FulfillmentType,
-    paymentMethod: PaymentMethod,
-    deliveryAddressLine?: string,
-    collectionDate?: string,
-  ) => void;
+  readonly onPlace: (draft: CheckoutDraft) => void;
   readonly onInvalid: (message: string) => void;
 }
+
+/** Matches `note` on CreateOrderRequest; the server refuses anything longer. */
+const NOTE_MAX_LENGTH = 500;
 
 /** Prefilled from the signed-in customer's own profile, still editable - someone else may be picking up the order. */
 function CheckoutForm({
@@ -83,12 +84,14 @@ function CheckoutForm({
    * stays editable for someone who wants it later.
    */
   const [collectionDate, setCollectionDate] = useState(earliestCollection);
+  const [note, setNote] = useState('');
   const [showErrors, setShowErrors] = useState(false);
 
   const needsDate = noticeDays > 0;
   const trimmedName = name.trim();
   const trimmedPhone = phone.trim();
   const trimmedAddress = address.trim();
+  const trimmedNote = note.trim();
 
   /*
    * One message per field, so a rejected submit says which field it means.
@@ -130,14 +133,18 @@ function CheckoutForm({
 
       return;
     }
-    onPlace(
-      trimmedName,
-      trimmedPhone,
+    onPlace({
+      contactName: trimmedName,
+      contactPhone: trimmedPhone,
       fulfillmentType,
-      method,
-      fulfillmentType === 'DELIVERY' ? trimmedAddress : undefined,
-      needsDate ? collectionDate : undefined,
-    );
+      paymentMethod: method,
+      // Omitted rather than sent empty, so a blank box stores NULL.
+      ...(fulfillmentType === 'DELIVERY' ? { deliveryAddressLine: trimmedAddress } : {}),
+      // Only a basket that needs notice carries a day; the server refuses one
+      // that should have had it anyway.
+      ...(needsDate ? { collectionDate } : {}),
+      ...(trimmedNote === '' ? {} : { note: trimmedNote }),
+    });
   }
 
   return (
@@ -227,6 +234,26 @@ function CheckoutForm({
           <option value="CASH">Tiền mặt khi nhận hàng</option>
           <option value="BANK_TRANSFER">Chuyển khoản VietQR</option>
         </select>
+      </div>
+      {/*
+       * The whole order's instruction for the kitchen and the counter - "không
+       * rau", "ít đường", "giao trước 7h". Optional, and never a place to
+       * change what was ordered or what it costs: the server reprices every
+       * line from the live menu and ignores anything written here.
+       */}
+      <div className="form-row">
+        <label htmlFor="orderNote">Ghi chú cho đơn hàng</label>
+        <textarea
+          id="orderNote"
+          rows={3}
+          maxLength={NOTE_MAX_LENGTH}
+          placeholder="VD: Không rau, ít đường, giao trước 7h..."
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+        />
+        <p className="form-hint">
+          Không bắt buộc. {note.length}/{NOTE_MAX_LENGTH} ký tự.
+        </p>
       </div>
       {error === '' ? null : <p className="notice">{error}</p>}
       <CartTotalsRows totals={totals} />
@@ -578,6 +605,15 @@ function OrderConfirmed({ confirmation, onClose, onToast }: OrderConfirmedProps)
           </section>
         )}
 
+        {/* Read back from the server's own copy of the order, not from the
+            form state, so what is shown is what the kitchen will see. */}
+        {confirmation.note === null ? null : (
+          <section className="confirm-section">
+            <h4>Ghi chú của bạn</h4>
+            <p className="confirm-note">{confirmation.note}</p>
+          </section>
+        )}
+
         <section className="confirm-section confirm-status">
           <h4>Trạng thái đơn hàng</h4>
           <div className="confirm-steps">
@@ -645,14 +681,7 @@ interface ModalLayerProps {
   readonly onClose: () => void;
   readonly onAddMenuItem: (menuItemId: string, quantity: number) => void;
   readonly onBuyNow: (menuItemId: string, quantity: number) => void;
-  readonly onPlaceOrder: (
-    contactName: string,
-    contactPhone: string,
-    fulfillmentType: FulfillmentType,
-    paymentMethod: PaymentMethod,
-    deliveryAddressLine?: string,
-    collectionDate?: string,
-  ) => void;
+  readonly onPlaceOrder: (draft: CheckoutDraft) => void;
   readonly onInvalidCheckout: (message: string) => void;
   readonly onLogin: (phone: string, password: string) => void;
   readonly onRegister: (fullName: string, phone: string, password: string) => void;

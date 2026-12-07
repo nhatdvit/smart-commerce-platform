@@ -1,13 +1,17 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { money } from '@/lib/money';
 import {
+  MAX_BULK_ORDERS,
+  ORDER_ACTION_LABELS,
   PAYMENT_STATUS_LABELS,
+  forwardStatus,
   itemsSummary,
   timeLabel,
   type AdminOrder,
+  type BulkRefusedOrder,
   type OrderStatus,
 } from '@/lib/orders-api';
 
@@ -108,6 +112,61 @@ function pickupTime(order: AdminOrder): number {
  */
 const SEARCH_DEBOUNCE_MS = 300;
 
+/**
+ * The order the bulk bar lists its buttons in: the order an order travels.
+ * A selection can mix statuses, and "Hoàn thành" before "Xác nhận" would read
+ * backwards.
+ */
+const BULK_TARGET_ORDER: readonly OrderStatus[] = ['CONFIRMED', 'PREPARING', 'READY', 'COMPLETED'];
+
+/**
+ * Whether the operator can move this order forward from the list.
+ *
+ * The same hint the detail dialog uses to decide whether to show its button;
+ * the server still decides for real, and a stale row comes back as a refusal.
+ */
+function isMovable(order: AdminOrder): boolean {
+  return forwardStatus(order.status) !== undefined;
+}
+
+/**
+ * A checkbox that can be "some of them" - the select-all header.
+ *
+ * `indeterminate` is a DOM property with no HTML attribute, so it has to be
+ * set from an effect rather than rendered.
+ */
+function SelectAllBox({
+  checked,
+  indeterminate,
+  disabled,
+  onChange,
+}: {
+  readonly checked: boolean;
+  readonly indeterminate: boolean;
+  readonly disabled: boolean;
+  readonly onChange: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (ref.current !== null) {
+      ref.current.indeterminate = indeterminate;
+    }
+  }, [indeterminate]);
+
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      className="row-check"
+      aria-label="Chọn tất cả đơn có thể chuyển trạng thái"
+      checked={checked}
+      disabled={disabled}
+      onChange={onChange}
+    />
+  );
+}
+
 interface StatProps {
   readonly group: Exclude<StatusGroup, 'all'>;
   readonly tone: string;
@@ -144,6 +203,8 @@ export function OrdersScreen() {
     loadOrders,
     loadMoreOrders,
     refreshOrders,
+    moveOrder,
+    moveOrders,
     notify,
     openModal,
   } = useAdminData();
@@ -152,6 +213,10 @@ export function OrdersScreen() {
   const [search, setSearch] = useState('');
   const [group, setGroup] = useState<StatusGroup>('all');
   const [sort, setSort] = useState<SortOption>('newest');
+  /** The orders ticked for a bulk move; ids, so a re-read of the list cannot detach them. */
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  /** What the last bulk move refused, kept on screen until it is dismissed or the list changes. */
+  const [refused, setRefused] = useState<readonly BulkRefusedOrder[]>([]);
   /*
    * A deep link from the dashboard opens this screen already filtered.
    *
@@ -186,6 +251,11 @@ export function OrdersScreen() {
       return;
     }
 
+    // A different list is a different set of rows: a tick on one the operator
+    // can no longer see must not still be armed on the bulk bar.
+    setSelected(new Set());
+    setRefused([]);
+
     loadOrders({
       statuses: group === 'all' ? undefined : GROUP_STATUSES[group],
       search,
@@ -207,6 +277,84 @@ export function OrdersScreen() {
 
     return copy;
   }, [orders, sort]);
+
+  // The poll re-reads the list every few seconds, and an order can change
+  // under a tick: another device moved it, or it is no longer something this
+  // screen can move. Drop those ticks rather than letting the bar act on a
+  // row that has quietly become something else.
+  useEffect(() => {
+    setSelected((current) => {
+      if (current.size === 0) {
+        return current;
+      }
+
+      const live = new Set(orders.filter(isMovable).map((order) => order.id));
+      const kept = [...current].filter((id) => live.has(id));
+
+      return kept.length === current.size ? current : new Set(kept);
+    });
+  }, [orders]);
+
+  const movable = displayed.filter(isMovable);
+  // The API takes one page of orders per request, so that is also the most a
+  // single tick-and-press can carry. Say so rather than quietly dropping rows.
+  const selectable = movable.slice(0, MAX_BULK_ORDERS);
+  const allSelected = selectable.length > 0 && selectable.every((order) => selected.has(order.id));
+  const capped = movable.length > MAX_BULK_ORDERS;
+
+  /** What each button on the bulk bar would do: target status -> the ticked orders that go there. */
+  const bulkGroups = useMemo(() => {
+    const byTarget = new Map<OrderStatus, string[]>();
+
+    for (const order of orders) {
+      const target = selected.has(order.id) ? forwardStatus(order.status) : undefined;
+      if (target !== undefined) {
+        byTarget.set(target, [...(byTarget.get(target) ?? []), order.id]);
+      }
+    }
+
+    return BULK_TARGET_ORDER.flatMap((target) => {
+      const ids = byTarget.get(target);
+
+      return ids === undefined ? [] : [{ target, ids }];
+    });
+  }, [orders, selected]);
+
+  function toggleOne(orderId: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (!next.delete(orderId)) {
+        next.add(orderId);
+      }
+
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    setSelected(allSelected ? new Set() : new Set(selectable.map((order) => order.id)));
+  }
+
+  function advance(order: AdminOrder) {
+    const target = forwardStatus(order.status);
+    if (target !== undefined) {
+      moveOrder(order.id, target);
+    }
+  }
+
+  async function moveSelected(target: OrderStatus, ids: readonly string[]) {
+    setRefused([]);
+    const result = await moveOrders(ids, target);
+
+    // A whole-request failure keeps the ticks, so the operator can press again.
+    // Anything else clears them: the orders that moved are now a step further,
+    // and a bar that still offered the NEXT step for them would make a second
+    // careless press skip a stage of the kitchen's work.
+    if (result !== null) {
+      setSelected(new Set());
+      setRefused(result.failed);
+    }
+  }
 
   const placedCount = (orderCounts.PENDING_PAYMENT ?? 0) + (orderCounts.PLACED ?? 0);
   const workingCount =
@@ -335,6 +483,14 @@ export function OrdersScreen() {
               <table className="data-table orders-table">
                 <thead>
                   <tr>
+                    <th className="row-check-cell">
+                      <SelectAllBox
+                        checked={allSelected}
+                        indeterminate={selected.size > 0 && !allSelected}
+                        disabled={selectable.length === 0 || ordersBusy}
+                        onChange={toggleAll}
+                      />
+                    </th>
                     <th>ĐƠN HÀNG</th>
                     <th>KHÁCH HÀNG / GIỜ NHẬN</th>
                     <th>TỔNG TIỀN</th>
@@ -346,14 +502,36 @@ export function OrdersScreen() {
                 <tbody>
                   {displayed.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="orders-empty">
+                      <td colSpan={7} className="orders-empty">
                         {ordersBusy ? 'Đang tải...' : 'Không có đơn hàng phù hợp với bộ lọc.'}
                       </td>
                     </tr>
                   ) : (
                     displayed.map((order) => {
+                      const next = forwardStatus(order.status);
+                      const ticked = selected.has(order.id);
+                      // Past the API's one-batch limit a row is simply not
+                      // tickable until something is unticked; it can still be
+                      // moved with its own button.
+                      const tickable =
+                        next !== undefined &&
+                        !ordersBusy &&
+                        (ticked || selected.size < MAX_BULK_ORDERS);
+
                       return (
-                        <tr key={order.id}>
+                        <tr key={order.id} className={ticked ? 'is-selected' : undefined}>
+                          <td className="row-check-cell">
+                            {next === undefined ? null : (
+                              <input
+                                type="checkbox"
+                                className="row-check"
+                                aria-label={`Chọn đơn ${order.code}`}
+                                checked={ticked}
+                                disabled={!tickable}
+                                onChange={() => toggleOne(order.id)}
+                              />
+                            )}
+                          </td>
                           <td>
                             <div className="order-id-cell">
                               <span className="order-thumb">
@@ -404,13 +582,25 @@ export function OrdersScreen() {
                             )}
                           </td>
                           <td>
-                            <button
-                              type="button"
-                              className="row-btn detail-action"
-                              onClick={() => openModal({ kind: 'order', orderId: order.id })}
-                            >
-                              Chi tiết <span>→</span>
-                            </button>
+                            <div className="row-actions">
+                              {next === undefined ? null : (
+                                <button
+                                  type="button"
+                                  className="row-btn primary quick-action"
+                                  disabled={ordersBusy}
+                                  onClick={() => advance(order)}
+                                >
+                                  {ORDER_ACTION_LABELS[next]}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="row-btn detail-action"
+                                onClick={() => openModal({ kind: 'order', orderId: order.id })}
+                              >
+                                Chi tiết <span>→</span>
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -432,6 +622,54 @@ export function OrdersScreen() {
                 </button>
               </div>
             ) : null}
+          </div>
+        )}
+
+        {refused.length === 0 ? null : (
+          <div className="bulk-refused" role="alert">
+            <div className="bulk-refused-head">
+              <strong>{refused.length} đơn không chuyển được</strong>
+              <button type="button" className="btn" onClick={() => setRefused([])}>
+                Đóng
+              </button>
+            </div>
+            <ul>
+              {refused.map((order) => (
+                <li key={order.id}>
+                  <strong>{order.code ?? 'Không tìm thấy đơn'}</strong> · {order.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {bulkGroups.length === 0 ? null : (
+          <div className="bulk-bar" role="region" aria-label="Chuyển trạng thái nhiều đơn">
+            <div className="bulk-bar-info">
+              <strong>Đã chọn {selected.size} đơn</strong>
+              {capped ? <small>Tối đa {MAX_BULK_ORDERS} đơn mỗi lần</small> : null}
+            </div>
+            <div className="bulk-bar-actions">
+              {bulkGroups.map(({ target, ids }) => (
+                <button
+                  key={target}
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={ordersBusy}
+                  onClick={() => void moveSelected(target, ids)}
+                >
+                  {ORDER_ACTION_LABELS[target]} {ids.length} đơn
+                </button>
+              ))}
+              <button
+                type="button"
+                className="btn"
+                disabled={ordersBusy}
+                onClick={() => setSelected(new Set())}
+              >
+                Bỏ chọn
+              </button>
+            </div>
           </div>
         )}
       </div>

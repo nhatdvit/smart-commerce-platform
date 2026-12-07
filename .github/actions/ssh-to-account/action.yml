@@ -1,0 +1,76 @@
+name: SSH to the hosting account
+description: >-
+  Write the deploy key and a `production` host alias, then prove the connection
+  works before anything is released. Everything downstream names `production`
+  rather than the host: this repository is public, so its job logs are
+  world-readable, and a masked secret is not masked inside the error message of
+  a command that failed with it on the command line.
+
+inputs:
+  key:
+    description: Private half of the deploy key, from secrets
+    required: true
+  known-hosts:
+    description: ssh-keyscan output for the account, from secrets
+    required: true
+  host:
+    description: Hostname or address of the account, from secrets
+    required: true
+  user:
+    description: SSH user on the account, from secrets
+    required: true
+  port:
+    description: SSH port; 22 when empty
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Write the key and the host alias
+      shell: bash
+      env:
+        KEY: ${{ inputs.key }}
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+        HOST: ${{ inputs.host }}
+        SSH_USER: ${{ inputs.user }}
+        PORT: ${{ inputs.port }}
+      run: |
+        for required in KEY KNOWN_HOSTS HOST SSH_USER; do
+          if [ -z "${!required}" ]; then
+            echo "::error::the secret behind '$required' is empty - see infra/deploy/README.md"
+            exit 1
+          fi
+        done
+
+        mkdir -p ~/.ssh
+        chmod 700 ~/.ssh
+        printf '%s\n' "$KEY" > ~/.ssh/id_deploy
+        chmod 600 ~/.ssh/id_deploy
+
+        # StrictHostKeyChecking stays on, so the account's key has to be known
+        # up front: a deploy that would trust whatever answers on the way is
+        # not a deploy, and the account is shared with unrelated sites.
+        printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+        chmod 600 ~/.ssh/known_hosts
+
+        {
+          echo 'Host production'
+          echo "  HostName $HOST"
+          echo "  User $SSH_USER"
+          echo "  Port ${PORT:-22}"
+          echo '  IdentityFile ~/.ssh/id_deploy'
+          echo '  IdentitiesOnly yes'
+          echo '  StrictHostKeyChecking yes'
+          echo '  ServerAliveInterval 30'
+        } > ~/.ssh/config
+        chmod 600 ~/.ssh/config
+
+    - name: Prove the connection works
+      shell: bash
+      run: |
+        # Fail here rather than halfway through a release: a key the panel has
+        # not been given, or an account that refuses SSH from outside its own
+        # network, both look like this.
+        ssh -o ConnectTimeout=20 -o BatchMode=yes production \
+          'echo "connected as $(whoami) on $(hostname)"'

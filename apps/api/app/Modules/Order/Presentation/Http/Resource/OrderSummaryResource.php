@@ -21,6 +21,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * The preview is names and quantities only. Per-line money belongs to the
  * detail response, so a queue read cannot be used to scrape a price list.
  *
+ * `note` is the exception to "the detail response carries the rest": what the
+ * customer asked for changes how the dish is MADE, so the counter has to see
+ * it on the row it works from rather than only after opening the order.
+ *
  * @property-read OrderView $resource
  */
 final class OrderSummaryResource extends JsonResource
@@ -44,6 +48,7 @@ final class OrderSummaryResource extends JsonResource
             'item_count' => $order->lineCount(),
             'unit_count' => $order->unitCount(),
             'contact_name' => $order->contact->name,
+            'note' => $order->note,
             'items' => array_values(array_map(
                 static fn (OrderItem $item): array => [
                     'product_name' => $item->productName,

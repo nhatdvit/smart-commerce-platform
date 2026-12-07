@@ -40,6 +40,9 @@ final class CouponFactory extends Factory
             'starts_at' => null,
             'ends_at' => null,
             'status' => CouponStatus::Active,
+            // The column's default, repeated here so a factory-built coupon
+            // is private for the same reason a real one is, not by accident.
+            'is_public' => false,
             'currency' => 'VND',
         ];
     }
@@ -47,6 +50,12 @@ final class CouponFactory extends Factory
     public function inStore(string $storeId): static
     {
         return $this->state(fn (): array => ['store_id' => $storeId]);
+    }
+
+    /** Advertised on the storefront's offers tab. */
+    public function advertised(): static
+    {
+        return $this->state(fn (): array => ['is_public' => true]);
     }
 
     public function code(string $code): static

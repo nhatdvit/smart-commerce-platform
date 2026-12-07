@@ -26,8 +26,11 @@ use App\Modules\Payment\Presentation\Http\Controller\AdminPaymentController;
 use App\Modules\Payment\Presentation\Http\Controller\AdminStorePaymentSettingsController;
 use App\Modules\Payment\Presentation\Http\Controller\PublicPaymentMethodController;
 use App\Modules\Pricing\Presentation\Http\Controller\AdminCouponController;
+use App\Modules\Pricing\Presentation\Http\Controller\PublicCouponController;
 use App\Modules\Reporting\Presentation\Http\Controller\AdminReportController;
 use App\Modules\Store\Presentation\Http\Controller\AdminStoreContextController;
+use App\Modules\Store\Presentation\Http\Controller\AdminStoreProfileController;
+use App\Modules\Store\Presentation\Http\Controller\PublicStoreController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -168,12 +171,40 @@ Route::get('/menus/today', [PublicMenuController::class, 'today'])
     ->name('api.menus.today');
 
 /*
+ * Who the shop is and how to reach it: name, phone, email, address and the
+ * social accounts it answers on. Public for the same reason the menu is -
+ * these are the details a shop paints on its own window - so `store.resolve`
+ * alone, never `auth:sanctum`.
+ *
+ * `/store`, not the designed `/stores/{id}`: the storefront never learns a
+ * store id, and section 8 requires the store context to come from a trusted
+ * source rather than a parameter. See PublicStoreController's own note.
+ */
+Route::get('/store', [PublicStoreController::class, 'show'])
+    ->middleware('store.resolve')
+    ->name('api.store.show');
+
+/*
  * This store's accepted payment methods - public, so the checkout screen can
  * show (and explain) its choices before anyone signs in.
  */
 Route::get('/payment-methods', [PublicPaymentMethodController::class, 'index'])
     ->middleware('store.resolve')
     ->name('api.payment-methods.index');
+
+/*
+ * The discount codes this store advertises - public, because an advertised
+ * code is a sign in the window. Only codes an operator deliberately marked
+ * public and that work right now appear; everything else, including every
+ * code created before the flag existed, stays out.
+ *
+ * Reading this list is not applying a code: what one takes off a particular
+ * basket is still `POST /orders/quote`, and the order transaction checks it
+ * again with the row locked.
+ */
+Route::get('/coupons', [PublicCouponController::class, 'index'])
+    ->middleware('store.resolve')
+    ->name('api.coupons.index');
 
 /*
  * Checkout, and the two reads a customer needs afterwards. Reachable by a
@@ -236,6 +267,20 @@ Route::middleware(['auth:sanctum', 'store.resolve'])
         // URLs below without an operator ever typing a store id.
         Route::get('/store', [AdminStoreContextController::class, 'show'])
             ->name('store.show');
+
+        /*
+         * The shop's contact details - phone, email, address, social links.
+         * Anyone on staff may read what the storefront already shows to the
+         * public; only `store.update` (owner, super admin) may change it,
+         * because which Zalo account is "the shop" is the owner's call.
+         */
+        Route::get('/store/profile', [AdminStoreProfileController::class, 'show'])
+            ->middleware('store.can:store.read')
+            ->name('store.profile.show');
+
+        Route::put('/store/profile', [AdminStoreProfileController::class, 'update'])
+            ->middleware(['store.can:store.update', 'throttle:commerce-write'])
+            ->name('store.profile.update');
 
         // Before /products/{product}, or the literal path would be read as a
         // product id - and refused, since that id is not a UUID.
@@ -315,6 +360,20 @@ Route::middleware(['auth:sanctum', 'store.resolve'])
             ->middleware(['store.can:order.transition|kitchen.operate', 'throttle:commerce-write'])
             ->whereUuid('order')
             ->name('orders.status');
+
+        /*
+         * The same move for a set of orders the operator ticked on the list.
+         *
+         * Its own route rather than a flag on the one above, because the
+         * reason it exists is the write rate limit: twenty confirmations in a
+         * row is twenty writes and the limit is twenty a minute. The guard is
+         * identical - every order is authorized and moved one at a time
+         * inside, so a cook can no more complete an order in a batch than
+         * alone. Never matched by the route above: `status` is not a UUID.
+         */
+        Route::post('/orders/status', [AdminOrderController::class, 'bulkTransition'])
+            ->middleware(['store.can:order.transition|kitchen.operate', 'throttle:commerce-write'])
+            ->name('orders.bulk-status');
 
         /*
          * The guest-customer directory: orders grouped by contact phone.
