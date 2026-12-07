@@ -229,5 +229,12 @@ jobs:
           # API; the exports are backward compatible in practice, but a failed
           # deploy is something a person looks at, not something that resolves
           # itself.
-          ssh production "ln -sfn '$PREVIOUS' ~/apps/smart-commerce/current"
+          # The path is expanded here and carried over as an environment
+          # assignment, the way deploy.sh does it, so the remote shell expands
+          # its own $HOME and nothing rests on a ~ surviving two levels of
+          # quoting. Interpolating it into the command string instead is what
+          # SC2029 warns about.
+          ssh production PREVIOUS="$PREVIOUS" 'bash -seu' <<'REMOTE'
+          ln -sfn "$PREVIOUS" "$HOME/apps/smart-commerce/current"
+          REMOTE
           echo "::warning::rolled back to $PREVIOUS"
