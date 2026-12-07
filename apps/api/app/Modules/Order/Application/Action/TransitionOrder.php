@@ -40,6 +40,7 @@ final readonly class TransitionOrder
         private RecordsAuditTrail $audit,
         private RecordsDomainEvents $events,
         private ApplyCoupon $coupons,
+        private ReleaseOrderPortions $portions,
     ) {}
 
     /**
@@ -85,9 +86,11 @@ final readonly class TransitionOrder
 
             $saved = $this->orders->recordTransition($moved, $order->status, $actorId, $reason);
 
-            // An order that will never be served gives its discount code use back.
+            // An order that will never be served gives its discount code use
+            // back, and its portions.
             if ($saved->status === OrderStatus::Cancelled || $saved->status === OrderStatus::Expired) {
                 $this->coupons->release($storeId, $orderId);
+                $this->portions->handle($storeId, $orderId);
             }
 
             $this->audit->record(

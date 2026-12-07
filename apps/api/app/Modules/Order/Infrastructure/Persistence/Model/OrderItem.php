@@ -24,9 +24,11 @@ use Illuminate\Support\Str;
  * @property string $order_id
  * @property string|null $product_id
  * @property string|null $product_variant_id
+ * @property string|null $menu_item_id
  * @property string $product_name
  * @property string $variant_name
  * @property int $quantity
+ * @property int $portions_taken
  * @property int $unit_price_amount
  * @property int|null $unit_cost_amount
  * @property int $modifiers_total_amount
@@ -47,9 +49,11 @@ final class OrderItem extends Model
         'order_id',
         'product_id',
         'product_variant_id',
+        'menu_item_id',
         'product_name',
         'variant_name',
         'quantity',
+        'portions_taken',
         'unit_price_amount',
         'unit_cost_amount',
         'modifiers_total_amount',
@@ -75,6 +79,7 @@ final class OrderItem extends Model
     {
         return [
             'quantity' => 'integer',
+            'portions_taken' => 'integer',
             'unit_price_amount' => 'integer',
             // Nullable: a line sold before anyone recorded what the dish costs
             // has an unknown cost, which is not the same as a zero one.
