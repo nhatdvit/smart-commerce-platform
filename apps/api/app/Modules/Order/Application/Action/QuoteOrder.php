@@ -21,7 +21,7 @@ final readonly class QuoteOrder
     /** @param  list<CreateOrderLineInput>  $items */
     public function handle(string $storeId, array $items, string $couponCode): OrderQuote
     {
-        $lines = $this->priceLines->handle($storeId, $items);
+        $lines = $this->priceLines->handle($storeId, $items)->lines;
         $coupon = $this->coupons->quote($storeId, $couponCode, OrderTotals::fromLines($lines)->subtotal);
 
         return new OrderQuote($coupon, OrderTotals::fromLines($lines, $coupon->discount));

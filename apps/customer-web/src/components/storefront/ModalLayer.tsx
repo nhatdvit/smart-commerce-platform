@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 
 import type { CurrentCustomer, LoyaltyStanding } from '@/lib/auth-api';
-import type { MenuProductCard } from '@/lib/menu-api';
+import { formatCollectionDate, type MenuProductCard } from '@/lib/menu-api';
 import {
   type CheckoutDraft,
   type FulfillmentType,
@@ -51,6 +51,10 @@ interface CheckoutFormProps {
   readonly busy: boolean;
   readonly error: string;
   readonly currentCustomer: CurrentCustomer | null;
+  /** Days of notice this basket needs; 0 for food off today's tray. */
+  readonly noticeDays: number;
+  /** The first day this basket may be collected (`Y-m-d`); '' when it is today's. */
+  readonly earliestCollection: string;
   readonly onPlace: (draft: CheckoutDraft) => void;
   readonly onInvalid: (message: string) => void;
 }
@@ -64,6 +68,8 @@ function CheckoutForm({
   busy,
   error,
   currentCustomer,
+  noticeDays,
+  earliestCollection,
   onPlace,
   onInvalid,
 }: CheckoutFormProps) {
@@ -72,9 +78,16 @@ function CheckoutForm({
   const [fulfillmentType, setFulfillmentType] = useState<FulfillmentType>('PICKUP');
   const [address, setAddress] = useState('');
   const [method, setMethod] = useState<PaymentMethod>('CASH');
+  /*
+   * A preordered basket opens on the first day it can be had, which is the
+   * answer most customers want and the only one that is certainly valid. It
+   * stays editable for someone who wants it later.
+   */
+  const [collectionDate, setCollectionDate] = useState(earliestCollection);
   const [note, setNote] = useState('');
   const [showErrors, setShowErrors] = useState(false);
 
+  const needsDate = noticeDays > 0;
   const trimmedName = name.trim();
   const trimmedPhone = phone.trim();
   const trimmedAddress = address.trim();
@@ -94,7 +107,21 @@ function CheckoutForm({
     : 'Số điện thoại chưa hợp lệ (9-15 ký tự).';
   const addressError =
     fulfillmentType === 'PICKUP' || trimmedAddress !== '' ? '' : 'Vui lòng nhập địa chỉ giao hàng.';
-  const firstError = [nameError, phoneError, addressError].find((message) => message !== '') ?? '';
+  /*
+   * The same rule the server enforces, said here first: a dish made to order
+   * cannot be collected before it can be made. The server checks it again in
+   * the store's own timezone and refuses, so this is a courtesy, not the
+   * guarantee (CLAUDE.md section 6).
+   */
+  const dateError = !needsDate
+    ? ''
+    : collectionDate === ''
+      ? 'Vui lòng chọn ngày nhận hàng.'
+      : earliestCollection !== '' && collectionDate < earliestCollection
+        ? `Món đặt trước cần ${noticeDays} ngày, sớm nhất là ${formatCollectionDate(earliestCollection)}.`
+        : '';
+  const firstError =
+    [nameError, phoneError, addressError, dateError].find((message) => message !== '') ?? '';
 
   function submit() {
     if (busy) {
@@ -113,12 +140,36 @@ function CheckoutForm({
       paymentMethod: method,
       // Omitted rather than sent empty, so a blank box stores NULL.
       ...(fulfillmentType === 'DELIVERY' ? { deliveryAddressLine: trimmedAddress } : {}),
+      // Only a basket that needs notice carries a day; the server refuses one
+      // that should have had it anyway.
+      ...(needsDate ? { collectionDate } : {}),
       ...(trimmedNote === '' ? {} : { note: trimmedNote }),
     });
   }
 
   return (
     <>
+      {!needsDate ? null : (
+        <div className="form-row">
+          <label htmlFor="collectionDate">Ngày nhận hàng *</label>
+          <input
+            id="collectionDate"
+            type="date"
+            min={earliestCollection === '' ? undefined : earliestCollection}
+            aria-invalid={showErrors && dateError !== ''}
+            value={collectionDate}
+            onChange={(event) => setCollectionDate(event.target.value)}
+          />
+          <p className="form-hint-note">
+            Đơn có món làm theo đơn: cần đặt trước {noticeDays} ngày
+            {earliestCollection === ''
+              ? ''
+              : `, sớm nhất là ${formatCollectionDate(earliestCollection)}`}
+            .
+          </p>
+          {showErrors && dateError !== '' ? <p className="form-error">{dateError}</p> : null}
+        </div>
+      )}
       <div className="form-row">
         <label htmlFor="customerName">Tên người nhận *</label>
         <input
@@ -622,6 +673,11 @@ interface ModalLayerProps {
   readonly passwordError: string;
   readonly checkoutBusy: boolean;
   readonly checkoutError: string;
+  /** Days of notice the basket needs, and the first day it may be collected. */
+  readonly cartNoticeDays: number;
+  readonly earliestCollection: string;
+  /** The store's own today (`Y-m-d`), for a dish dialog's preorder note. */
+  readonly serviceDate: string;
   readonly onClose: () => void;
   readonly onAddMenuItem: (menuItemId: string, quantity: number) => void;
   readonly onBuyNow: (menuItemId: string, quantity: number) => void;
@@ -649,6 +705,9 @@ export function ModalLayer({
   passwordError,
   checkoutBusy,
   checkoutError,
+  cartNoticeDays,
+  earliestCollection,
+  serviceDate,
   onClose,
   onAddMenuItem,
   onBuyNow,
@@ -671,6 +730,7 @@ export function ModalLayer({
       <ProductDialog
         key={card.productId}
         card={card}
+        serviceDate={serviceDate}
         onClose={onClose}
         onAddToCart={onAddMenuItem}
         onBuyNow={onBuyNow}
@@ -686,6 +746,8 @@ export function ModalLayer({
           busy={checkoutBusy}
           error={checkoutError}
           currentCustomer={currentCustomer}
+          noticeDays={cartNoticeDays}
+          earliestCollection={earliestCollection}
           onPlace={onPlaceOrder}
           onInvalid={onInvalidCheckout}
         />

@@ -20,6 +20,11 @@ export interface CreateOrderInput {
   readonly contactName: string;
   readonly contactPhone: string;
   readonly deliveryAddressLine?: string;
+  /**
+   * The day a preordered order will be collected, `Y-m-d` in the store's own
+   * calendar. Absent for food off today's tray, which needs no date.
+   */
+  readonly collectionDate?: string;
   /** "Không rau, ít đường" - the whole order's instruction, for the kitchen. */
   readonly note?: string;
   readonly items: readonly CreateOrderLine[];
@@ -251,6 +256,9 @@ export async function createOrder(
     ...(input.deliveryAddressLine === undefined
       ? {}
       : { delivery_address_line: input.deliveryAddressLine }),
+    ...(input.collectionDate === undefined || input.collectionDate === ''
+      ? {}
+      : { collection_date: input.collectionDate }),
     ...(input.note === undefined ? {} : { note: input.note }),
     items: input.items.map((line) => ({
       menu_item_id: line.menuItemId,

@@ -4802,6 +4802,14 @@
                         ],
                         "format": "date-time"
                     },
+                    "collection_date": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date",
+                        "description": "The collection day for a preordered order, in the store's own\ncalendar. A date rather than an instant: see CreateOrderInput."
+                    },
                     "note": {
                         "type": [
                             "string",
@@ -5470,6 +5478,20 @@
                     "is_available": {
                         "type": "boolean"
                     },
+                    "sale_mode": {
+                        "type": "string",
+                        "description": "How this dish is sold: off today's tray, or to order with\nnotice. `preorder_lead_days` is null for the former, and the\nwhole of the rule for the latter - the earliest collection date\nis that many days after the menu's `service_date`, which is the\nsame arithmetic checkout does in the store's timezone.",
+                        "enum": [
+                            "TODAY",
+                            "PREORDER"
+                        ]
+                    },
+                    "preorder_lead_days": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
                     "available_quantity": {
                         "type": [
                             "integer",
@@ -5501,6 +5523,8 @@
                     "variant",
                     "price",
                     "is_available",
+                    "sale_mode",
+                    "preorder_lead_days",
                     "available_quantity",
                     "daily_capacity",
                     "sort_order",
@@ -6697,6 +6721,22 @@
                                 },
                                 "is_available": {
                                     "type": "boolean"
+                                },
+                                "sale_mode": {
+                                    "type": "string",
+                                    "enum": [
+                                        "TODAY",
+                                        "PREORDER"
+                                    ]
+                                },
+                                "preorder_lead_days": {
+                                    "type": [
+                                        "integer",
+                                        "null"
+                                    ],
+                                    "description": "Required by, and only meaningful for, a preorder item - the\ndomain drops it for a tray item rather than refusing the save.",
+                                    "minimum": 1,
+                                    "maximum": 30
                                 },
                                 "available_quantity": {
                                     "type": [

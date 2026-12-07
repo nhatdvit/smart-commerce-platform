@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Menu;
 
+use App\Modules\Menu\Application\AdjustMenuPortions;
+use App\Modules\Menu\Application\Contract\ManagesMenuPortions;
 use App\Modules\Menu\Domain\Contract\MenuRepository;
 use App\Modules\Menu\Domain\Entity\Menu;
 use App\Modules\Menu\Infrastructure\Persistence\EloquentMenuRepository;
@@ -24,6 +26,7 @@ final class MenuServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(MenuRepository::class, EloquentMenuRepository::class);
+        $this->app->singleton(ManagesMenuPortions::class, AdjustMenuPortions::class);
     }
 
     public function boot(): void

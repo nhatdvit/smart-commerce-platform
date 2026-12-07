@@ -42,6 +42,8 @@ textarea {
 }
 button {
   cursor: pointer;
+  /* No double-tap-to-zoom on anything you press; pinch-zoom is untouched. */
+  touch-action: manipulation;
 }
 button:disabled {
   opacity: 0.55;
@@ -358,6 +360,24 @@ select:focus-visible {
   font-weight: 800;
   white-space: nowrap;
 }
+/* How many dishes this block holds - the count the "see all" link used to sit
+   in, now that each block already shows all of its own kind. */
+.section-count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* "Đặt trước 2 ngày · nhận từ 09/12" on a card. Blue, because it is a fact
+   about when the food comes rather than a warning about it. */
+.product-lead {
+  display: block;
+  margin-bottom: 2px;
+  color: #27418f;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+}
 .product-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -564,6 +584,16 @@ select:focus-visible {
 .coupon-entry label {
   font-weight: 800;
   font-size: 12px;
+}
+/* A preordered basket, in the cart: which day it will be ready. */
+.cart-preorder-note {
+  margin: 10px 0 0;
+  border-radius: 10px;
+  background: #eef3ff;
+  padding: 9px 11px;
+  color: #27418f;
+  font-size: 12px;
+  font-weight: 600;
 }
 .coupon-row {
   display: flex;
@@ -2953,12 +2983,18 @@ body {
  * that leaves pinch-zoom alone; locking maximum-scale in the viewport would
  * take zooming away from the readers who need it. Touch screens of any width,
  * so a tablet is covered too, and a narrow window for good measure.
+ *
+ * `!important` because a field's own rule is more specific than anything that
+ * can be written here: without it `.search input` (13px, 11px on a phone) and
+ * `.coupon-row input` (12px) still zoomed the page, which is how this was
+ * found. `.drawer .coupon-row input` was patched to 16px by hand for the same
+ * reason; this rule is the one that holds everywhere.
  */
 @media (pointer: coarse), (max-width: 1024px) {
   html input:not([type='checkbox'], [type='radio'], [type='range']),
   html select,
   html textarea {
-    font-size: 16px;
+    font-size: 16px !important;
   }
 }
 @keyframes sheet-up {
@@ -3322,6 +3358,25 @@ body {
   color: #4a586e;
   line-height: 1.6;
 }
+/* The notice on a dish made to order: how many days, and the first day it can
+   be collected. Said in the dialog, before the dish reaches the cart. */
+.pd-preorder {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  border: 1px solid #c9d6f7;
+  border-radius: 12px;
+  background: #eef3ff;
+  padding: 11px 13px;
+  color: #27418f;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.pd-preorder svg {
+  flex: none;
+  margin-top: 2px;
+}
 .pd-options {
   display: grid;
   gap: 8px;
@@ -3650,6 +3705,13 @@ body {
   color: var(--red);
   font-size: 13px;
   font-weight: 600;
+}
+/* The rule under a field, said before it is broken rather than after. */
+.form-hint-note {
+  margin: 6px 0 0;
+  color: #748096;
+  font-size: 12px;
+  font-weight: 500;
 }
 .form-row input[aria-invalid='true'],
 .form-row select[aria-invalid='true'] {

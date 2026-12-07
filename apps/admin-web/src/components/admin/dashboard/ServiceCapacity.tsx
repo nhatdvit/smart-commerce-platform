@@ -3,7 +3,13 @@
 import Link from 'next/link';
 import { useMemo } from 'react';
 
-import { isLowStock, isSoldOut, remainingPercent, type MenuProduct } from '@/lib/menu-api';
+import {
+  isLowStock,
+  isSoldOut,
+  isSoldToday,
+  remainingPercent,
+  type MenuProduct,
+} from '@/lib/menu-api';
 
 import { ProductThumb } from '../ProductThumb';
 
@@ -32,14 +38,15 @@ const SHOWN = 4;
  */
 export function ServiceCapacity({ products, slots }: ServiceCapacityProps) {
   const { low, soldOut, remaining, capacity } = useMemo(() => {
-    const lowItems = products.filter(isLowStock);
-    const soldOutItems = products.filter(isSoldOut);
+    // Today's tray only: a dish made to order is not part of what the shop can
+    // still serve this morning, and has no portions to report either way.
+    const todays = products.filter(isSoldToday);
 
     return {
-      low: lowItems,
-      soldOut: soldOutItems,
-      remaining: products.reduce((total, product) => total + product.stock, 0),
-      capacity: products.reduce((total, product) => total + product.capacity, 0),
+      low: todays.filter(isLowStock),
+      soldOut: todays.filter(isSoldOut),
+      remaining: todays.reduce((total, product) => total + product.stock, 0),
+      capacity: todays.reduce((total, product) => total + product.capacity, 0),
     };
   }, [products]);
 
