@@ -775,12 +775,15 @@ paths:
           unit price and totals. Editing a product tomorrow must never rewrite
           what someone agreed to pay today.
 
-        **Not yet built: stock reservation.** `stock_reservations` and the row
-        locking that would stop two customers both winning the last portion
-        are Inventory module work (CLAUDE.md section 15 leaves the reservation
-        policy open); today only the already-built `is_available` flag is
-        checked, answering `OUT_OF_STOCK` for a sold-out item but not for a
-        race on the last one.
+        **Today's portions.** A counted item (one whose `available_quantity` is
+        not null) is counted down inside the order's own transaction, under a
+        row lock on the menu item, so two customers cannot both win the last
+        portion: the second is refused with `OUT_OF_STOCK`. The same dish on
+        several lines is added up first. Taking the last portion marks the item
+        sold out. Cancelling the order, by the customer or the shop, or letting
+        it expire, gives exactly the portions it took back, once. An order
+        waiting for a bank transfer holds its portions until it is paid, cancelled
+        or expired; there is no separate timed reservation.
 
         **Discount codes.** `coupon_code` is checked and priced inside the
         order's own transaction, holding the code's row, so two checkouts
@@ -4842,6 +4845,25 @@ components:
         is_available:
           type: boolean
           description: Staff-controlled sold-out switch, independent of quota.
+        sale_mode:
+          type: string
+          enum: [TODAY, PREORDER]
+          default: TODAY
+          description: |
+            How this dish is sold. `TODAY` is off today's tray: counted in
+            portions, collected today. `PREORDER` is made to order, on sale
+            every day, and needs `preorder_lead_days` days of notice — it
+            carries no portion counts, and an order for it must name a
+            `collection_date`.
+        preorder_lead_days:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 30
+          description: |
+            Days of notice a `PREORDER` item needs, counted in the store's own
+            timezone; null for a `TODAY` item. The earliest collection day is
+            this many days after the menu's `service_date`, which is the same
+            arithmetic `POST /orders` applies.
         available_quantity:
           type: [integer, 'null']
           minimum: 0
@@ -5029,6 +5051,21 @@ components:
               is_available:
                 type: boolean
                 default: true
+              sale_mode:
+                type: string
+                enum: [TODAY, PREORDER]
+                description: |
+                  Omitted leaves the item's current mode alone, so a client
+                  that has never heard of preorders cannot turn a "đặt trước 2
+                  ngày" dish back into a tray item by saving a price.
+              preorder_lead_days:
+                type: [integer, 'null']
+                minimum: 1
+                maximum: 30
+                description: |
+                  Required with `sale_mode: PREORDER`; ignored for `TODAY`. A
+                  `PREORDER` item carries no portion counts - both are stored
+                  as null whatever this request sends.
               available_quantity:
                 type: [integer, 'null']
                 minimum: 0
@@ -5805,6 +5842,18 @@ components:
             Requested collection or delivery time, UTC. Must fall inside a
             schedulable window and after any preorder cutoff; both are checked
             server-side.
+        collection_date:
+          type: [string, 'null']
+          format: date
+          description: |
+            The day a preordered order will be collected, `Y-m-d` in the
+            **store's own calendar** - a day rather than an instant, because
+            the store's opening hours decide the hour. Required when any item
+            has `sale_mode: PREORDER`, and refused with `VALIDATION_FAILED`
+            when it is sooner than the largest `preorder_lead_days` in the
+            basket allows. A basket may not mix `PREORDER` items with `TODAY`
+            items: one order has one collection day, and today's portions
+            cannot be promised for a later one.
         note:
           type: [string, 'null']
           maxLength: 500

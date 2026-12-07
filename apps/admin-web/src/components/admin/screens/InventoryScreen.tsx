@@ -1,6 +1,12 @@
 'use client';
 
-import { isLowStock, isSoldOut, remainingPercent, LOW_STOCK_SHARE } from '@/lib/menu-api';
+import {
+  isLowStock,
+  isSoldOut,
+  isSoldToday,
+  remainingPercent,
+  LOW_STOCK_SHARE,
+} from '@/lib/menu-api';
 
 import { useAdminData } from '../AdminDataProvider';
 import { IconAlert, IconBoxes, IconCheckCircle, IconPlus, IconXCircle } from '../icons';
@@ -8,7 +14,16 @@ import { ProductThumb } from '../ProductThumb';
 import { Metric, PageHeading } from '../primitives';
 
 export function InventoryScreen() {
-  const { products, openModal, menuBusy, menuError } = useAdminData();
+  const { products: everything, openModal, menuBusy, menuError } = useAdminData();
+
+  /*
+   * Today's tray only. A dish made to order has no portions to prepare this
+   * morning, so counting it here would report a menu of 30 dishes of which 6
+   * are permanently at 0/0 - the exact "26 drinks read as sold out" confusion
+   * `portionsTracked` was added to end.
+   */
+  const products = everything.filter(isSoldToday);
+  const preorderCount = everything.length - products.length;
 
   const totalCapacity = products.reduce((sum, product) => sum + product.capacity, 0);
   const totalStock = products.reduce((sum, product) => sum + product.stock, 0);
@@ -19,7 +34,11 @@ export function InventoryScreen() {
     <>
       <PageHeading
         title="Số suất bán hôm nay"
-        description="Số suất mỗi món còn có thể bán trong hôm nay. Nguyên liệu trong kho nằm ở màn Kho nguyên liệu."
+        description={
+          preorderCount === 0
+            ? 'Số suất mỗi món còn có thể bán trong hôm nay. Nguyên liệu trong kho nằm ở màn Kho nguyên liệu.'
+            : `Số suất mỗi món bán trong ngày. ${preorderCount} món đặt trước không tính suất, xem ở màn Thực đơn.`
+        }
         actions={
           <button
             type="button"
@@ -38,7 +57,7 @@ export function InventoryScreen() {
           value={totalCapacity}
           icon={<IconBoxes size={18} />}
           color="#e9f0ff"
-          foot={`${products.length} món trên thực đơn`}
+          foot={`${products.length} món bán trong ngày`}
         />
         <Metric
           title="Suất còn bán"
@@ -121,7 +140,7 @@ export function InventoryScreen() {
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => openModal({ kind: 'stock', productId: product.id })}
+                    onClick={() => openModal({ kind: 'stock', itemId: product.id })}
                   >
                     Điều chỉnh
                   </button>

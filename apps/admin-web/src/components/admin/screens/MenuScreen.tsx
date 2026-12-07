@@ -68,7 +68,7 @@ export function MenuScreen() {
 
   const subtitle =
     menuInfo === null
-      ? 'Quản lý món bán hôm nay, giá và tình trạng còn hàng.'
+      ? 'Cấu hình món bán trong ngày, món đặt trước, giá và tình trạng còn hàng.'
       : `${menuInfo.name} · ${MENU_STATUS_LABELS[menuInfo.status] ?? menuInfo.status.toLowerCase()}`;
 
   // Nothing has arrived yet and nothing has failed: the first load.
@@ -141,9 +141,9 @@ export function MenuScreen() {
                     product={product}
                     canSeeMoney={showMoney}
                     canManage={canManage}
-                    onEdit={() => openModal({ kind: 'product', productId: product.id })}
-                    onStock={() => openModal({ kind: 'stock', productId: product.id })}
-                    onDelete={() => openModal({ kind: 'delete-product', productId: product.id })}
+                    onEdit={() => openModal({ kind: 'product', itemId: product.id })}
+                    onStock={() => openModal({ kind: 'stock', itemId: product.id })}
+                    onDelete={() => openModal({ kind: 'delete-product', itemId: product.id })}
                   />
                 ))}
               </MenuGroup>

@@ -2,31 +2,20 @@
 
 import type { ReactNode } from 'react';
 
-import type { MenuProductCard } from '@/lib/menu-api';
+import { earliestCollectionDate, formatCollectionDate, type MenuProductCard } from '@/lib/menu-api';
 import { money } from '@/lib/money';
 
-import { IconCup, IconFlame, IconStar } from './icons';
+import { IconCalendar, IconFlame } from './icons';
 import { ProductPlaceholder } from './ProductPlaceholder';
-import { scrollToSection } from './scroll';
-import type { CategoryFilter } from './use-storefront';
 
 /** Matches the 24px heading type the design sets on `.section-heading h2`. */
 const HEADING_ICON = 22;
 
-/** Cycled across sections purely for visual variety - categories carry no icon of their own. */
-const HEADING_ICONS: readonly ReactNode[] = [
-  <IconFlame key="flame" size={HEADING_ICON} />,
-  <IconStar key="star" size={HEADING_ICON} />,
-  <IconCup key="cup" size={HEADING_ICON} />,
-];
-
-function headingIconFor(index: number): ReactNode {
-  return HEADING_ICONS[index % HEADING_ICONS.length] ?? <IconStar size={HEADING_ICON} />;
-}
-
 interface ProductCardProps {
   readonly card: MenuProductCard;
   readonly liked: boolean;
+  /** The store's own today (`Y-m-d`), for working out a preorder's first day. */
+  readonly serviceDate: string;
   readonly onAdd: (card: MenuProductCard) => void;
   readonly onToggleFavorite: (productId: string) => void;
   readonly onViewProduct: (productId: string) => void;
@@ -60,7 +49,39 @@ function HeartIcon({ filled }: { filled: boolean }) {
   );
 }
 
-function ProductCard({ card, liked, onAdd, onToggleFavorite, onViewProduct }: ProductCardProps) {
+/**
+ * What a card says about when the dish can be had.
+ *
+ * Nothing at all for today's food - "hôm nay" is already the section it sits
+ * in. For a dish made to order, the number of days and the first day it can
+ * be collected, counted from the store's own today so it agrees with what
+ * checkout will accept.
+ */
+function collectionNote(card: MenuProductCard, serviceDate: string): string | null {
+  const leadDays = card.preorderLeadDays;
+
+  if (card.saleMode !== 'PREORDER' || leadDays === null) {
+    return null;
+  }
+
+  if (serviceDate === '') {
+    return `Đặt trước ${leadDays} ngày`;
+  }
+
+  return `Đặt trước ${leadDays} ngày · nhận từ ${formatCollectionDate(
+    earliestCollectionDate(serviceDate, leadDays),
+  )}`;
+}
+
+function ProductCard({
+  card,
+  liked,
+  serviceDate,
+  onAdd,
+  onToggleFavorite,
+  onViewProduct,
+}: ProductCardProps) {
+  const note = collectionNote(card, serviceDate);
   const subtitle = card.options.length <= 1 ? null : 'Nhiều quy cách đóng gói';
   const cheapest = card.options.reduce<number | null>(
     (min, option) => (min === null || option.price < min ? option.price : min),
@@ -104,13 +125,16 @@ function ProductCard({ card, liked, onAdd, onToggleFavorite, onViewProduct }: Pr
       </div>
       <div className="product-content">
         <div className="product-name">{card.name}</div>
+        {note === null ? null : <div className="product-lead">{note}</div>}
         {subtitle === null ? null : <div className="product-sub">{subtitle}</div>}
         <div className="product-bottom">
           <span className="product-price">{price}</span>
           <button
             type="button"
             className="add"
-            aria-label={`Thêm ${card.name}`}
+            aria-label={
+              card.saleMode === 'PREORDER' ? `Đặt trước ${card.name}` : `Thêm ${card.name}`
+            }
             disabled={card.isSoldOut}
             onClick={() => onAdd(card)}
           >
@@ -125,66 +149,48 @@ function ProductCard({ card, liked, onAdd, onToggleFavorite, onViewProduct }: Pr
 interface ProductSectionsProps {
   readonly cards: readonly MenuProductCard[];
   readonly favorites: readonly string[];
+  readonly serviceDate: string;
   readonly onAdd: (card: MenuProductCard) => void;
   readonly onToggleFavorite: (productId: string) => void;
-  readonly onSeeAll: (category: CategoryFilter) => void;
   readonly onViewProduct: (productId: string) => void;
-  /** Which tab is active; decides whether the "Tất cả" layout below applies. */
-  readonly categoryFilter: CategoryFilter;
 }
 
-/**
- * Categories carved out of the shared grid when "Tất cả" is selected, each
- * into its own editorial section - a dish this specific to the brand (an
- * assortment of specialty chả, or a bundled combo) reads better as its own
- * moment than as four more tiles in a long undifferentiated grid.
- */
-const EDITORIAL_SLUGS = ['cha-dac-san', 'combo'] as const;
+interface SectionProps extends ProductSectionsProps {
+  readonly id: string;
+  readonly heading: string;
+  readonly icon: ReactNode;
+  readonly intro: string | null;
+}
 
-/** One category's worth of dishes, in a named section. */
-function section(
-  key: string,
-  heading: string,
-  icon: ReactNode,
-  cards: readonly MenuProductCard[],
-  favorites: readonly string[],
-  onAdd: (card: MenuProductCard) => void,
-  onToggleFavorite: (productId: string) => void,
-  onSeeAll: (category: CategoryFilter) => void,
-  onViewProduct: (productId: string) => void,
-  seeAllTarget: CategoryFilter,
-  /** Set only for the one collection that gets editorial treatment (see below). */
-  intro?: string,
-) {
+/** One block of the menu: a heading, an optional line of explanation, a grid. */
+function Section({
+  id,
+  heading,
+  icon,
+  intro,
+  cards,
+  favorites,
+  serviceDate,
+  onAdd,
+  onToggleFavorite,
+  onViewProduct,
+}: SectionProps) {
   return (
-    <section
-      key={key}
-      className={
-        intro === undefined ? 'product-section' : 'product-section product-section--editorial'
-      }
-    >
-      {intro === undefined ? null : <p className="product-section-intro">{intro}</p>}
+    <section className={intro === null ? 'product-section' : 'product-section--editorial'}>
       <div className="section-heading">
-        <h2>
+        <h2 id={id}>
           {icon} {heading}
         </h2>
-        <button
-          type="button"
-          className="see-all"
-          onClick={() => {
-            onSeeAll(seeAllTarget);
-            scrollToSection('menu');
-          }}
-        >
-          Xem tất cả →
-        </button>
+        <span className="section-count">{cards.length} món</span>
       </div>
+      {intro === null ? null : <p className="product-section-intro">{intro}</p>}
       <div className="product-grid">
         {cards.map((card) => (
           <ProductCard
             key={card.productId}
             card={card}
             liked={favorites.includes(card.productId)}
+            serviceDate={serviceDate}
             onAdd={onAdd}
             onToggleFavorite={onToggleFavorite}
             onViewProduct={onViewProduct}
@@ -195,15 +201,22 @@ function section(
   );
 }
 
-export function ProductSections({
-  cards,
-  favorites,
-  onAdd,
-  onToggleFavorite,
-  onSeeAll,
-  onViewProduct,
-  categoryFilter,
-}: ProductSectionsProps) {
+/**
+ * The menu, arranged the way the store configured it.
+ *
+ * Two blocks, because a store sells two different things and a customer has to
+ * know which they are looking at: what is on the tray this morning, and what is
+ * made to order with notice. That split comes from the menu itself - each item
+ * carries its `sale_mode` and days of notice - and not, as it did before, from
+ * a hard-coded list of category slugs that only happened to hold the specialty
+ * chả. A shop can now mark any dish either way and this follows.
+ *
+ * The category tabs above narrow `cards`; the two blocks stay, so filtering to
+ * "Chả đặc sản" still says plainly that those dishes need two days.
+ */
+export function ProductSections(props: ProductSectionsProps) {
+  const { cards } = props;
+
   if (cards.length === 0) {
     return (
       <div id="menu">
@@ -212,76 +225,31 @@ export function ProductSections({
     );
   }
 
-  // A specific tab (a real category, or "Ưu đãi") already narrows `cards` to
-  // what belongs together, so it is one grid - the per-category split below
-  // is only for "Tất cả", where otherwise a category with one or two dishes
-  // would still claim a full-width row of its own (DESIGN_PORT_NOTES.md).
-  if (categoryFilter !== 'all') {
-    return (
-      <div id="menu">
-        <div className="product-grid">
-          {cards.map((card) => (
-            <ProductCard
-              key={card.productId}
-              card={card}
-              liked={favorites.includes(card.productId)}
-              onAdd={onAdd}
-              onToggleFavorite={onToggleFavorite}
-              onViewProduct={onViewProduct}
-            />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  const editorialSlugs: readonly string[] = EDITORIAL_SLUGS;
-  const everyday = cards.filter((card) => !editorialSlugs.includes(card.category?.slug ?? ''));
-  const editorialHeading: Readonly<Record<(typeof EDITORIAL_SLUGS)[number], string>> = {
-    'cha-dac-san': 'Chả đặc sản nhà làm',
-    combo: 'Combo & ưu đãi',
-  };
-  /** Only the specialty collection reads as a brand moment; combo is a plain section. */
-  const editorialIntro: Partial<Record<(typeof EDITORIAL_SLUGS)[number], string>> = {
-    'cha-dac-san': 'Chả cuốn tay, hấp chín mỗi ngày - không trộn lẫn với thực đơn thường.',
-  };
-  const editorial = EDITORIAL_SLUGS.map((slug) => {
-    const group = cards.filter((card) => card.category?.slug === slug);
-
-    return { slug, id: group[0]?.category?.id ?? slug, cards: group };
-  }).filter((group) => group.cards.length > 0);
+  const today = cards.filter((card) => card.saleMode !== 'PREORDER');
+  const preorder = cards.filter((card) => card.saleMode === 'PREORDER');
 
   return (
     <div id="menu">
-      {everyday.length === 0
-        ? null
-        : section(
-            'everyday',
-            'Thực đơn hôm nay',
-            headingIconFor(0),
-            everyday,
-            favorites,
-            onAdd,
-            onToggleFavorite,
-            onSeeAll,
-            onViewProduct,
-            'all',
-          )}
+      {today.length === 0 ? null : (
+        <Section
+          {...props}
+          id="menu-today"
+          heading="Bán hôm nay"
+          icon={<IconFlame size={HEADING_ICON} />}
+          intro={null}
+          cards={today}
+        />
+      )}
 
-      {editorial.map((group, index) =>
-        section(
-          group.slug,
-          editorialHeading[group.slug],
-          headingIconFor(index + 1),
-          group.cards,
-          favorites,
-          onAdd,
-          onToggleFavorite,
-          onSeeAll,
-          onViewProduct,
-          group.id,
-          editorialIntro[group.slug],
-        ),
+      {preorder.length === 0 ? null : (
+        <Section
+          {...props}
+          id="menu-preorder"
+          heading="Đặt trước"
+          icon={<IconCalendar size={HEADING_ICON} />}
+          intro="Làm theo đơn, bán mọi ngày - đặt trước số ngày ghi trên từng món. Đơn đặt trước tách riêng với món bán trong ngày."
+          cards={preorder}
+        />
       )}
     </div>
   );

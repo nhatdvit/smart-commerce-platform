@@ -40,6 +40,21 @@ interface MenuRepository
     /** Null when the item does not exist, or belongs to another store. */
     public function findItemInStore(string $storeId, string $menuItemId): ?MenuItem;
 
+    /**
+     * The listed items among `$menuItemIds`, each row locked until the caller's
+     * transaction ends, keyed by item id.
+     *
+     * Always locked in id order, so two checkouts sharing a dish take their
+     * locks in the same sequence and cannot deadlock each other. Must run
+     * inside a transaction: the lock is only worth anything while one is open.
+     * An id that is unknown, belongs to another store or is off the menu is
+     * simply absent from the result.
+     *
+     * @param  list<string>  $menuItemIds
+     * @return array<string, MenuItem>
+     */
+    public function lockItemsInStore(string $storeId, array $menuItemIds): array;
+
     /** Persists one item's availability and portion counts. */
     public function saveItemAvailability(string $storeId, MenuItem $item): MenuItem;
 

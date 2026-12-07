@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Order\Application\Action;
 
+use App\Modules\Menu\Application\Contract\ManagesMenuPortions;
 use App\Modules\Order\Application\DTO\CreateOrderInput;
 use App\Modules\Order\Application\DTO\CreateOrderResult;
 use App\Modules\Order\Application\PriceOrderLines;
@@ -18,11 +19,13 @@ use App\Modules\Payment\Application\Action\InitiatePayment;
 use App\Modules\Payment\Domain\Contract\PaymentMethodRepository;
 use App\Modules\Payment\Domain\Enum\PaymentMethod;
 use App\Modules\Pricing\Application\Action\ApplyCoupon;
+use App\Modules\Store\Application\StoreContext;
 use App\Shared\Application\Contract\RecordsDomainEvents;
 use App\Shared\Application\Outbox\OutboxMessage;
 use App\Shared\Domain\Exception\BusinessRuleViolation;
 use App\Shared\Presentation\Http\ErrorCode;
 use Carbon\CarbonImmutable;
+use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -37,11 +40,23 @@ use Illuminate\Support\Str;
  * client's idea of the price is stale, and checkout refuses rather than
  * charging a number the customer never agreed to.
  *
+ * Today's portions are counted down in the same transaction that writes the
+ * order, under a row lock on the menu item, so the last portion goes to one
+ * customer and the other is refused with OUT_OF_STOCK. Each line records how
+ * many it took, which is what {@see ReleaseOrderPortions} hands back if the
+ * order is cancelled or expires. There is no separate reservation with a
+ * timeout: a pending bank transfer holds its portions until it is paid or
+ * expires, which is the reservation policy CLAUDE.md section 15 leaves open
+ * and this keeps the simplest correct reading of.
+ *
+ * A basket holding a dish sold to order carries a collection date instead of
+ * portions: the menu says how many days' notice it needs, and
+ * {@see self::collectionTime()} refuses anything sooner, read in the store's
+ * own timezone. Such a basket can hold nothing off today's tray - that is
+ * {@see PriceOrderLines} - so an order is
+ * either today's or a preorder, never half of each.
+ *
  * What this slice deliberately does not do, and why:
- *   - No stock reservation. `stock_reservations` and the row-locking that
- *     would prevent overselling the last portion are Inventory module work
- *     that does not exist yet (CLAUDE.md section 15 leaves the reservation
- *     policy open); only the already-built `is_available` flag is checked.
  *   - No persisted Cart. The designed contract is cart-based
  *     (`POST /carts` -> `POST /carts/{cart}/items` -> `POST /orders`), but no
  *     Cart module exists; this accepts line items directly, which is the
@@ -58,6 +73,8 @@ final readonly class CreateOrder
         private PaymentMethodRepository $paymentMethods,
         private InitiatePayment $initiatePayment,
         private GenerateBankTransferInstructions $generateBankTransferInstructions,
+        private ManagesMenuPortions $portions,
+        private StoreContext $storeContext,
         private RecordsDomainEvents $events,
     ) {}
 
@@ -65,7 +82,9 @@ final readonly class CreateOrder
     {
         $this->assertPaymentMethodEnabled($storeId, $input->paymentMethod);
 
-        $lines = $this->priceLines->handle($storeId, $input->items);
+        $priced = $this->priceLines->handle($storeId, $input->items);
+        $lines = $priced->lines;
+        $scheduledAt = $this->collectionTime($input, $priced->noticeDays);
 
         $contact = OrderContact::create($input->contactName, $input->contactPhone, $input->contactEmail);
         $now = CarbonImmutable::now();
@@ -77,6 +96,7 @@ final readonly class CreateOrder
             $input,
             $contact,
             $lines,
+            $scheduledAt,
             $status,
             $orderCode,
             $now,
@@ -99,6 +119,8 @@ final readonly class CreateOrder
                 );
             }
 
+            $taken = $this->portions->take($storeId, $this->portionsWanted($input));
+
             $guestAccessToken = $customerId === null ? Str::random(40) : null;
 
             /** @var OrderModel $order */
@@ -111,7 +133,7 @@ final readonly class CreateOrder
                 'contact_email' => $contact->email,
                 'status' => $status->value,
                 'fulfillment_type' => $input->fulfillmentType->value,
-                'scheduled_at' => $input->scheduledAt,
+                'scheduled_at' => $scheduledAt,
                 'delivery_address_line' => $input->deliveryAddressLine,
                 'note' => $input->note,
                 'subtotal_amount' => $totals->subtotal->amount,
@@ -135,9 +157,13 @@ final readonly class CreateOrder
                     'order_id' => $order->id,
                     'product_id' => $line->productId,
                     'product_variant_id' => $line->variantId,
+                    'menu_item_id' => $input->items[$sortOrder]->menuItemId,
                     'product_name' => $line->productName,
                     'variant_name' => $line->variantName,
                     'quantity' => $line->quantity,
+                    // What this line took off today's count - zero for an
+                    // uncounted item - so a cancellation returns exactly that.
+                    'portions_taken' => isset($taken[$input->items[$sortOrder]->menuItemId]) ? $line->quantity : 0,
                     'unit_price_amount' => $line->unitPrice->amount,
                     // The cost snapshot beside the price snapshot. Null when
                     // the shop has not recorded it; never zero.
@@ -196,6 +222,92 @@ final readonly class CreateOrder
 
             return new CreateOrderResult((string) $order->id, $orderCode, $guestAccessToken);
         });
+    }
+
+    /**
+     * Portions wanted per menu item. The same dish can appear on two lines, and
+     * the count has to be checked against their sum, not each line alone.
+     *
+     * @return array<string, int>
+     */
+    private function portionsWanted(CreateOrderInput $input): array
+    {
+        $wanted = [];
+
+        foreach ($input->items as $line) {
+            $wanted[$line->menuItemId] = ($wanted[$line->menuItemId] ?? 0) + $line->quantity;
+        }
+
+        return $wanted;
+    }
+
+    /**
+     * The collection time to store, after checking the notice the menu asks for.
+     *
+     * Read in the store's own timezone, never the server's (CLAUDE.md section
+     * 6): "two days from today" is two days from the shop's today, and
+     * `collection_date` is a day in the shop's calendar rather than an instant.
+     * A basket off today's tray keeps whatever the customer asked for,
+     * including nothing at all. A basket needing notice must name a day, stored
+     * as the store's midnight on it - the shop's opening hours decide the hour,
+     * and inventing one here would promise a time nobody agreed to.
+     *
+     * Returned in UTC, because that is what the column holds (CLAUDE.md section
+     * 6) and because Eloquent writes whatever wall clock it is handed without
+     * converting: a Carbon still carrying +07:00 would be stored as if it were
+     * UTC, seven hours adrift, which for a store west of UTC moves the
+     * collection to the wrong day.
+     */
+    private function collectionTime(CreateOrderInput $input, int $noticeDays): ?DateTimeImmutable
+    {
+        $timezone = $this->storeContext->timezone();
+
+        // A named day is read in the store's calendar; an instant keeps the
+        // instant it is, only read in the store's timezone from here on.
+        $asked = match (true) {
+            $input->collectionDate !== null => CarbonImmutable::parse($input->collectionDate, $timezone)->startOfDay(),
+            $input->scheduledAt !== null => CarbonImmutable::instance($input->scheduledAt)->setTimezone($timezone),
+            default => null,
+        };
+
+        if ($noticeDays === 0) {
+            return $asked?->utc()->toDateTimeImmutable();
+        }
+
+        $earliest = CarbonImmutable::now($timezone)->startOfDay()->addDays($noticeDays);
+
+        if ($asked === null) {
+            throw new BusinessRuleViolation(
+                ErrorCode::ValidationFailed,
+                'A preordered dish needs a collection date',
+                [[
+                    'field' => 'collection_date',
+                    'message' => sprintf(
+                        'Đơn đặt trước cần chọn ngày nhận, sớm nhất là %s.',
+                        $earliest->format('d/m/Y'),
+                    ),
+                ]],
+            );
+        }
+
+        $chosen = $asked->startOfDay();
+
+        if ($chosen->lessThan($earliest)) {
+            throw new BusinessRuleViolation(
+                ErrorCode::ValidationFailed,
+                'The collection date is sooner than the dish can be made',
+                [[
+                    'field' => 'collection_date',
+                    'message' => sprintf(
+                        'Món trong đơn cần đặt trước %d ngày, ngày nhận sớm nhất là %s.',
+                        $noticeDays,
+                        $earliest->format('d/m/Y'),
+                    ),
+                ]],
+            );
+        }
+
+        return $chosen->utc()->toDateTimeImmutable();
     }
 
     /** Against the total after any discount: that is the number the customer was shown. */

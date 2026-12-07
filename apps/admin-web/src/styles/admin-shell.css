@@ -102,6 +102,35 @@ select {
 }
 button {
   cursor: pointer;
+  /*
+   * No double-tap-to-zoom on anything you press. Safari waits for a possible
+   * second tap before acting, and a staff member tapping a button twice
+   * because the first tap "did nothing" got a zoomed page instead. Pinch-zoom
+   * is untouched.
+   */
+  touch-action: manipulation;
+}
+/*
+ * iOS Safari zooms the whole page in when a form control smaller than 16px
+ * takes focus - which the admin's 13px body type makes every field, so
+ * opening a dialog that focuses its first input zoomed the screen - and it
+ * never zooms back out. Sizing the controls is the fix that leaves pinch-zoom
+ * alone; locking `maximum-scale` in the viewport would take zooming away from
+ * the staff who need it.
+ *
+ * `!important` is deliberate: this has to
+ * beat every component rule that sets a smaller size for its own field
+ * (`.menu-sort select`, `.range-panel input`, `.stock-field > input` ...), and
+ * each of those is more specific than any selector that could be written here.
+ * Touch screens of any width, so a tablet is covered too, and a narrow window
+ * for good measure.
+ */
+@media (pointer: coarse), (max-width: 1024px) {
+  html input:not([type='checkbox'], [type='radio'], [type='range']),
+  html select,
+  html textarea {
+    font-size: 16px !important;
+  }
 }
 button:disabled {
   opacity: 0.45;
@@ -1378,6 +1407,75 @@ main {
   accent-color: var(--brand, #f2b705);
 }
 
+/* ------------------------------------------------------ How a dish is sold --
+ * Two cards side by side, because this is the one answer on the dialog that
+ * changes what the rest of it asks for: a dish off today's tray is counted in
+ * portions, one made to order is counted in days of notice. Each card carries
+ * its own sentence, so the choice does not depend on knowing what the two
+ * words mean. They stack on a phone, where the dialog is one column anyway.
+ */
+.form-fieldset {
+  border: 0;
+  margin: 0 0 14px;
+  padding: 0;
+}
+.form-fieldset > legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.sale-mode-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin-bottom: 11px;
+}
+.sale-mode-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    'radio name'
+    '.     note';
+  align-items: center;
+  gap: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 11px 12px;
+  cursor: pointer;
+}
+.sale-mode-card input[type='radio'] {
+  grid-area: radio;
+  width: auto;
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--brand, #f2b705);
+}
+.sale-mode-name {
+  grid-area: name;
+  font-size: 13px;
+  font-weight: 700;
+}
+.sale-mode-note {
+  grid-area: note;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.sale-mode-card.is-chosen {
+  border-color: #f1bd52;
+  background: #fff9ed;
+}
+.sale-mode .form-field {
+  margin-bottom: 0;
+}
+@media (max-width: 560px) {
+  .sale-mode-choices {
+    grid-template-columns: 1fr;
+  }
+}
+
 .image-upload {
   display: grid;
   gap: 8px;
@@ -1402,11 +1500,37 @@ main {
   background: #fff;
 }
 
-/* Uploaded photography fills the square the icon used to occupy. */
+/* Uploaded photography stands in for the dish's icon, so it is sized the way
+ * that icon was: by the `width`/`height` the component asks for.
+ *
+ * It used to be `width: 100%; height: 100%` unconditionally, in dashboard.css,
+ * where every photo happens to sit in a fixed thumb box. The inventory row has
+ * no such box - the photo sits inline next to the dish name - so a 16px
+ * thumbnail there grew to the full width of the name column, one dish's photo
+ * filling the screen. The fill belongs to the box, not to the photo.
+ */
 .product-photo {
+  display: inline-block;
+  vertical-align: -0.2em;
+  max-width: 100%;
   object-fit: cover;
-  border-radius: 10px;
-  display: block;
+  /* Modest, because the same square is 16px in an inventory row: a 10px
+     radius there is a circle. A thumb box lends its own corners below. */
+  border-radius: 4px;
+  /* The alt text of a photo that failed to load, boxed and clipped, instead
+     of flowing across the panel underneath. */
+  overflow: hidden;
+  font-size: 9px;
+  color: var(--muted);
+}
+
+/* Inside a thumb box the photo fills it, edge to edge, as the design wants.
+ * `:where()` keeps this at the specificity of a bare `.product-photo`, so the
+ * declarations above are overridden by position in the file, not by weight. */
+:where(.food-thumb, .top-thumb, .cap-thumb, .dish-thumb) > .product-photo {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
 }
 
 /* --------------------------------------------------------- Order queue ----

@@ -1358,21 +1358,11 @@ table.sr-only {
 }
 
 /* ------------------------------------------------------------ shared chrome
- * Two fixes that belong to the shell, not to one screen: a dish photo that
- * cannot break its box, and a status pill that still says something when the
- * topbar narrows.
+ * A fix that belongs to the shell, not to one screen: a status pill that still
+ * says something when the topbar narrows. `.product-photo` itself lives in
+ * admin-shell.css, in one place, because every screen that shows a dish uses
+ * it and a second copy here silently won on the screens that did not want it.
  */
-.product-photo {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  /* The alt text of a photo that failed to load, boxed and clipped, instead
-     of flowing across the panel underneath. */
-  font-size: 9px;
-  color: var(--muted);
-  overflow: hidden;
-}
-
 .food-thumb,
 .top-thumb,
 .cap-thumb {

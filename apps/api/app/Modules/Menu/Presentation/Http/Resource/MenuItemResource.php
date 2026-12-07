@@ -44,6 +44,13 @@ final class MenuItemResource extends JsonResource
             // The store price, which overrides the variant default.
             'price' => $item->price->jsonSerialize(),
             'is_available' => $item->isAvailable,
+            // How this dish is sold: off today's tray, or to order with
+            // notice. `preorder_lead_days` is null for the former, and the
+            // whole of the rule for the latter - the earliest collection date
+            // is that many days after the menu's `service_date`, which is the
+            // same arithmetic checkout does in the store's timezone.
+            'sale_mode' => $item->saleMode->value,
+            'preorder_lead_days' => $item->preorderLeadDays,
             'available_quantity' => $item->availableQuantity,
             'daily_capacity' => $item->dailyCapacity,
             'sort_order' => $item->sortOrder,

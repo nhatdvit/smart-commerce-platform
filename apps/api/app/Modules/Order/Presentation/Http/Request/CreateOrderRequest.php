@@ -37,6 +37,9 @@ final class CreateOrderRequest extends FormRequest
                 Rule::requiredIf(fn (): bool => $this->input('fulfillment_type') === 'DELIVERY'),
             ],
             'scheduled_at' => ['nullable', 'date'],
+            // The collection day for a preordered order, in the store's own
+            // calendar. A date rather than an instant: see CreateOrderInput.
+            'collection_date' => ['nullable', 'date_format:Y-m-d'],
             'note' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1', 'max:50'],
             'items.*.menu_item_id' => ['required', 'uuid'],
@@ -63,6 +66,7 @@ final class CreateOrderRequest extends FormRequest
             'items.*.menu_item_id.required' => 'Thiếu món trong giỏ hàng.',
             'items.*.menu_item_id.uuid' => 'Món trong giỏ hàng không hợp lệ.',
             'items.*.quantity.min' => 'Số lượng phải từ 1 trở lên.',
+            'collection_date.date_format' => 'Ngày nhận hàng không hợp lệ.',
         ];
     }
 
@@ -82,6 +86,9 @@ final class CreateOrderRequest extends FormRequest
             deliveryAddressLine: $validated['delivery_address_line'] ?? null,
             scheduledAt: isset($validated['scheduled_at'])
                 ? new DateTimeImmutable((string) $validated['scheduled_at'])
+                : null,
+            collectionDate: isset($validated['collection_date'])
+                ? (string) $validated['collection_date']
                 : null,
             note: $validated['note'] ?? null,
             items: array_values(array_map(

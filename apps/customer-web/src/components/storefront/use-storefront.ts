@@ -18,10 +18,12 @@ import { type CartState, readCart, writeCart } from '@/lib/cart-storage';
 import { CouponApiError, loadPublicCoupons, type PublicCoupon } from '@/lib/coupon-api';
 import {
   MenuApiError,
+  earliestCollectionDate,
   groupIntoCards,
   loadTodayMenu,
   type MenuItem,
   type MenuProductCard,
+  type SaleMode,
 } from '@/lib/menu-api';
 import {
   type CheckoutDraft,
@@ -98,6 +100,14 @@ function asFavorites(value: unknown): readonly string[] {
  */
 export function useStorefront() {
   const [items, setItems] = useState<readonly MenuItem[]>([]);
+  /**
+   * The store's own today, as the menu reported it (`Y-m-d`, store timezone).
+   *
+   * Every collection date is counted from this rather than from the browser's
+   * clock: a customer whose phone is on another timezone, or simply wrong,
+   * must still be shown the day the shop will say.
+   */
+  const [serviceDate, setServiceDate] = useState('');
   const [menuBusy, setMenuBusy] = useState(true);
   const [menuError, setMenuError] = useState('');
 
@@ -111,6 +121,7 @@ export function useStorefront() {
           return;
         }
         setItems(menu?.items ?? []);
+        setServiceDate(menu?.serviceDate ?? '');
         setMenuError('');
       })
       .catch((error: unknown) => {
@@ -340,6 +351,34 @@ export function useStorefront() {
     };
   }, [lines, coupon.discount, coupon.pending]);
 
+  /**
+   * Which of the two kinds of basket this is, or null while it is empty.
+   *
+   * One order has one collection day, and today's tray cannot share it with a
+   * dish that takes two days to make - so a basket is all of one kind. The
+   * server refuses a mixed one outright; this is what keeps a customer from
+   * reaching that refusal at the end of checkout.
+   */
+  const cartSaleMode = useMemo<SaleMode | null>(() => lines[0]?.item.saleMode ?? null, [lines]);
+
+  /** Days of notice this basket needs: the most any dish in it asks for. */
+  const cartNoticeDays = useMemo(
+    () => lines.reduce((most, line) => Math.max(most, line.item.preorderLeadDays ?? 0), 0),
+    [lines],
+  );
+
+  /**
+   * The earliest day this basket can be collected (`Y-m-d`), or '' when it is
+   * today's food and needs no date at all.
+   */
+  const earliestCollection = useMemo(
+    () =>
+      cartNoticeDays === 0 || serviceDate === ''
+        ? ''
+        : earliestCollectionDate(serviceDate, cartNoticeDays),
+    [cartNoticeDays, serviceDate],
+  );
+
   /** Adds a specific sellable variant directly - what the variant picker calls once a choice is made. */
   const addMenuItem = useCallback(
     (menuItemId: string, quantity = 1) => {
@@ -349,10 +388,20 @@ export function useStorefront() {
         return;
       }
 
+      if (cartSaleMode !== null && cartSaleMode !== item.saleMode) {
+        toast(
+          item.saleMode === 'PREORDER'
+            ? 'Món đặt trước cần đặt riêng. Hãy đặt xong đơn hiện tại trước nhé.'
+            : 'Giỏ hàng đang là đơn đặt trước. Món bán trong ngày cần đặt riêng.',
+        );
+
+        return;
+      }
+
       setCart((current) => ({ ...current, [menuItemId]: (current[menuItemId] ?? 0) + quantity }));
       toast(`Đã thêm ${item.productName} vào giỏ hàng`);
     },
-    [itemsById, toast],
+    [itemsById, cartSaleMode, toast],
   );
 
   /** Adds a dish card: straight to the cart with one option, or opens the dish to choose with more than one. */
@@ -610,6 +659,10 @@ export function useStorefront() {
     drawerOpen,
     toastMessage,
     visibleCards,
+    serviceDate,
+    cartSaleMode,
+    cartNoticeDays,
+    earliestCollection,
     currentCustomer,
     authBusy,
     authError,

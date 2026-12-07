@@ -13,7 +13,7 @@
  * has to be revisited.
  */
 
-import { isLowStock, isSoldOut, type MenuProduct } from './menu-api';
+import { isLowStock, isPreorder, isSoldOut, type MenuProduct } from './menu-api';
 
 /**
  * A dish's sellability, as one value.
@@ -23,14 +23,20 @@ import { isLowStock, isSoldOut, type MenuProduct } from './menu-api';
  * rendered identically, as a red "Còn 0/0 suất". The API says which is which
  * by sending `null` rather than `0`; a shop whose 26 drinks are untracked was
  * reading its whole menu as sold out.
+ *
+ * `PREORDER` is there for the same kind of reason: a dish made to order has no
+ * tray and so no portions, and without a state of its own every one of them
+ * would file under `UNTRACKED` beside the bottled drinks - which says nothing
+ * about the only thing that matters for it, the days of notice.
  */
-export type MenuAvailability = 'SELLING' | 'LOW' | 'SOLD_OUT' | 'UNTRACKED';
+export type MenuAvailability = 'SELLING' | 'LOW' | 'SOLD_OUT' | 'UNTRACKED' | 'PREORDER';
 
 export const AVAILABILITY_LABELS: Readonly<Record<MenuAvailability, string>> = {
   SELLING: 'Đang bán',
   LOW: 'Sắp hết',
   SOLD_OUT: 'Hết hàng',
   UNTRACKED: 'Không giới hạn suất',
+  PREORDER: 'Đặt trước',
 };
 
 /**
@@ -42,6 +48,7 @@ export const AVAILABILITY_ORDER: readonly MenuAvailability[] = [
   'LOW',
   'SOLD_OUT',
   'UNTRACKED',
+  'PREORDER',
 ];
 
 /**
@@ -57,6 +64,16 @@ export const AVAILABILITY_ORDER: readonly MenuAvailability[] = [
  * down zero prepared portions IS the dish being unavailable today.
  */
 export function availabilityOf(product: MenuProduct): MenuAvailability {
+  /*
+   * A dish made to order is either taking orders or paused; it cannot run low
+   * or run out, so the portion branches below never apply to it. A paused one
+   * reads as "Hết hàng" because that is what a customer is told, rather than a
+   * sixth state saying the same thing in staff words.
+   */
+  if (isPreorder(product)) {
+    return product.isAvailable ? 'PREORDER' : 'SOLD_OUT';
+  }
+
   if (!product.portionsTracked) {
     return 'UNTRACKED';
   }
@@ -68,9 +85,10 @@ export function availabilityOf(product: MenuProduct): MenuAvailability {
   return isLowStock(product) ? 'LOW' : 'SELLING';
 }
 
-export type MenuSort = 'category' | 'name' | 'price-desc' | 'price-asc' | 'stock';
+export type MenuSort = 'sale' | 'category' | 'name' | 'price-desc' | 'price-asc' | 'stock';
 
 export const SORT_LABELS: Readonly<Record<MenuSort, string>> = {
+  sale: 'Cách bán',
   category: 'Danh mục',
   name: 'Tên A → Z',
   'price-desc': 'Giá cao → thấp',
@@ -79,14 +97,21 @@ export const SORT_LABELS: Readonly<Record<MenuSort, string>> = {
 };
 
 /** The orderings a kitchen account may choose; the price ones are not offered. */
-export const SORTS_WITHOUT_MONEY: readonly MenuSort[] = ['category', 'name', 'stock'];
+export const SORTS_WITHOUT_MONEY: readonly MenuSort[] = ['sale', 'category', 'name', 'stock'];
 
 export const ALL_SORTS: readonly MenuSort[] = [
+  'sale',
   'category',
   'name',
   'price-desc',
   'price-asc',
   'stock',
+];
+
+/** The two blocks "Cách bán" splits the menu into, in reading order. */
+const SALE_GROUPS: readonly { readonly key: string; readonly title: string }[] = [
+  { key: 'TODAY', title: 'Bán trong ngày' },
+  { key: 'PREORDER', title: 'Đặt trước (làm theo đơn)' },
 ];
 
 /** What the toolbar and the summary bar currently ask for. */
@@ -99,11 +124,18 @@ export interface MenuFilters {
   readonly sort: MenuSort;
 }
 
+/**
+ * Opens on "Cách bán", not on the category list.
+ *
+ * The first question this screen is opened to answer is which dishes are on
+ * sale today and which are made to order - a shop owner setting up the morning
+ * needs the two apart before anything else. Category order is one click away.
+ */
 export const DEFAULT_FILTERS: MenuFilters = {
   query: '',
   category: null,
   availability: null,
-  sort: 'category',
+  sort: 'sale',
 };
 
 export function hasActiveFilters(filters: MenuFilters): boolean {
@@ -153,6 +185,7 @@ export function availabilityCounts(
     LOW: 0,
     SOLD_OUT: 0,
     UNTRACKED: 0,
+    PREORDER: 0,
   };
 
   for (const product of products) {
@@ -189,6 +222,14 @@ function compare(
   rank: ReadonlyMap<string, number>,
 ): number {
   switch (sort) {
+    case 'sale':
+      // Today's tray first, then the dishes made to order; inside each, the
+      // shop's own category order, so the blocks read like the menu does.
+      return (
+        Number(isPreorder(a)) - Number(isPreorder(b)) ||
+        (rank.get(a.cat) ?? 0) - (rank.get(b.cat) ?? 0) ||
+        a.name.localeCompare(b.name, 'vi')
+      );
     case 'name':
       return a.name.localeCompare(b.name, 'vi');
     case 'price-desc':
@@ -246,14 +287,24 @@ export interface MenuGroupData {
 /**
  * Splits the visible dishes into the blocks the screen renders.
  *
- * Only the default "Danh mục" ordering groups: under any other sort the
- * grouping would fight the order the user asked for, so everything lands in
- * one unlabelled block instead.
+ * Two orderings group: "Danh mục" by category, and "Cách bán" into today's
+ * tray and the dishes made to order - the two questions a shop owner opens
+ * this screen to answer. Under any other sort the grouping would fight the
+ * order the user asked for, so everything lands in one unlabelled block.
  */
 export function groupProducts(
   products: readonly MenuProduct[],
   sort: MenuSort,
 ): readonly MenuGroupData[] {
+  if (sort === 'sale') {
+    return SALE_GROUPS.map((group) => ({
+      ...group,
+      products: products.filter(
+        (product) => (isPreorder(product) ? 'PREORDER' : 'TODAY') === group.key,
+      ),
+    })).filter((group) => group.products.length > 0);
+  }
+
   if (sort !== 'category') {
     return products.length === 0 ? [] : [{ key: 'all', title: '', products }];
   }

@@ -6,7 +6,9 @@ namespace App\Modules\Menu\Presentation\Http\Request;
 
 use App\Modules\Menu\Application\DTO\MenuInput;
 use App\Modules\Menu\Application\DTO\MenuItemInput;
+use App\Modules\Menu\Domain\Entity\MenuItem;
 use App\Modules\Menu\Domain\Enum\MenuStatus;
+use App\Modules\Menu\Domain\Enum\SaleMode;
 use App\Shared\Domain\ValueObject\Money;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -45,6 +47,21 @@ final class ReplaceMenuRequest extends FormRequest
                 'max:'.self::MAX_PRICE_AMOUNT,
             ],
             'items.*.is_available' => ['sometimes', 'boolean'],
+            'items.*.sale_mode' => [
+                'sometimes',
+                'string',
+                Rule::in(array_column(SaleMode::cases(), 'value')),
+            ],
+            // Required by, and only meaningful for, a preorder item - the
+            // domain drops it for a tray item rather than refusing the save.
+            'items.*.preorder_lead_days' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'min:1',
+                'max:'.MenuItem::MAX_PREORDER_LEAD_DAYS,
+                'required_if:items.*.sale_mode,'.SaleMode::Preorder->value,
+            ],
             'items.*.available_quantity' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:'.self::MAX_PORTIONS],
             'items.*.daily_capacity' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:'.self::MAX_PORTIONS],
             'items.*.sort_order' => ['sometimes', 'integer', 'min:0', 'max:10000'],
@@ -64,6 +81,9 @@ final class ReplaceMenuRequest extends FormRequest
     {
         return [
             'items.*.selling_price_amount.regex' => 'Giá bán phải là số nguyên đồng, không âm.',
+            'items.*.preorder_lead_days.required_if' => 'Món đặt trước phải có số ngày đặt trước.',
+            'items.*.preorder_lead_days.min' => 'Số ngày đặt trước phải từ 1 ngày trở lên.',
+            'items.*.preorder_lead_days.max' => 'Số ngày đặt trước tối đa '.MenuItem::MAX_PREORDER_LEAD_DAYS.' ngày.',
             'schedules.max' => 'Lịch thực đơn theo giờ chưa được hỗ trợ trong giai đoạn này.',
             'exceptions.max' => 'Ngoại lệ theo ngày chưa được hỗ trợ trong giai đoạn này.',
             'items.*.modifier_price_overrides.prohibited' => 'Tuỳ chọn món (modifier) chưa được hỗ trợ trong giai đoạn này.',
@@ -99,9 +119,14 @@ final class ReplaceMenuRequest extends FormRequest
                 availableQuantity: $this->nullableInt($item['available_quantity'] ?? null),
                 dailyCapacity: $this->nullableInt($item['daily_capacity'] ?? null),
                 sortOrder: isset($item['sort_order']) ? (int) $item['sort_order'] : $index,
+                saleMode: isset($item['sale_mode'])
+                    ? SaleMode::from((string) $item['sale_mode'])
+                    : SaleMode::Today,
+                preorderLeadDays: $this->nullableInt($item['preorder_lead_days'] ?? null),
                 id: isset($item['id']) && is_string($item['id']) ? $item['id'] : null,
                 quantityGiven: array_key_exists('available_quantity', $item),
                 capacityGiven: array_key_exists('daily_capacity', $item),
+                saleModeGiven: array_key_exists('sale_mode', $item),
             );
         }
 

@@ -11,7 +11,7 @@
  */
 
 import type { FoodIconName } from '@/components/admin/icons';
-import type { MenuProduct } from '@/lib/menu-api';
+import type { MenuProduct, SaleMode } from '@/lib/menu-api';
 import { money } from '@/lib/money';
 
 /** Thumbnail choices, labelled for the dialog's select. */
@@ -49,10 +49,24 @@ export interface ProductFormValues {
   readonly cost: string;
   readonly stock: string;
   readonly capacity: string;
+  /**
+   * Which of the two things this dish is: a portion off today's tray, or a
+   * dish made to order. It decides whether the portion fields above are
+   * asked for at all, and whether `leadDays` is.
+   */
+  readonly saleMode: SaleMode;
+  /** Days of notice for a preorder dish. Ignored while selling from the tray. */
+  readonly leadDays: string;
 }
 
-/** A menu item that passed validation, ready to be stored. */
-export type ProductDraft = Omit<MenuProduct, 'id'> & {
+/**
+ * A menu item that passed validation, ready to be stored.
+ *
+ * `isAvailable` is deliberately not the form's business: whether the shop is
+ * taking orders for a dish right now is an operational switch, and a price
+ * edit must not move it (`menu-api.ts` decides what to carry over).
+ */
+export type ProductDraft = Omit<MenuProduct, 'id' | 'productId' | 'variantName' | 'isAvailable'> & {
   /** Undefined leaves the stored cost alone; null records "not known". */
   readonly costPrice?: number | null;
 };
@@ -68,6 +82,12 @@ export const MAX_PORTIONS = 10_000;
 export const MAX_NAME_LENGTH = 120;
 export const MAX_CATEGORY_LENGTH = 60;
 
+/** Matches `MenuItem::MAX_PREORDER_LEAD_DAYS` on the API. */
+export const MAX_LEAD_DAYS = 30;
+
+/** What "đặt trước" starts at, and the shop's own example: chả ốc, two days. */
+export const DEFAULT_LEAD_DAYS = 2;
+
 export const EMPTY_PRODUCT_FORM: ProductFormValues = {
   name: '',
   cat: '',
@@ -78,6 +98,8 @@ export const EMPTY_PRODUCT_FORM: ProductFormValues = {
   cost: '',
   stock: '',
   capacity: '',
+  saleMode: 'TODAY',
+  leadDays: String(DEFAULT_LEAD_DAYS),
 };
 
 export function productFormValues(product: MenuProduct): ProductFormValues {
@@ -94,6 +116,10 @@ export function productFormValues(product: MenuProduct): ProductFormValues {
     cost: '',
     stock: String(product.stock),
     capacity: String(product.capacity),
+    saleMode: product.saleMode,
+    // A tray dish opens on the usual two days, so switching it over does not
+    // start from an empty field - it is never read until it does.
+    leadDays: String(product.preorderLeadDays ?? DEFAULT_LEAD_DAYS),
   };
 }
 
@@ -131,6 +157,12 @@ export function validateProductForm(
 
   const name = normalise(values.name);
   const cat = normalise(values.cat);
+  /*
+   * Rows of the same dish share its name, so the duplicate check compares
+   * products and not rows: "Chả ốc 500g" must not be refused for colliding
+   * with "Chả ốc 250g", which is the same dish in another packaged weight.
+   */
+  const editingProductId = products.find((product) => product.id === editingId)?.productId;
 
   if (name === '') {
     errors.name = 'Vui lòng nhập tên món.';
@@ -139,7 +171,7 @@ export function validateProductForm(
   } else if (
     products.some(
       (product) =>
-        product.id !== editingId &&
+        product.productId !== editingProductId &&
         normalise(product.name).toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi'),
     )
   ) {
@@ -166,18 +198,41 @@ export function validateProductForm(
     errors.cost = `Giá vốn tối đa ${money(MAX_PRICE)}.`;
   }
 
-  const capacity = parseWholeNumber(values.capacity);
-  if (capacity === undefined) {
-    errors.capacity = 'Số suất chuẩn bị phải là số nguyên, không âm.';
-  } else if (capacity > MAX_PORTIONS) {
-    errors.capacity = `Số suất chuẩn bị tối đa ${MAX_PORTIONS}.`;
+  /*
+   * A preorder dish is made for the order, so it has no tray: the portion
+   * fields are not shown for it and not read here, and the days of notice are
+   * asked for instead. Validating both at once would demand a portion count
+   * for chả ốc that nothing could honestly mean.
+   */
+  const preorder = values.saleMode === 'PREORDER';
+
+  const capacity = preorder ? 0 : parseWholeNumber(values.capacity);
+  if (!preorder) {
+    if (capacity === undefined) {
+      errors.capacity = 'Số suất chuẩn bị phải là số nguyên, không âm.';
+    } else if (capacity > MAX_PORTIONS) {
+      errors.capacity = `Số suất chuẩn bị tối đa ${MAX_PORTIONS}.`;
+    }
   }
 
-  const stock = parseWholeNumber(values.stock);
-  if (stock === undefined) {
-    errors.stock = 'Số suất còn lại phải là số nguyên, không âm.';
-  } else if (capacity !== undefined && stock > capacity) {
-    errors.stock = 'Số suất còn lại không thể nhiều hơn số suất đã chuẩn bị.';
+  const stock = preorder ? 0 : parseWholeNumber(values.stock);
+  if (!preorder) {
+    if (stock === undefined) {
+      errors.stock = 'Số suất còn lại phải là số nguyên, không âm.';
+    } else if (capacity !== undefined && stock > capacity) {
+      errors.stock = 'Số suất còn lại không thể nhiều hơn số suất đã chuẩn bị.';
+    }
+  }
+
+  let leadDays: number | null = null;
+  if (preorder) {
+    const parsed = parseWholeNumber(values.leadDays);
+
+    if (parsed === undefined || parsed < 1 || parsed > MAX_LEAD_DAYS) {
+      errors.leadDays = `Số ngày đặt trước phải là số nguyên từ 1 đến ${MAX_LEAD_DAYS}.`;
+    } else {
+      leadDays = parsed;
+    }
   }
 
   // "Ảnh" was chosen but the upload never finished, so there is nothing to
@@ -211,9 +266,12 @@ export function validateProductForm(
       costPrice: cost,
       stock,
       capacity,
-      // The form always submits explicit numbers, so a dish saved through it
-      // is portion-counted from then on - including one that arrived untracked.
-      portionsTracked: true,
+      // A tray dish always submits explicit numbers, so one saved through this
+      // form is portion-counted from then on - including one that arrived
+      // untracked. A preorder dish has nothing to count.
+      portionsTracked: !preorder,
+      saleMode: values.saleMode,
+      preorderLeadDays: leadDays,
     },
   };
 }

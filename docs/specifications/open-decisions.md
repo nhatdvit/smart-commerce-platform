@@ -72,6 +72,18 @@ release on timely cancellation. `STOCK_RESERVATION_TTL_MINUTES` is configuration
 Do future-dated orders reserve stock immediately, or only after a cutoff?
 **Blocks:** preorder cutoffs, daily quota planning.
 
+**Built 2026-12-07, pending the owner's confirmation** (`CLAUDE.md` §6, "Dishes
+sold to order"): a dish is either sold off today's tray (`sale_mode = TODAY`,
+counted in portions) or made to order (`PREORDER`, with
+`preorder_lead_days` days of notice, no portion counts at all). So a
+future-dated order reserves nothing, because the dish it is for was never on a
+tray — which is the narrowest answer that needs no per-day capacity table. Two
+policy choices came with it and are the ones to confirm or change: a basket may
+not mix the two kinds, and a preorder basket must name a collection **day** in
+the store's own calendar, no sooner than its notice allows.
+Daily quota planning for preorders is still open: there is no per-day limit on
+how many chả ốc a shop will accept for a given date.
+
 ### 7. Overlapping menus and overnight schedules
 
 If two active menus list the same variant at different prices in the same time

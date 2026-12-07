@@ -7,7 +7,7 @@ import { useIdentity } from '@/hooks/useIdentity';
 import { useProfitReport } from '@/hooks/useProfitReport';
 import { comparisonLabel } from '@/lib/dashboard-range';
 import { trend } from '@/lib/dashboard-metrics';
-import { isLowStock, isSoldOut } from '@/lib/menu-api';
+import { isLowStock, isSoldOut, isSoldToday } from '@/lib/menu-api';
 import { money } from '@/lib/money';
 import { canSeeFinance, canSeeMoney } from '@/lib/session-api';
 import { DEFAULT_ORDER_QUERY, type AdminOrder } from '@/lib/orders-api';
@@ -109,8 +109,11 @@ export function DashboardScreen() {
   const awaitingReconciliation = metrics?.payment.awaitingReconciliationCount ?? 0;
 
   const alerts = useMemo<readonly OperationalAlert[]>(() => {
-    const soldOut = products.filter(isSoldOut).length;
-    const low = products.filter(isLowStock).length;
+    // Today's tray: the alert strip is about this morning's service, and a
+    // dish made to order neither runs low nor runs out.
+    const todays = products.filter(isSoldToday);
+    const soldOut = todays.filter(isSoldOut).length;
+    const low = todays.filter(isLowStock).length;
     const now = Date.now();
     const soon = orders.filter(
       (order) =>

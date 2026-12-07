@@ -28,6 +28,9 @@
   --state-out-ink: #a81c1c;
   --state-untracked-bg: #eef1f6;
   --state-untracked-ink: #556374;
+  /* Đặt trước: a blue that reads as "scheduled" rather than as a warning. */
+  --state-preorder-bg: #e8eeff;
+  --state-preorder-ink: #27418f;
   /* The unfilled part of a portion bar, and the skeleton's base. */
   --track: #eef1f6;
   /* A card border one step stronger than `--line`, for hover only. */
@@ -213,6 +216,9 @@
 }
 .state-untracked .menu-stat-dot {
   background: var(--muted);
+}
+.state-preorder .menu-stat-dot {
+  background: var(--state-preorder-ink);
 }
 
 /* ---------------------------------------------------------------- toolbar */
@@ -473,6 +479,21 @@
 .dish-badge.is-untracked {
   background: var(--state-untracked-bg);
   color: var(--state-untracked-ink);
+}
+/* The packaged weight beside the category, for a dish sold in several. */
+.dish-weight {
+  display: inline-block;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: var(--track);
+  padding: 1px 7px;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.dish-badge.is-preorder {
+  background: var(--state-preorder-bg);
+  color: var(--state-preorder-ink);
 }
 
 .dish-count {

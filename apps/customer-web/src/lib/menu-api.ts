@@ -40,6 +40,8 @@ interface ApiMenuItem {
   };
   readonly price: ApiMoney;
   readonly is_available: boolean;
+  readonly sale_mode?: SaleMode;
+  readonly preorder_lead_days?: number | null;
   readonly available_quantity: number | null;
   readonly daily_capacity: number | null;
   readonly sort_order: number;
@@ -53,6 +55,17 @@ interface ApiTodayMenu {
   readonly timezone: string;
   readonly items: readonly ApiMenuItem[];
 }
+
+/**
+ * How a dish is sold, as the store configured it.
+ *
+ * `TODAY` is on the tray this morning: a limited number of portions, collected
+ * today. `PREORDER` is made for the order and is on sale every day of the
+ * year, but needs `preorderLeadDays` days of notice - chả ốc cannot be had for
+ * breakfast tomorrow. The whole arrangement of the menu follows from this, and
+ * so does whether checkout asks for a collection date.
+ */
+export type SaleMode = 'TODAY' | 'PREORDER';
 
 /** One sellable variant of a dish, exactly as a cart line will reference it. */
 export interface MenuItem {
@@ -69,6 +82,9 @@ export interface MenuItem {
   readonly price: number;
   readonly isAvailable: boolean;
   readonly sortOrder: number;
+  readonly saleMode: SaleMode;
+  /** Days of notice this dish needs; null when it is sold off today's tray. */
+  readonly preorderLeadDays: number | null;
 }
 
 export interface TodayMenu {
@@ -86,7 +102,11 @@ function toAmount(money: ApiMoney): number {
 }
 
 function toMenuItem(item: ApiMenuItem): MenuItem {
+  const saleMode: SaleMode = item.sale_mode === 'PREORDER' ? 'PREORDER' : 'TODAY';
+
   return {
+    saleMode,
+    preorderLeadDays: saleMode === 'PREORDER' ? (item.preorder_lead_days ?? null) : null,
     id: item.id,
     productId: item.product.id,
     variantId: item.variant.id,
@@ -152,6 +172,16 @@ export interface MenuProductCard {
   readonly options: readonly MenuItem[];
   /** True when every variant of this dish is unavailable right now. */
   readonly isSoldOut: boolean;
+  /**
+   * How the dish is sold, read from its first variant.
+   *
+   * A product-level fact, like its name and photo: a shop configures "chả ốc"
+   * as a preorder dish, not its 250g pack separately from its 1kg pack. Taking
+   * the first variant's answer keeps one card from claiming to be two things.
+   */
+  readonly saleMode: SaleMode;
+  /** Days of notice, when this dish is a preorder; null otherwise. */
+  readonly preorderLeadDays: number | null;
 }
 
 /**
@@ -199,8 +229,39 @@ export function groupIntoCards(items: readonly MenuItem[]): readonly MenuProduct
       category: first.category,
       options,
       isSoldOut: options.length === 0,
+      saleMode: first.saleMode,
+      preorderLeadDays: first.preorderLeadDays,
     });
   }
 
   return cards;
+}
+
+/**
+ * The earliest day a dish needing `leadDays` of notice can be collected.
+ *
+ * Counted from the menu's own `service_date` - the store's today, in the
+ * store's timezone, as the server reported it - so this says the same thing
+ * checkout will say, without the browser's clock or timezone coming into it.
+ * Plain `Y-m-d` arithmetic in UTC for the same reason.
+ */
+export function earliestCollectionDate(serviceDate: string, leadDays: number): string {
+  const at = new Date(`${serviceDate}T00:00:00Z`);
+
+  if (Number.isNaN(at.getTime())) {
+    return serviceDate;
+  }
+
+  at.setUTCDate(at.getUTCDate() + leadDays);
+
+  return at.toISOString().slice(0, 10);
+}
+
+/** `2026-12-09` as `09/12/2026`, the way a Vietnamese customer reads a date. */
+export function formatCollectionDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split('-');
+
+  return year === undefined || month === undefined || day === undefined
+    ? isoDate
+    : `${day}/${month}/${year}`;
 }

@@ -13,6 +13,7 @@ use App\Modules\Menu\Application\Action\ReplaceMenu;
 use App\Modules\Menu\Application\DTO\MenuInput;
 use App\Modules\Menu\Application\DTO\MenuItemInput;
 use App\Modules\Menu\Domain\Entity\MenuItem;
+use App\Modules\Menu\Domain\Enum\SaleMode;
 use App\Modules\Menu\Infrastructure\Persistence\Model\Menu as MenuModel;
 use App\Modules\Store\Infrastructure\Persistence\Model\Store;
 use App\Shared\Domain\ValueObject\Money;
@@ -50,11 +51,16 @@ use RuntimeException;
 final class DemoCatalogMenuSeeder extends Seeder
 {
     /**
+     * `preorder_lead_days` marks a dish that is sold every day but made to
+     * order - the specialty chả line, which takes two days' notice. Without
+     * one, the dish is sold off the day's tray.
+     *
      * @var list<array{
      *     name: string,
      *     category: string,
      *     image: string,
      *     price?: int,
+     *     preorder_lead_days?: int,
      *     variants?: list<array{label: string, price: int}>,
      * }>
      */
@@ -69,6 +75,7 @@ final class DemoCatalogMenuSeeder extends Seeder
         [
             'name' => 'Chả ốc',
             'category' => 'Chả đặc sản',
+            'preorder_lead_days' => 2,
             'image' => 'food-7.jpg',
             'variants' => [
                 ['label' => '250g', 'price' => 62_500],
@@ -79,6 +86,7 @@ final class DemoCatalogMenuSeeder extends Seeder
         [
             'name' => 'Chả tôm',
             'category' => 'Chả đặc sản',
+            'preorder_lead_days' => 2,
             'image' => 'food-8.jpg',
             'variants' => [
                 ['label' => '250g', 'price' => 70_000],
@@ -89,6 +97,7 @@ final class DemoCatalogMenuSeeder extends Seeder
         [
             'name' => 'Chả mực',
             'category' => 'Chả đặc sản',
+            'preorder_lead_days' => 2,
             'image' => 'food-9.jpg',
             'variants' => [
                 ['label' => '250g', 'price' => 80_000],
@@ -99,6 +108,7 @@ final class DemoCatalogMenuSeeder extends Seeder
         [
             'name' => 'Chả cá thát lát',
             'category' => 'Chả đặc sản',
+            'preorder_lead_days' => 2,
             'image' => 'food-10.jpg',
             'variants' => [
                 ['label' => '250g', 'price' => 65_000],
@@ -109,6 +119,7 @@ final class DemoCatalogMenuSeeder extends Seeder
         [
             'name' => 'Chả cua',
             'category' => 'Chả đặc sản',
+            'preorder_lead_days' => 2,
             'image' => 'food-11.jpg',
             'variants' => [
                 ['label' => '250g', 'price' => 75_000],
@@ -119,6 +130,7 @@ final class DemoCatalogMenuSeeder extends Seeder
         [
             'name' => 'Chả cốm',
             'category' => 'Chả đặc sản',
+            'preorder_lead_days' => 2,
             'image' => 'food-12.jpg',
             'variants' => [
                 ['label' => '250g', 'price' => 57_500],
@@ -161,6 +173,8 @@ final class DemoCatalogMenuSeeder extends Seeder
                     $item->available_quantity,
                     $item->daily_capacity,
                     $item->sort_order,
+                    SaleMode::from($item->sale_mode),
+                    $item->preorder_lead_days,
                 );
             }
             $seenVariantIds = array_flip(array_map(
@@ -218,10 +232,15 @@ final class DemoCatalogMenuSeeder extends Seeder
                         continue;
                     }
 
+                    $leadDays = $dish['preorder_lead_days'] ?? null;
+
                     $newItems[] = new MenuItemInput(
                         variantId: $variant->id,
                         sellingPrice: $variant->basePrice,
                         sortOrder: $sortOrder++,
+                        saleMode: $leadDays === null ? SaleMode::Today : SaleMode::Preorder,
+                        preorderLeadDays: $leadDays,
+                        saleModeGiven: true,
                     );
                 }
             }
@@ -242,9 +261,12 @@ final class DemoCatalogMenuSeeder extends Seeder
                             availableQuantity: $item->availableQuantity,
                             dailyCapacity: $item->dailyCapacity,
                             sortOrder: $item->sortOrder,
+                            saleMode: $item->saleMode,
+                            preorderLeadDays: $item->preorderLeadDays,
                             id: $item->id,
                             quantityGiven: $item->availableQuantity !== null,
                             capacityGiven: $item->dailyCapacity !== null,
+                            saleModeGiven: true,
                         ),
                         $existingItems,
                     ),
