@@ -95,6 +95,8 @@ tags:
     description: Cash collection and VietQR bank transfer.
   - name: Customer
     description: Profile, saved addresses and own order history.
+  - name: Promotions
+    description: The discount codes a store advertises to its customers.
   - name: Admin - Orders
     description: Operations queue and validated status transitions.
   - name: Admin - Payments
@@ -706,6 +708,50 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/PaymentMethodOption'
+        '400':
+          $ref: '#/components/responses/InvalidStoreContext'
+
+  /coupons:
+    get:
+      operationId: listPublicCoupons
+      tags: [Promotions]
+      summary: Discount codes this store advertises
+      description: |
+        The storefront's "Ưu đãi" tab. Public, because an advertised code is a
+        sign in the window.
+
+        Two filters, both applied by the server, neither of them the client's
+        to re-derive:
+
+        - `is_public` — the operator published this code. A code is private
+          until deliberately published, so one meant for a single customer, a
+          flyer or a partner never reaches this list.
+        - availability — the code works at this moment. A paused, expired,
+          scheduled or exhausted code is left out, because offering a code
+          that refuses itself at checkout is worse than offering nothing.
+
+        Deliberately smaller than the admin `Coupon`: no id, no counters, no
+        status. See `PublicCoupon`.
+
+        Listing a code is not applying one. What a code takes off a particular
+        basket is `POST /orders/quote`, and the order transaction checks it
+        again with the coupon row locked.
+      security: []
+      responses:
+        '200':
+          description: |
+            The advertised, usable codes, newest first. An empty list is an
+            ordinary answer: most stores advertise nothing most of the time.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicCoupon'
         '400':
           $ref: '#/components/responses/InvalidStoreContext'
 
@@ -5113,11 +5159,63 @@ components:
           format: date-time
         status:
           $ref: '#/components/schemas/CouponStatus'
+        is_public:
+          type: boolean
+          description: |
+            The operator published this code to the storefront's offers tab.
+            Intent only, like `status`, and false unless deliberately set — a
+            code meant for one customer, one flyer or one partner must never
+            reach the storefront by a field being forgotten.
+        is_listed:
+          type: boolean
+          description: |
+            Both halves at once: published AND running. What a customer
+            actually sees. Derived on every read, so a screen never has to
+            compute it from `is_public` and `availability` and disagree with
+            the storefront the moment a window closes.
         availability:
           $ref: '#/components/schemas/CouponAvailability'
         created_at:
           type: string
           format: date-time
+
+    PublicCoupon:
+      type: object
+      description: |
+        A discount code as a customer sees it on the storefront's offers tab.
+
+        Smaller than `Coupon`, and the omissions are the point. No `id` or
+        `store_id`: a customer addresses a code by typing it. No
+        `usage_limit`, `redeemed_count` or `remaining_uses`: how much of a
+        campaign is left is the shop's business, and publishing it would both
+        invite a rush and leak how the shop is trading. No `status` or
+        `availability`: everything in this list is running by construction.
+      required: [code, discount_type, discount_value, min_order_amount]
+      properties:
+        code:
+          type: string
+          description: Upper-case A-Z, 0-9, hyphen or underscore.
+          examples: ['SANG10']
+        description:
+          type: [string, 'null']
+        discount_type:
+          $ref: '#/components/schemas/DiscountType'
+        discount_value:
+          type: integer
+          description: Percent (1-100) or whole đồng, according to `discount_type`.
+        max_discount_amount:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+        min_order_amount:
+          $ref: '#/components/schemas/Money'
+        ends_at:
+          type: [string, 'null']
+          format: date-time
+          description: |
+            The first instant the code stops working, or null for an
+            open-ended one. The only date here: a listed code has by
+            definition already started.
 
     CouponPage:
       allOf:
@@ -5181,6 +5279,14 @@ components:
           description: Must be after `starts_at`.
         status:
           $ref: '#/components/schemas/CouponStatus'
+        is_public:
+          type: boolean
+          default: false
+          description: |
+            Publish the code to the storefront's offers tab. Absent means
+            false: a client that says nothing about who may see a code has
+            not agreed to advertise it, and upgrading the server must not
+            start publishing codes created before the field existed.
         usage_limit_per_customer:
           type: [integer, 'null']
           description: |

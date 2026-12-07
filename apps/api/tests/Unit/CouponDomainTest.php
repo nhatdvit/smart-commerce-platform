@@ -28,6 +28,7 @@ function coupon(
     ?DateTimeImmutable $endsAt = null,
     CouponStatus $status = CouponStatus::Active,
     string $code = 'GIAM5K',
+    bool $isPublic = false,
 ): Coupon {
     return Coupon::create(
         null,
@@ -43,6 +44,7 @@ function coupon(
         $startsAt,
         $endsAt,
         $status,
+        $isPublic,
     );
 }
 
@@ -139,6 +141,7 @@ it('keeps the redemption count across an edit', function (): void {
         null,
         null,
         CouponStatus::Paused,
+        false,
     );
 
     // How many times a code has been used is the system's record, not a field
@@ -154,4 +157,58 @@ it('refuses a window that ends before it starts', function (): void {
         startsAt: new DateTimeImmutable('2026-11-21 08:00:00'),
         endsAt: new DateTimeImmutable('2026-11-20 08:00:00'),
     ))->toThrow(BusinessRuleViolation::class);
+});
+
+/*
+ * Listability: the two halves of "is this code on the storefront right now".
+ *
+ * They are asked separately because they fail for different reasons, and the
+ * cheap mistake - treating "the operator published it" as "it works" - is
+ * exactly the one that puts a dead code in front of a customer.
+ */
+
+it('keeps a private code off the offers tab however valid it is', function (): void {
+    $now = new DateTimeImmutable('2026-12-06 08:00:00');
+
+    expect(coupon()->isListableAt($now))->toBeFalse()
+        ->and(coupon()->availabilityAt($now))->toBe(CouponAvailability::Running);
+});
+
+it('lists a public code that works right now', function (): void {
+    $now = new DateTimeImmutable('2026-12-06 08:00:00');
+
+    expect(coupon(isPublic: true)->isListableAt($now))->toBeTrue();
+});
+
+it('keeps a public code off the tab once it stops working', function (): void {
+    $now = new DateTimeImmutable('2026-12-06 08:00:00');
+
+    $expired = coupon(endsAt: new DateTimeImmutable('2026-12-05 08:00:00'), isPublic: true);
+    $scheduled = coupon(startsAt: new DateTimeImmutable('2026-12-07 08:00:00'), isPublic: true);
+    $exhausted = coupon(usageLimit: 10, redeemed: 10, isPublic: true);
+    $paused = coupon(status: CouponStatus::Paused, isPublic: true);
+
+    expect($expired->isListableAt($now))->toBeFalse()
+        ->and($scheduled->isListableAt($now))->toBeFalse()
+        ->and($exhausted->isListableAt($now))->toBeFalse()
+        ->and($paused->isListableAt($now))->toBeFalse();
+});
+
+it('carries the publish decision through an edit', function (): void {
+    $edited = coupon(isPublic: true)->withEdits(
+        null,
+        DiscountType::FixedAmount,
+        5_000,
+        null,
+        Money::vnd(50_000),
+        null,
+        null,
+        null,
+        CouponStatus::Active,
+        false,
+    );
+
+    // An edit states it, rather than inheriting it: taking a code back off the
+    // storefront has to be something an operator can actually do.
+    expect($edited->isPublic)->toBeFalse();
 });

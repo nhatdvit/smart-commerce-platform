@@ -32,6 +32,8 @@ export interface CouponFormValues {
   readonly startsOn: string;
   readonly endsOn: string;
   readonly status: CouponStatus;
+  /** Listed on the storefront's "Ưu đãi" tab for anyone to take. */
+  readonly isPublic: boolean;
 }
 
 export type CouponFieldErrors = Partial<Record<keyof CouponFormValues, string>>;
@@ -57,6 +59,9 @@ export const EMPTY_COUPON_FORM: CouponFormValues = {
   startsOn: '',
   endsOn: '',
   status: 'ACTIVE',
+  // A new code is private until the operator ticks the box: handing every
+  // code to every customer is the mistake this default exists to prevent.
+  isPublic: false,
 };
 
 export function couponFormValues(coupon: Coupon): CouponFormValues {
@@ -71,6 +76,7 @@ export function couponFormValues(coupon: Coupon): CouponFormValues {
     startsOn: toDateInput(coupon.startsAt, 'start'),
     endsOn: toDateInput(coupon.endsAt, 'end'),
     status: coupon.status,
+    isPublic: coupon.isPublic,
   };
 }
 
@@ -213,6 +219,7 @@ export function validateCouponForm(values: CouponFormValues): CouponFormResult {
       startsAt,
       endsAt,
       status: values.status,
+      isPublic: values.isPublic,
     },
   };
 }

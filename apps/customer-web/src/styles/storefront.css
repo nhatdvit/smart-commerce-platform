@@ -3655,6 +3655,114 @@ body {
 .form-row select[aria-invalid='true'] {
   border-color: var(--red);
 }
+
+/*
+ * The "Ưu đãi" tab: the discount codes the store advertises, which is what
+ * that tile was always labelled and never did - it used to re-filter the
+ * menu (see OffersSection.tsx).
+ *
+ * Cards rather than the product grid: what matters on each one is a
+ * sentence, not a photo. The gold panel and the dashed rule between the two
+ * halves are what make it read as a voucher rather than a list row.
+ */
+.offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+.offer {
+  display: flex;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 16px;
+  box-shadow: 0 2px 4px #182c4511;
+  overflow: hidden;
+  min-width: 0;
+}
+.offer-value {
+  flex: none;
+  width: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 8px;
+  background: #fff6da;
+  color: var(--navy);
+  text-align: center;
+  border-right: 1px dashed #e0bc63;
+}
+.offer-value strong {
+  font-size: 15px;
+  letter-spacing: -0.3px;
+  line-height: 1.25;
+}
+.offer-body {
+  flex: 1;
+  min-width: 0;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+.offer-code {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--navy);
+}
+.offer-code b {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  overflow-wrap: anywhere;
+}
+.offer-description {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--navy);
+}
+.offer-conditions {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.offer-conditions li {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.offer-body .btn {
+  margin-top: 3px;
+  padding: 8px 16px;
+  font-size: 12px;
+}
+.offers-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 34px 20px;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.offers-empty strong {
+  font-size: 15px;
+  color: var(--navy);
+}
+.offers-empty span {
+  max-width: 44ch;
+  font-size: 12px;
+  line-height: 1.55;
+}
 /* Says a field is optional, and counts it down. Not an error, so it is grey
    where .form-error above is red, and it holds a place in the layout always
    rather than appearing only once something is wrong. */

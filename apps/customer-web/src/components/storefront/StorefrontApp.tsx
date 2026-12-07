@@ -9,6 +9,7 @@ import { FloatingCartButton } from './FloatingCartButton';
 import { HeroSection } from './HeroSection';
 import { MobileAccountButton } from './MobileAccountButton';
 import { ModalLayer } from './ModalLayer';
+import { OffersSection } from './OffersSection';
 import { ProductSections } from './ProductSections';
 import { SidePanels } from './SidePanels';
 import { SiteFooter } from './SiteFooter';
@@ -110,7 +111,20 @@ export function StorefrontApp() {
             }}
           />
 
-          {store.menuError !== '' ? (
+          {/*
+           * "Ưu đãi" is not a category: it lists the discount codes the store
+           * advertises, so it replaces the product grid rather than filtering
+           * it. Checked before the menu's own states, because a menu that
+           * failed to load says nothing about whether the codes did.
+           */}
+          {store.categoryFilter === 'promo' ? (
+            <OffersSection
+              coupons={store.publicCoupons}
+              busy={store.couponsBusy}
+              error={store.couponsError}
+              onUse={store.applyCouponCode}
+            />
+          ) : store.menuError !== '' ? (
             <div className="notice">{store.menuError}</div>
           ) : store.menuBusy ? (
             <div id="menu">
