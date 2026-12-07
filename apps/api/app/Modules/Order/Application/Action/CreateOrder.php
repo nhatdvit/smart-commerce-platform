@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Order\Application\Action;
 
+use App\Modules\Menu\Application\Contract\ManagesMenuPortions;
 use App\Modules\Order\Application\DTO\CreateOrderInput;
 use App\Modules\Order\Application\DTO\CreateOrderResult;
 use App\Modules\Order\Application\PriceOrderLines;
@@ -37,11 +38,12 @@ use Illuminate\Support\Str;
  * client's idea of the price is stale, and checkout refuses rather than
  * charging a number the customer never agreed to.
  *
+ * Today's portions are counted down in this same transaction under a row
+ * lock, and each line records how many it took so {@see ReleaseOrderPortions}
+ * can hand exactly those back on cancel or expiry. There is no timed
+ * reservation: a pending transfer holds its portions until paid or ended.
+ *
  * What this slice deliberately does not do, and why:
- *   - No stock reservation. `stock_reservations` and the row-locking that
- *     would prevent overselling the last portion are Inventory module work
- *     that does not exist yet (CLAUDE.md section 15 leaves the reservation
- *     policy open); only the already-built `is_available` flag is checked.
  *   - No persisted Cart. The designed contract is cart-based
  *     (`POST /carts` -> `POST /carts/{cart}/items` -> `POST /orders`), but no
  *     Cart module exists; this accepts line items directly, which is the
@@ -58,6 +60,7 @@ final readonly class CreateOrder
         private PaymentMethodRepository $paymentMethods,
         private InitiatePayment $initiatePayment,
         private GenerateBankTransferInstructions $generateBankTransferInstructions,
+        private ManagesMenuPortions $portions,
         private RecordsDomainEvents $events,
     ) {}
 
@@ -99,6 +102,8 @@ final readonly class CreateOrder
                 );
             }
 
+            $taken = $this->portions->take($storeId, $this->portionsWanted($input));
+
             $guestAccessToken = $customerId === null ? Str::random(40) : null;
 
             /** @var OrderModel $order */
@@ -135,9 +140,12 @@ final readonly class CreateOrder
                     'order_id' => $order->id,
                     'product_id' => $line->productId,
                     'product_variant_id' => $line->variantId,
+                    'menu_item_id' => $input->items[$sortOrder]->menuItemId,
                     'product_name' => $line->productName,
                     'variant_name' => $line->variantName,
                     'quantity' => $line->quantity,
+                    // What this line took off today's count - zero for an uncounted item.
+                    'portions_taken' => isset($taken[$input->items[$sortOrder]->menuItemId]) ? $line->quantity : 0,
                     'unit_price_amount' => $line->unitPrice->amount,
                     // The cost snapshot beside the price snapshot. Null when
                     // the shop has not recorded it; never zero.
@@ -196,6 +204,23 @@ final readonly class CreateOrder
 
             return new CreateOrderResult((string) $order->id, $orderCode, $guestAccessToken);
         });
+    }
+
+    /**
+     * Portions wanted per menu item. The same dish can appear on two lines, and
+     * the count has to be checked against their sum, not each line alone.
+     *
+     * @return array<string, int>
+     */
+    private function portionsWanted(CreateOrderInput $input): array
+    {
+        $wanted = [];
+
+        foreach ($input->items as $line) {
+            $wanted[$line->menuItemId] = ($wanted[$line->menuItemId] ?? 0) + $line->quantity;
+        }
+
+        return $wanted;
     }
 
     /** Against the total after any discount: that is the number the customer was shown. */

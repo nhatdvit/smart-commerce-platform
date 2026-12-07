@@ -34,9 +34,8 @@ use Illuminate\Support\Facades\DB;
  * is staff-only for the same reason this is its own action rather than a
  * thin wrapper around it.
  *
- * Stock reservation release is not called here: `stock_reservations` is
- * Inventory module work that does not exist yet (CLAUDE.md section 15;
- * see CreateOrder's own doc comment for the same gap at creation time).
+ * The portions the order took off today's menu count go back with it, in the
+ * same transaction ({@see ReleaseOrderPortions}).
  */
 final readonly class CancelOrder
 {
@@ -52,6 +51,7 @@ final readonly class CancelOrder
         private RecordsAuditTrail $audit,
         private RecordsDomainEvents $events,
         private ApplyCoupon $coupons,
+        private ReleaseOrderPortions $portions,
     ) {}
 
     public function handle(string $storeId, string $orderId, ?string $actorId, ?string $reason): Order
@@ -85,9 +85,11 @@ final readonly class CancelOrder
 
             $saved = $this->orders->recordTransition($moved, $order->status, $actorId, $reason);
 
-            // An order that will never be served gives its discount code use back.
+            // An order that will never be served gives its discount code use
+            // back, and its portions.
             if ($saved->status === OrderStatus::Cancelled || $saved->status === OrderStatus::Expired) {
                 $this->coupons->release($storeId, $orderId);
+                $this->portions->handle($storeId, $orderId);
             }
 
             $this->audit->record(

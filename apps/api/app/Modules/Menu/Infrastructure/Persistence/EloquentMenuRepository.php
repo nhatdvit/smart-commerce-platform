@@ -126,6 +126,29 @@ final class EloquentMenuRepository implements MenuRepository
         return $row === null ? null : $this->toItemEntity($row);
     }
 
+    public function lockItemsInStore(string $storeId, array $menuItemIds): array
+    {
+        if ($menuItemIds === []) {
+            return [];
+        }
+
+        $items = [];
+
+        $rows = MenuItemModel::query()
+            ->where('store_id', $storeId)
+            ->whereIn('id', array_values(array_unique($menuItemIds)))
+            ->listed()
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($rows as $row) {
+            $items[$row->id] = $this->toItemEntity($row);
+        }
+
+        return $items;
+    }
+
     public function saveItemAvailability(string $storeId, MenuItem $item): MenuItem
     {
         $row = MenuItemModel::query()

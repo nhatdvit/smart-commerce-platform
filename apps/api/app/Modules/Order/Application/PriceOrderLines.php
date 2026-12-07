@@ -71,6 +71,8 @@ final readonly class PriceOrderLines
             $views[$sortOrder] = $view;
         }
 
+        $this->assertPortionsCoverTheCart($requested, $views);
+
         /*
          * What each dish costs the shop, read once for the whole cart and
          * snapshotted onto the line for the same reason the price is. A variant
@@ -102,5 +104,52 @@ final readonly class PriceOrderLines
         }
 
         return $lines;
+    }
+
+    /**
+     * Refuses a cart asking for more portions than are left, naming the dish.
+     *
+     * This is the friendly answer, read from the menu composed a moment ago, so
+     * a customer is told "only 3 left" at the quote rather than at the very
+     * end. It is not the guard against overselling: that is the row-locked
+     * count in `ManagesMenuPortions::take()`, inside the checkout transaction,
+     * which sees what other customers have just taken. The same dish can sit on
+     * more than one line, so lines are summed per menu item first.
+     *
+     * @param  list<CreateOrderLineInput>  $requested
+     * @param  array<int, MenuItemView>  $views
+     */
+    private function assertPortionsCoverTheCart(array $requested, array $views): void
+    {
+        /** @var array<string, int> $wanted */
+        $wanted = [];
+        /** @var array<string, int> $firstLine */
+        $firstLine = [];
+
+        foreach ($requested as $sortOrder => $line) {
+            $wanted[$line->menuItemId] = ($wanted[$line->menuItemId] ?? 0) + $line->quantity;
+            $firstLine[$line->menuItemId] ??= $sortOrder;
+        }
+
+        foreach ($wanted as $menuItemId => $quantity) {
+            $sortOrder = $firstLine[$menuItemId];
+            $view = $views[$sortOrder];
+            $left = $view->item->availableQuantity;
+
+            if ($left === null || $left >= $quantity) {
+                continue;
+            }
+
+            throw new BusinessRuleViolation(
+                ErrorCode::OutOfStock,
+                'An item in the cart has fewer portions left than were asked for',
+                [[
+                    'field' => sprintf('items.%d.quantity', $sortOrder),
+                    'message' => $left > 0
+                        ? sprintf('"%s" chỉ còn %d suất.', $view->variant->productName, $left)
+                        : sprintf('"%s" hiện đã hết.', $view->variant->productName),
+                ]],
+            );
+        }
     }
 }

@@ -73,6 +73,85 @@ final class MenuItem
         return new self($id, $variantId, $price, $isAvailable, $availableQuantity, $dailyCapacity, $sortOrder);
     }
 
+    /** Whether today's portions are counted at all - a bottled drink is not. */
+    public function isCounted(): bool
+    {
+        return $this->availableQuantity !== null;
+    }
+
+    /**
+     * The same item after a customer's order has taken `$portions` of it.
+     *
+     * An uncounted item is returned as it is. A counted one must have the
+     * portions: running out is refused here, at the one place that can see the
+     * true remainder, rather than trusted to a check made before the row was
+     * locked (CLAUDE.md section 6). Taking the last portion marks the item sold
+     * out, the same reading `SetDailyPortions` gives a count of zero.
+     */
+    public function withPortionsTaken(int $portions): self
+    {
+        if ($this->availableQuantity === null) {
+            return $this;
+        }
+
+        if (! $this->isAvailable || $this->availableQuantity < $portions) {
+            throw new BusinessRuleViolation(
+                ErrorCode::OutOfStock,
+                'Not enough portions are left of a menu item',
+                [[
+                    'field' => 'items',
+                    'message' => $this->availableQuantity > 0 && $this->isAvailable
+                        ? sprintf('Món này chỉ còn %d suất, vui lòng giảm số lượng.', $this->availableQuantity)
+                        : 'Món này vừa hết, vui lòng kiểm tra lại giỏ hàng.',
+                ]],
+            );
+        }
+
+        $left = $this->availableQuantity - $portions;
+
+        return self::create(
+            $this->id,
+            $this->variantId,
+            $this->price,
+            $left > 0,
+            $left,
+            $this->dailyCapacity,
+            $this->sortOrder,
+        );
+    }
+
+    /**
+     * The same item after an order that had taken `$portions` is cancelled.
+     *
+     * Capped at what was prepared: if the kitchen has since written a new
+     * morning sheet, handing back the old portions must not invent ones nobody
+     * cooked (the same rule `create()` enforces). An item that sold out by
+     * running to zero goes back on sale; one staff switched off by hand with
+     * portions still counted stays off - that is their decision, not ours.
+     */
+    public function withPortionsGivenBack(int $portions): self
+    {
+        if ($this->availableQuantity === null) {
+            return $this;
+        }
+
+        $restored = $this->availableQuantity + $portions;
+
+        if ($this->dailyCapacity !== null) {
+            $restored = min($restored, $this->dailyCapacity);
+        }
+
+        return self::create(
+            $this->id,
+            $this->variantId,
+            $this->price,
+            $this->availableQuantity === 0 ? true : $this->isAvailable,
+            $restored,
+            $this->dailyCapacity,
+            $this->sortOrder,
+        );
+    }
+
     /**
      * The same item with new availability numbers.
      *

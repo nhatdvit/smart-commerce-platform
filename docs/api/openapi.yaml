@@ -729,12 +729,15 @@ paths:
           unit price and totals. Editing a product tomorrow must never rewrite
           what someone agreed to pay today.
 
-        **Not yet built: stock reservation.** `stock_reservations` and the row
-        locking that would stop two customers both winning the last portion
-        are Inventory module work (CLAUDE.md section 15 leaves the reservation
-        policy open); today only the already-built `is_available` flag is
-        checked, answering `OUT_OF_STOCK` for a sold-out item but not for a
-        race on the last one.
+        **Today's portions.** A counted item (one whose `available_quantity` is
+        not null) is counted down inside the order's own transaction, under a
+        row lock on the menu item, so two customers cannot both win the last
+        portion: the second is refused with `OUT_OF_STOCK`. The same dish on
+        several lines is added up first. Taking the last portion marks the item
+        sold out. Cancelling the order, by the customer or the shop, or letting
+        it expire, gives exactly the portions it took back, once. An order
+        waiting for a bank transfer holds its portions until it is paid, cancelled
+        or expired; there is no separate timed reservation.
 
         **Discount codes.** `coupon_code` is checked and priced inside the
         order's own transaction, holding the code's row, so two checkouts
