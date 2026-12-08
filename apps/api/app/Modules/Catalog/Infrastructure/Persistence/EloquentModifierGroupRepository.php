@@ -102,20 +102,14 @@ final class EloquentModifierGroupRepository implements ModifierGroupRepository
         $existing = $row->options->keyBy('id')->all();
         $kept = [];
 
-        foreach ($group->options as $index => $option) {
-            $current = $option->id !== null ? ($existing[$option->id] ?? null) : null;
-
-            if ($current === null) {
-                $created = OptionModel::query()->create($this->optionColumns($row, $option, $index));
-                $kept[$created->id] = true;
-
-                continue;
+        foreach ($group->options as $option) {
+            if ($option->id !== null && isset($existing[$option->id])) {
+                $kept[$option->id] = true;
             }
-
-            $current->fill($this->optionColumns($row, $option, $index))->save();
-            $kept[$current->id] = true;
         }
 
+        // Retired before anything is written, so removing "Pate" and adding a
+        // new "Pate" in one save does not trip the live-name index.
         foreach ($existing as $id => $optionRow) {
             if (isset($kept[$id]) || $optionRow->status === CatalogStatus::Archived) {
                 continue;
@@ -126,6 +120,18 @@ final class EloquentModifierGroupRepository implements ModifierGroupRepository
             // what it sold is worse than a retired row nobody offers.
             $optionRow->status = CatalogStatus::Archived;
             $optionRow->save();
+        }
+
+        foreach ($group->options as $index => $option) {
+            $current = $option->id !== null ? ($existing[$option->id] ?? null) : null;
+
+            if ($current === null) {
+                OptionModel::query()->create($this->optionColumns($row, $option, $index));
+
+                continue;
+            }
+
+            $current->fill($this->optionColumns($row, $option, $index))->save();
         }
 
         return $this->toEntity($this->baseQuery($group->storeId)->whereKey($groupId)->sole());

@@ -79,7 +79,10 @@ final readonly class ModifierGroup
         }
 
         self::assertOptionNamesAreDistinct($options);
-        self::assertSelectionRangeIsSatisfiable($minSelect, $maxSelect, count($options));
+        // Only options a customer could be offered count towards the range.
+        $offered = array_filter($options, static fn (ModifierOption $option): bool => $option->status->isListable());
+
+        self::assertSelectionRangeIsSatisfiable($minSelect, $maxSelect, count($offered));
 
         return new self(
             $id,
@@ -118,6 +121,12 @@ final readonly class ModifierGroup
         $seen = [];
 
         foreach ($options as $option) {
+            // A retired option keeps its name without reserving it: the
+            // unique index ignores it too.
+            if ($option->status->isArchived()) {
+                continue;
+            }
+
             // Case-insensitive, like every other name comparison here: two
             // options called "Thêm trứng" and "thêm trứng" are one topping on
             // a receipt, and the database index uses this very key.

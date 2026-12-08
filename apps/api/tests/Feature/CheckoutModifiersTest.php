@@ -7,6 +7,7 @@ use App\Modules\Catalog\Infrastructure\Persistence\Model\ModifierOption;
 use App\Modules\Catalog\Infrastructure\Persistence\Model\ProductModifierGroup;
 use App\Modules\Catalog\Infrastructure\Persistence\Model\ProductVariant;
 use App\Modules\Menu\Infrastructure\Persistence\Model\MenuItem;
+use App\Modules\Order\Application\Contract\ProvidesSalesTotals;
 use App\Modules\Order\Infrastructure\Persistence\Model\Order;
 use App\Modules\Order\Infrastructure\Persistence\Model\OrderItem;
 use App\Modules\Order\Infrastructure\Persistence\Model\OrderItemModifier;
@@ -372,4 +373,58 @@ it('returns the toppings on the order a customer reads back', function (): void 
         ->assertJsonPath('items.0.modifiers_total.amount', '5000')
         // Never a cost figure: this response is served to the customer.
         ->assertJsonMissingPath('items.0.modifiers.0.unit_cost');
+});
+
+it('never offers a draft group or a draft option to a customer', function (): void {
+    [$storeId, $menuItemId] = readyStore();
+    $group = attachModifierGroup($storeId, $menuItemId, options: [
+        ['name' => 'Thêm trứng', 'price' => 5_000],
+        ['name' => 'Thêm pate', 'price' => 3_000],
+    ]);
+    ModifierOption::query()->whereKey(optionIdNamed($group, 'Thêm pate'))->update(['status' => 'DRAFT']);
+
+    $this->getJson('/api/v1/menus/today')
+        ->assertOk()
+        ->assertJsonCount(1, 'items.0.modifier_groups.0.options');
+
+    ModifierGroup::query()->whereKey($group->id)->update(['status' => 'DRAFT']);
+    app()->forgetScopedInstances();
+
+    $this->getJson('/api/v1/menus/today')
+        ->assertOk()
+        ->assertJsonCount(0, 'items.0.modifier_groups');
+});
+
+it('counts a topping cost in the sales totals, and an unknown one as unknown', function (): void {
+    [$storeId, $menuItemId] = readyStore();
+    $group = attachModifierGroup($storeId, $menuItemId, options: [
+        ['name' => 'Thêm trứng', 'price' => 5_000, 'cost' => 2_000],
+        ['name' => 'Thêm pate', 'price' => 3_000],
+    ]);
+    $variantId = MenuItem::query()->whereKey($menuItemId)->sole()->product_variant_id;
+    ProductVariant::query()->whereKey($variantId)->update(['cost_price_amount' => 10_000]);
+
+    foreach (['Thêm trứng', 'Thêm pate'] as $topping) {
+        $this->withHeaders(CHECKOUT_HEADERS + ['Idempotency-Key' => idempotencyKey()])
+            ->postJson('/api/v1/orders', checkoutPayload($menuItemId, [
+                'items' => [[
+                    'menu_item_id' => $menuItemId,
+                    'quantity' => 2,
+                    'modifier_option_ids' => [optionIdNamed($group, $topping)],
+                ]],
+            ]))
+            ->assertCreated();
+    }
+
+    $totals = app(ProvidesSalesTotals::class)->forRange(
+        $storeId,
+        now()->toImmutable()->subDay(),
+        now()->toImmutable()->addDay(),
+    );
+
+    // The egg line is (10.000 + 2.000) x 2. The pate line has no recorded
+    // topping cost, so the whole line is uncosted rather than half-costed.
+    expect($totals->costedCogs->amount)->toBe(24_000)
+        ->and($totals->costedLineCount)->toBe(1)
+        ->and($totals->uncostedLineCount)->toBe(1);
 });

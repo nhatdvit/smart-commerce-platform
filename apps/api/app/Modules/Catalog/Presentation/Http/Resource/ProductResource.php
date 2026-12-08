@@ -87,15 +87,10 @@ final class ProductResource extends JsonResource
                 },
                 $product->variants,
             ),
+            // Every attachment, drafts included - what the admin form ticks.
+            'modifier_group_ids' => $product->modifierGroupIds,
             /*
-             * The questions this dish asks, in the order it asks them.
-             *
-             * Only LIVE groups: an archived one is left out by the read
-             * model even though its attachment row survives, so a form that
-             * saves this product back detaches it. That is the intended
-             * reading - a retired group is not a question anybody should
-             * still be asked - and it is why archiving is how a group is
-             * removed rather than deletion.
+             * The questions a customer is asked, in order: ACTIVE groups only.
              *
              * No cost figures here whatever the viewer may see: this comes
              * from the customer-facing read model, and the admin modifier

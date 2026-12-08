@@ -45,14 +45,15 @@ final class EloquentProductModifierProvider implements ProvidesProductModifiers
         $groups = GroupModel::query()
             ->where('store_id', $storeId)
             ->whereIn('id', $groupIds)
-            // A retired group is not offered. Its attachments stay, so
-            // restoring it restores the dishes that asked it.
-            ->where('status', '<>', CatalogStatus::Archived->value)
+            // Only ACTIVE: a draft is never sellable, a retired group is
+            // not offered. Attachments stay either way, so activating it
+            // again restores the dishes that asked it.
+            ->where('status', CatalogStatus::Active->value)
             ->with(['options' => static fn ($query) => $query
-                // An archived option is gone; one that has merely run out is
-                // kept, carrying isSelectable: false, so a storefront can
-                // grey it rather than pretend it never existed.
-                ->where('status', '<>', CatalogStatus::Archived->value)
+                // A draft or archived option is not offered; one that has
+                // merely run out is kept, carrying isSelectable: false, so
+                // a storefront can grey it.
+                ->where('status', CatalogStatus::Active->value)
                 ->orderBy('sort_order')
                 ->orderBy('name')])
             ->get()
@@ -87,7 +88,7 @@ final class EloquentProductModifierProvider implements ProvidesProductModifiers
                     optionId: $option->id,
                     name: $option->name,
                     priceDelta: Money::vnd($option->price_delta_amount),
-                    // Status is already filtered to non-archived above, so
+                    // Status is already filtered to ACTIVE above, so
                     // what is left to ask is whether the kitchen still has it.
                     isSelectable: $option->is_available,
                     sortOrder: $option->sort_order,

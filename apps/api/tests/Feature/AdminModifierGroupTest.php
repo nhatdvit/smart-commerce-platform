@@ -347,3 +347,22 @@ it('denies a cashier the right to change catalog master data', function (): void
         ->postJson('/api/v1/admin/modifier-groups', modifierGroupPayload())
         ->assertForbidden();
 });
+
+it('lets an option be removed and re-added under the same name', function (): void {
+    [, $manager] = storeWithStaff();
+
+    $created = $this->actingAs($manager, 'sanctum')
+        ->postJson('/api/v1/admin/modifier-groups', modifierGroupPayload())
+        ->json();
+
+    // No ids: both old options retire and two new rows take their names.
+    $this->actingAs($manager, 'sanctum')
+        ->putJson('/api/v1/admin/modifier-groups/'.$created['id'], modifierGroupPayload())
+        ->assertOk();
+
+    // The retired rows share names with the live ones and must still load.
+    $this->actingAs($manager, 'sanctum')
+        ->getJson('/api/v1/admin/modifier-groups')
+        ->assertOk()
+        ->assertJsonCount(4, 'items.0.options');
+});
