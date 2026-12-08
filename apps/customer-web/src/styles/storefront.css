@@ -3840,3 +3840,239 @@ body {
   min-height: 72px;
   line-height: 1.5;
 }
+
+/*
+ * ================================================================
+ * Home list v4 - one block per category, each dish a row.
+ *
+ * A fourth cascading layer, same convention as the three above: appended
+ * rather than rewriting what it supersedes, so this stays a reviewable
+ * diff of its own.
+ *
+ * What changed and why:
+ *   - The tile grid became a list of rows (photo left, everything else
+ *     right). A tile puts the name under a wide photo and gives the
+ *     description nowhere to go; a row reads name, availability, what the
+ *     dish is and its price in one downward sweep beside the photo, which
+ *     is how a food-ordering app is read on a phone.
+ *   - Rows, not one long column, at desktop widths: the main column is
+ *     ~1300px on a wide screen and a single 1300px row is mostly air.
+ *     `auto-fill` decides from the column's real width, so no breakpoint
+ *     has to guess at it.
+ *   - Sold out is now visible. `.sold-out` had been set on the markup
+ *     since the port with no rule anywhere in this file to answer it, so
+ *     a dish that had run out looked exactly like one that had not.
+ *     Dimmed per part rather than by one opacity on the card, so the
+ *     "Hết hàng" stamp over the photo stays legible - the state is said
+ *     in words, never by the dimming alone.
+ * ================================================================
+ */
+
+.dish-list {
+  display: grid;
+  /* `min(100%, …)` so a narrow column shrinks the track instead of
+     overflowing it, which a bare minmax(420px, 1fr) would do. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: var(--sp-3) var(--sp-4);
+}
+
+.dish {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 3px 9px rgba(20, 36, 58, 0.05);
+  min-width: 0;
+  transition: box-shadow 0.15s;
+}
+.dish:hover {
+  box-shadow: 0 6px 16px rgba(20, 36, 58, 0.09);
+}
+
+/* The photo, and the button that opens the dish whole. */
+.dish-media {
+  position: relative;
+  flex: none;
+  width: 104px;
+  height: 104px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #f7f4e9;
+  cursor: zoom-in;
+}
+.dish-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Says the state in words across the foot of the photo. */
+.dish-stamp {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 3px 0;
+  background: rgba(20, 36, 59, 0.82);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.dish-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.dish-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+.dish-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.3;
+  /* Two lines, then an ellipsis: a long dish name must not push the price
+     out of line with its neighbours in the next column. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* The favourite button moves out of the photo's corner, where it covered
+   the food on a thumbnail this small, onto the name's own line. */
+.dish .heart {
+  position: static;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+}
+.dish .heart.liked {
+  border-color: #ffc9c3;
+}
+
+.dish-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) 6px;
+}
+.dish-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f4f9;
+  color: var(--muted-strong);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+/* When the food comes, not a warning about it - the same blue the old
+   `.product-lead` line used. */
+.dish-tag--preorder {
+  background: #e8efff;
+  color: #27418f;
+}
+/* Few portions left: amber, because it is a reason to order now. */
+.dish-tag--few {
+  background: #fff3e0;
+  color: #8a5000;
+}
+
+.dish-description {
+  margin: 0;
+  color: var(--muted-strong);
+  font-size: 12px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Pushed to the bottom, so the price sits on one line across a row of
+   cards whatever length their names and descriptions came out. */
+.dish-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-top: auto;
+  padding-top: 2px;
+}
+.dish-price {
+  color: var(--navy);
+  font-weight: 800;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.dish-price.is-muted {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 13px;
+}
+.dish .add {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+}
+
+.dish.is-sold-out {
+  background: #fbfcfd;
+}
+.dish.is-sold-out .dish-media img,
+.dish.is-sold-out .photo-fallback {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.dish.is-sold-out .dish-name,
+.dish.is-sold-out .dish-description,
+.dish.is-sold-out .dish-tags {
+  opacity: 0.62;
+}
+
+@media (max-width: 760px) {
+  .dish-list {
+    gap: 10px;
+  }
+  .dish {
+    gap: 10px;
+    padding: 10px;
+    border-radius: 12px;
+  }
+  .dish-media {
+    width: 92px;
+    height: 92px;
+  }
+  .dish-name {
+    font-size: 14px;
+  }
+  .dish-price {
+    font-size: 14px;
+  }
+}
+@media (max-width: 390px) {
+  .dish-media {
+    width: 80px;
+    height: 80px;
+  }
+  .dish-description {
+    -webkit-line-clamp: 1;
+  }
+}
