@@ -17,6 +17,12 @@ final class QuoteOrderRequest extends FormRequest
             'items' => ['required', 'array', 'min:1', 'max:50'],
             'items.*.menu_item_id' => ['required', 'uuid'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:20'],
+            // The same toppings the order will carry, so the quote prices
+            // the basket the customer actually has. Without them a dish with
+            // 10.000đ of extras would be quoted 10.000đ light, and the
+            // discount worked out on the wrong subtotal.
+            'items.*.modifier_option_ids' => ['sometimes', 'array', 'max:30'],
+            'items.*.modifier_option_ids.*' => ['uuid'],
         ];
     }
 
@@ -38,7 +44,7 @@ final class QuoteOrderRequest extends FormRequest
     /** @return list<CreateOrderLineInput> */
     public function lines(): array
     {
-        /** @var list<array{menu_item_id: string, quantity: int}> $items */
+        /** @var list<array{menu_item_id: string, quantity: int, modifier_option_ids?: list<string>}> $items */
         $items = $this->validated('items');
 
         return array_values(array_map(
@@ -46,6 +52,10 @@ final class QuoteOrderRequest extends FormRequest
                 menuItemId: (string) $item['menu_item_id'],
                 quantity: (int) $item['quantity'],
                 note: null,
+                modifierOptionIds: array_values(array_map(
+                    strval(...),
+                    $item['modifier_option_ids'] ?? [],
+                )),
             ),
             $items,
         ));

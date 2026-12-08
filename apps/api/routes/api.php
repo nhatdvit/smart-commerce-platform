@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Modules\Catalog\Presentation\Http\Controller\AdminModifierGroupController;
 use App\Modules\Catalog\Presentation\Http\Controller\AdminProductController;
 use App\Modules\Catalog\Presentation\Http\Controller\ProductImageController;
 use App\Modules\Finance\Presentation\Http\Controller\AdminExpenseController;
@@ -300,6 +301,29 @@ Route::middleware(['auth:sanctum', 'store.resolve'])
             ->middleware('store.can:catalog.manage')
             ->whereUuid('product')
             ->name('products.update');
+
+        /*
+         * Modifier groups ("topping"): catalog master data, so the same
+         * permissions as products rather than a pair of their own. A group
+         * is attached to a dish through the product endpoints above, which
+         * is why there is no attach/detach route here.
+         *
+         * No DELETE: removing a group means archiving it (status), because
+         * `order_item_modifiers` references it and a receipt has to stay
+         * readable (CLAUDE.md section 7).
+         */
+        Route::get('/modifier-groups', [AdminModifierGroupController::class, 'index'])
+            ->middleware('store.can:catalog.read')
+            ->name('modifier-groups.index');
+
+        Route::post('/modifier-groups', [AdminModifierGroupController::class, 'store'])
+            ->middleware('store.can:catalog.manage')
+            ->name('modifier-groups.store');
+
+        Route::put('/modifier-groups/{modifierGroup}', [AdminModifierGroupController::class, 'update'])
+            ->middleware('store.can:catalog.manage')
+            ->whereUuid('modifierGroup')
+            ->name('modifier-groups.update');
 
         Route::get('/menus', [AdminMenuController::class, 'index'])
             ->middleware('store.can:menu.read')

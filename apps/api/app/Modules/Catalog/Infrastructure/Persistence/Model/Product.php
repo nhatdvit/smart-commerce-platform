@@ -78,6 +78,20 @@ final class Product extends Model
         return $this->hasMany(ProductVariant::class);
     }
 
+    /**
+     * Which modifier groups this dish asks, and in what order.
+     *
+     * The join rows rather than the groups themselves: the order a dish asks
+     * its questions in lives on the attachment, not on the group, because the
+     * same "Topping" group may come second on a bánh mì and first on a phở.
+     *
+     * @return HasMany<ProductModifierGroup, $this>
+     */
+    public function modifierGroupLinks(): HasMany
+    {
+        return $this->hasMany(ProductModifierGroup::class, 'product_id');
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {
