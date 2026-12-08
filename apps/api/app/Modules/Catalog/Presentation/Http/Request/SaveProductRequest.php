@@ -133,11 +133,18 @@ final class SaveProductRequest extends FormRequest
             categoryId: $this->nullableString($data['category_id'] ?? null),
             categoryName: $this->nullableString($data['category_name'] ?? null),
             description: $this->nullableString($data['description'] ?? null),
-            inventoryTracking: (bool) ($data['inventory_tracking'] ?? true),
+            // The admin form has no input for these, and a PUT that dropped
+            // what it did not mention would erase them on every price change.
+            keepDescription: ! array_key_exists('description', $data),
+            inventoryTracking: array_key_exists('inventory_tracking', $data)
+                ? (bool) $data['inventory_tracking']
+                : null,
             imageUrl: $this->nullableString($data['image_url'] ?? null),
             icon: $this->nullableString($data['icon'] ?? null),
-            attributes: isset($data['attributes']) && is_array($data['attributes'])
-                ? ProductAttributes::fromArray($data['attributes'])
+            // has(), not the validated array: sending `{}` clears every
+            // attribute, and validated() leaves an empty object out entirely.
+            attributes: $this->has('attributes')
+                ? ProductAttributes::fromArray((array) ($data['attributes'] ?? []))
                 : null,
         );
     }
@@ -163,6 +170,7 @@ final class SaveProductRequest extends FormRequest
                 sortOrder: $index,
                 costPrice: $cost === null ? null : Money::fromString($cost),
                 keepCostPrice: ! array_key_exists('cost_price_amount', $variant),
+                keepSku: ! array_key_exists('sku', $variant),
             );
         }
 
