@@ -12,7 +12,7 @@ import {
   type LoyaltyStanding,
 } from '@/lib/auth-api';
 import { addToStoredCart } from '@/lib/cart-storage';
-import { loadTodayMenu, type MenuItem } from '@/lib/menu-api';
+import { loadTodayMenu, type MenuItem, resolveSelection } from '@/lib/menu-api';
 import { money } from '@/lib/money';
 import {
   cancelOrder,
@@ -485,6 +485,9 @@ function DetailModal({ order, onClose }: DetailModalProps) {
             <span>
               {item.productName}
               <small>{item.variantName}</small>
+              {item.modifierNames.length === 0 ? null : (
+                <small>+ {item.modifierNames.join(', ')}</small>
+              )}
             </span>
             <b>×{item.quantity}</b>
           </li>
@@ -746,11 +749,23 @@ export function OrdersPage() {
           for (const line of detail.items) {
             const match = byVariant.get(`${line.productId}:${line.variantId}`);
 
-            if (match === undefined || !match.isAvailable) {
+            // A past topping that is gone, or a question the dish now asks,
+            // makes the old line impossible to repeat as it was.
+            const chosen =
+              match === undefined
+                ? null
+                : resolveSelection(match.modifierGroups, line.modifierOptionIds);
+
+            if (
+              match === undefined ||
+              !match.isAvailable ||
+              chosen === null ||
+              chosen.some((option) => !option.isAvailable)
+            ) {
               unavailable += 1;
               continue;
             }
-            addToStoredCart(match.id, line.quantity);
+            addToStoredCart(match.id, line.quantity, line.modifierOptionIds);
             added += 1;
           }
 

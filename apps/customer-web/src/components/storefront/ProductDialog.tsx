@@ -2,7 +2,12 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 
-import { earliestCollectionDate, formatCollectionDate, type MenuProductCard } from '@/lib/menu-api';
+import {
+  earliestCollectionDate,
+  formatCollectionDate,
+  type MenuProductCard,
+  type ModifierGroup,
+} from '@/lib/menu-api';
 import { money } from '@/lib/money';
 
 import { IconBolt, IconCalendar, IconCart, IconLeaf, IconScooter, IconShield } from './icons';
@@ -16,8 +21,99 @@ interface ProductDialogProps {
   /** The store's own today (`Y-m-d`), for a preorder's first collection day. */
   readonly serviceDate: string;
   readonly onClose: () => void;
-  readonly onAddToCart: (menuItemId: string, quantity: number) => void;
-  readonly onBuyNow: (menuItemId: string, quantity: number) => void;
+  readonly onAddToCart: (
+    menuItemId: string,
+    quantity: number,
+    optionIds: readonly string[],
+  ) => void;
+  readonly onBuyNow: (menuItemId: string, quantity: number, optionIds: readonly string[]) => void;
+}
+
+/** "Bắt buộc · chọn 1", "Tùy chọn · tối đa 3": the rule, before it is broken. */
+function selectionRule(group: ModifierGroup): string {
+  const { minSelect, maxSelect } = group;
+
+  if (minSelect === 0) {
+    return maxSelect === null ? 'Tùy chọn' : `Tùy chọn · tối đa ${maxSelect}`;
+  }
+  if (maxSelect === minSelect) {
+    return `Bắt buộc · chọn ${minSelect}`;
+  }
+
+  return maxSelect === null
+    ? `Bắt buộc · ít nhất ${minSelect}`
+    : `Bắt buộc · chọn ${minSelect}–${maxSelect}`;
+}
+
+interface ToppingGroupProps {
+  readonly group: ModifierGroup;
+  readonly chosen: readonly string[];
+  readonly name: string;
+  readonly onChange: (chosen: readonly string[]) => void;
+}
+
+/**
+ * One question. Radios when exactly one answer is required, checkboxes
+ * otherwise - an optional single choice stays a checkbox so it can be undone.
+ */
+function ToppingGroup({ group, chosen, name, onChange }: ToppingGroupProps) {
+  const radio = group.minSelect === 1 && group.maxSelect === 1;
+  const full = group.maxSelect !== null && chosen.length >= group.maxSelect;
+
+  function toggle(optionId: string) {
+    if (radio) {
+      onChange([optionId]);
+    } else if (chosen.includes(optionId)) {
+      onChange(chosen.filter((id) => id !== optionId));
+    } else if (group.maxSelect === 1) {
+      onChange([optionId]);
+    } else if (!full) {
+      onChange([...chosen, optionId]);
+    }
+  }
+
+  return (
+    <fieldset className="pd-options">
+      <legend>
+        {group.name}
+        <small className="pd-rule">{selectionRule(group)}</small>
+      </legend>
+      {group.helpText === null ? null : <p className="pd-help">{group.helpText}</p>}
+      {group.options.map((option) => {
+        const checked = chosen.includes(option.id);
+        // At the ceiling the rest go quiet, except where picking swaps.
+        const disabled =
+          !option.isAvailable || (!radio && !checked && full && group.maxSelect !== 1);
+
+        return (
+          <label
+            key={option.id}
+            className={[
+              'pd-option',
+              checked ? 'is-selected' : '',
+              disabled ? 'is-disabled' : '',
+            ].join(' ')}
+          >
+            <input
+              type={radio ? 'radio' : 'checkbox'}
+              name={name}
+              checked={checked}
+              disabled={disabled}
+              onChange={() => toggle(option.id)}
+            />
+            <span>{option.name}</span>
+            <small>
+              {!option.isAvailable
+                ? 'Hết'
+                : option.priceDelta === 0
+                  ? 'Miễn phí'
+                  : `+ ${money(option.priceDelta)}`}
+            </small>
+          </label>
+        );
+      })}
+    </fieldset>
+  );
 }
 
 /**
@@ -39,6 +135,16 @@ export function ProductDialog({
   const closeButton = useRef<HTMLButtonElement>(null);
   const [selectedId, setSelectedId] = useState(() => card.options[0]?.id ?? '');
   const [quantity, setQuantity] = useState(1);
+  const [picks, setPicks] = useState<Readonly<Record<string, readonly string[]>>>({});
+
+  const optionIds = card.modifierGroups.flatMap((group) => picks[group.id] ?? []);
+  const toppingsPrice = card.modifierGroups
+    .flatMap((group) => group.options)
+    .filter((option) => optionIds.includes(option.id))
+    .reduce((sum, option) => sum + option.priceDelta, 0);
+  const unanswered = card.modifierGroups.find(
+    (group) => (picks[group.id] ?? []).length < group.minSelect,
+  );
 
   const selected = card.options.find((option) => option.id === selectedId);
   const basePrice = card.options.reduce<number | null>(
@@ -94,7 +200,7 @@ export function ProductDialog({
         {card.category === null ? null : <span className="pd-tag">{card.category.name}</span>}
         <h3 id={titleId}>{card.name}</h3>
         <p className="pd-price" aria-live="polite">
-          {selected === undefined ? 'Hết hàng' : money(selected.price)}
+          {selected === undefined ? 'Hết hàng' : money(selected.price + toppingsPrice)}
         </p>
         {card.description === null || card.description === '' ? null : (
           <p className="pd-description">{card.description}</p>
@@ -149,6 +255,18 @@ export function ProductDialog({
           </fieldset>
         ) : null}
 
+        {selected === undefined
+          ? null
+          : card.modifierGroups.map((group) => (
+              <ToppingGroup
+                key={group.id}
+                group={group}
+                name={`${optionName}-${group.id}`}
+                chosen={picks[group.id] ?? []}
+                onChange={(chosen) => setPicks((current) => ({ ...current, [group.id]: chosen }))}
+              />
+            ))}
+
         {selected === undefined ? null : (
           <div className="pd-buybar">
             <div className="pd-quantity">
@@ -172,22 +290,30 @@ export function ProductDialog({
                 </button>
               </div>
               <p className="pd-subtotal" aria-live="polite">
-                Tạm tính <strong>{money(selected.price * quantity)}</strong>
+                Tạm tính <strong>{money((selected.price + toppingsPrice) * quantity)}</strong>
               </p>
             </div>
+
+            {unanswered === undefined ? null : (
+              <p className="pd-missing" role="status">
+                Vui lòng chọn “{unanswered.name}” để thêm món.
+              </p>
+            )}
 
             <div className="pd-actions">
               <button
                 type="button"
                 className="pd-add"
-                onClick={() => onAddToCart(selected.id, quantity)}
+                disabled={unanswered !== undefined}
+                onClick={() => onAddToCart(selected.id, quantity, optionIds)}
               >
                 <IconCart size={19} /> Thêm vào giỏ
               </button>
               <button
                 type="button"
                 className="pd-buy"
-                onClick={() => onBuyNow(selected.id, quantity)}
+                disabled={unanswered !== undefined}
+                onClick={() => onBuyNow(selected.id, quantity, optionIds)}
               >
                 <IconBolt size={19} /> Mua ngay
               </button>

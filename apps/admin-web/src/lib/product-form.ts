@@ -69,6 +69,8 @@ export interface ProductFormValues {
 export type ProductDraft = Omit<MenuProduct, 'id' | 'productId' | 'variantName' | 'isAvailable'> & {
   /** Undefined leaves the stored cost alone; null records "not known". */
   readonly costPrice?: number | null;
+  /** Undefined leaves the dish's topping groups as they are. */
+  readonly modifierGroupIds?: readonly string[];
 };
 
 export type ProductFieldErrors = Partial<Record<keyof ProductFormValues, string>>;

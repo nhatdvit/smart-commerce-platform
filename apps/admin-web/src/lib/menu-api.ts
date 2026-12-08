@@ -233,6 +233,7 @@ interface ApiProduct {
     readonly cost_price?: Money | null;
     readonly status: string;
   }[];
+  readonly modifier_group_ids?: readonly string[];
 }
 
 interface Page<T> {
@@ -258,6 +259,8 @@ export interface MenuProductDraft {
    * it back to "not recorded" - which is not the same as zero.
    */
   readonly costPrice?: number | null;
+  /** Topping groups the dish asks, in order. Undefined leaves them alone. */
+  readonly modifierGroupIds?: readonly string[];
 }
 
 /** The variant field for a cost the draft has something to say about. */
@@ -331,6 +334,19 @@ export async function loadCostPrice(
   }
 
   return variant.cost_price === null ? null : toAmount(variant.cost_price);
+}
+
+/** Which topping groups a dish currently asks. Throws when it cannot be read. */
+export async function loadToppingGroupIds(
+  productId: string,
+  name: string,
+): Promise<readonly string[]> {
+  return (await loadProduct(productId, name)).modifier_group_ids ?? [];
+}
+
+/** The attachment field, only when the form has something to say about it. */
+function toppingFields(draft: MenuProductDraft): { modifier_group_ids?: readonly string[] } {
+  return draft.modifierGroupIds === undefined ? {} : { modifier_group_ids: draft.modifierGroupIds };
 }
 
 function toIcon(value: string | null): FoodIconName {
@@ -495,6 +511,7 @@ export async function createMenuProduct(
     status: 'ACTIVE',
     category_name: draft.cat,
     ...imageFields(draft),
+    ...toppingFields(draft),
     variants: [
       // One default variant: the form offers one price, so inventing sizes
       // nobody asked for would be worse than honest.
@@ -562,6 +579,7 @@ export async function updateMenuProduct(
     status: 'ACTIVE',
     category_name: draft.cat,
     ...imageFields(draft),
+    ...toppingFields(draft),
     /*
      * Every variant the product has, not just the edited one: an omitted
      * variant is archived by the server, which would take the other packaged
