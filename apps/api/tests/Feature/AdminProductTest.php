@@ -468,3 +468,102 @@ it('refuses modifier groups, which are designed but not built', function (): voi
         ]))
         ->assertStatus(422);
 });
+
+/**
+ * A product carrying everything the admin form has no field for.
+ *
+ * @return array<string, mixed>
+ */
+function detailedProduct(object $test, User $manager): array
+{
+    return $test->actingAs($manager, 'sanctum')
+        ->postJson('/api/v1/admin/products', productPayload([
+            'description' => 'Pate nhà làm, trứng ốp la',
+            'inventory_tracking' => false,
+            'attributes' => ['ingredients' => ['Pate', 'Trứng'], 'spice_level' => 2],
+            'variants' => [
+                ['name' => 'Mặc định', 'sku' => 'BM-PATE', 'base_price_amount' => '25000', 'status' => 'ACTIVE'],
+            ],
+        ]))
+        ->assertCreated()
+        ->json();
+}
+
+/**
+ * What the admin menu form sends on save: only what it has inputs for.
+ *
+ * @param  array<string, mixed>  $created
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function adminFormPayload(array $created, array $overrides = []): array
+{
+    return array_replace([
+        'name' => $created['name'],
+        'status' => 'ACTIVE',
+        'category_name' => 'Bánh mì',
+        'icon' => 'banh-mi',
+        'image_url' => null,
+        'variants' => [[
+            'id' => $created['variants'][0]['id'],
+            'name' => 'Mặc định',
+            'base_price_amount' => '27000',
+            'status' => 'ACTIVE',
+        ]],
+    ], $overrides);
+}
+
+it('keeps what a save did not mention', function (): void {
+    [, $manager] = storeWithStaff();
+    $created = detailedProduct($this, $manager);
+
+    // A price change from the menu form says nothing about the rest, so the
+    // rest must survive it.
+    $this->actingAs($manager, 'sanctum')
+        ->putJson("/api/v1/admin/products/{$created['id']}", adminFormPayload($created))
+        ->assertOk()
+        ->assertJsonPath('variants.0.base_price.amount', '27000')
+        ->assertJsonPath('description', 'Pate nhà làm, trứng ốp la')
+        ->assertJsonPath('inventory_tracking', false)
+        ->assertJsonPath('attributes.ingredients', ['Pate', 'Trứng'])
+        ->assertJsonPath('attributes.spice_level', 2)
+        ->assertJsonPath('variants.0.sku', 'BM-PATE');
+});
+
+it('keeps those fields when a product is archived', function (): void {
+    [, $manager] = storeWithStaff();
+    $created = detailedProduct($this, $manager);
+
+    $this->actingAs($manager, 'sanctum')
+        ->putJson("/api/v1/admin/products/{$created['id']}", adminFormPayload($created, ['status' => 'ARCHIVED']))
+        ->assertOk()
+        ->assertJsonPath('status', 'ARCHIVED')
+        ->assertJsonPath('description', 'Pate nhà làm, trứng ốp la')
+        ->assertJsonPath('variants.0.sku', 'BM-PATE');
+});
+
+it('still changes or clears them when the save says so', function (): void {
+    [, $manager] = storeWithStaff();
+    $created = detailedProduct($this, $manager);
+
+    $this->actingAs($manager, 'sanctum')
+        ->putJson("/api/v1/admin/products/{$created['id']}", adminFormPayload($created, [
+            'description' => null,
+            'inventory_tracking' => true,
+            // An empty object, which is how all attributes are cleared.
+            'attributes' => [],
+            'variants' => [[
+                'id' => $created['variants'][0]['id'],
+                'name' => 'Mặc định',
+                'sku' => null,
+                'base_price_amount' => '27000',
+                'status' => 'ACTIVE',
+            ]],
+        ]))
+        ->assertOk()
+        ->assertJsonPath('description', null)
+        ->assertJsonPath('inventory_tracking', true)
+        ->assertJsonPath('attributes.ingredients', [])
+        ->assertJsonPath('attributes.spice_level', null)
+        ->assertJsonPath('variants.0.sku', null);
+});

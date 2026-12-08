@@ -27,5 +27,7 @@ final readonly class VariantInput
          * nothing to say about cost and must not erase it.
          */
         public bool $keepCostPrice = false,
+        /** The same for the SKU: true keeps the stored one. */
+        public bool $keepSku = false,
     ) {}
 }

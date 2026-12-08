@@ -35,17 +35,20 @@ final readonly class ProductDraftFactory
 
     /**
      * @param  string|null  $productId  the product being edited, or null when creating
-     * @param  Product|null  $existing  the stored product, whose costs an edit
+     * @param  Product|null  $existing  the stored product, whose fields an edit
      *                                  that does not mention them must keep
      */
     public function build(string $storeId, ?string $productId, ProductInput $input, ?Product $existing = null): Product
     {
         /** @var array<string, Money|null> $storedCosts */
         $storedCosts = [];
+        /** @var array<string, string|null> $storedSkus */
+        $storedSkus = [];
 
         foreach ($existing->variants ?? [] as $variant) {
             if ($variant->id !== null) {
                 $storedCosts[$variant->id] = $variant->costPrice;
+                $storedSkus[$variant->id] = $variant->sku;
             }
         }
 
@@ -65,16 +68,16 @@ final readonly class ProductDraftFactory
             $this->resolveCategoryId($storeId, $input),
             $name,
             $this->resolveSlug($storeId, $productId, $name, $input->slug),
-            $input->description,
+            $input->keepDescription ? $existing?->description : $input->description,
             $input->status,
-            $input->inventoryTracking,
+            $input->inventoryTracking ?? $existing->inventoryTracking ?? true,
             $input->imageUrl,
             $input->icon,
-            $input->attributes ?? ProductAttributes::empty(),
+            $input->attributes ?? $existing->attributes ?? ProductAttributes::empty(),
             array_map(
                 static fn (VariantInput $variant): ProductVariant => ProductVariant::create(
                     $variant->id,
-                    $variant->sku,
+                    $variant->keepSku ? ($storedSkus[$variant->id ?? ''] ?? null) : $variant->sku,
                     $variant->name,
                     $variant->basePrice,
                     $variant->status,
