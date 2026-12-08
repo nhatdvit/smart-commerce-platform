@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Catalog\Infrastructure\Persistence\Model\Product;
+use App\Modules\Catalog\Infrastructure\Persistence\Model\ProductVariant;
 use App\Modules\Store\Infrastructure\Persistence\Model\Store;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\UploadedFile;
@@ -230,4 +231,86 @@ it('keeps each store photos under its own path', function (): void {
 
     $this->get("/api/v1/media/products/{$otherStore->id}/{$fileName}")->assertNotFound();
     $this->get("/api/v1/media/products/{$storeA->id}/{$fileName}")->assertOk();
+});
+
+/**
+ * A product whose photo did not come from the upload endpoint, as the demo
+ * seeder writes it, and the payload the admin form sends back for it.
+ *
+ * @return array{0: Product, 1: array<string, mixed>}
+ */
+function productWithSeededPhoto(string $storeId, string $imageUrl = '/assets/food-1.jpg'): array
+{
+    $product = Product::factory()->inStore($storeId)->create(['icon' => null, 'image_url' => $imageUrl]);
+    $variant = ProductVariant::factory()->forProduct($product->id, $storeId)->create();
+
+    return [$product, [
+        'name' => $product->name,
+        'status' => 'ACTIVE',
+        'category_name' => 'Bánh mì',
+        'icon' => null,
+        'image_url' => $imageUrl,
+        'variants' => [[
+            'id' => $variant->id,
+            'name' => $variant->name,
+            'base_price_amount' => '27000',
+            'status' => 'ACTIVE',
+        ]],
+    ]];
+}
+
+it('saves a product that keeps the photo it already has, however it got there', function (): void {
+    [$store, $manager] = storeWithStaff();
+    [$product, $payload] = productWithSeededPhoto($store->id);
+
+    // The form echoes the stored URL back unchanged; refusing it made every
+    // seeded dish impossible to edit.
+    $this->actingAs($manager, 'sanctum')
+        ->putJson("/api/v1/admin/products/{$product->id}", $payload)
+        ->assertOk()
+        ->assertJsonPath('image_url', '/assets/food-1.jpg')
+        ->assertJsonPath('variants.0.base_price.amount', '27000');
+});
+
+it('archives a product with a seeded photo', function (): void {
+    [$store, $manager] = storeWithStaff();
+    [$product, $payload] = productWithSeededPhoto($store->id);
+
+    $this->actingAs($manager, 'sanctum')
+        ->putJson("/api/v1/admin/products/{$product->id}", array_replace($payload, ['status' => 'ARCHIVED']))
+        ->assertOk()
+        ->assertJsonPath('status', 'ARCHIVED');
+});
+
+it('lets only the stored URL through, not any URL of the same shape', function (): void {
+    [$store, $manager] = storeWithStaff();
+    [$product, $payload] = productWithSeededPhoto($store->id);
+
+    foreach (['/assets/food-2.jpg', 'https://evil.test/tracker.png', '/assets/food-1.jpg?u=1'] as $candidate) {
+        $this->actingAs($manager, 'sanctum')
+            ->putJson("/api/v1/admin/products/{$product->id}", array_replace($payload, ['image_url' => $candidate]))
+            ->assertStatus(422);
+    }
+
+    expect($product->refresh()->image_url)->toBe('/assets/food-1.jpg');
+
+    // A new product has no stored URL, so nothing passes unissued.
+    $this->actingAs($manager, 'sanctum')
+        ->postJson('/api/v1/admin/products', productPayload(['icon' => null, 'image_url' => '/assets/food-1.jpg']))
+        ->assertStatus(422);
+});
+
+it('does not let one store borrow the stored URL of another', function (): void {
+    [$storeA] = storeWithStaff();
+    [$theirs, $payload] = productWithSeededPhoto($storeA->id);
+
+    [, $managerB] = storeWithStaff();
+
+    // The lookup is store-scoped, so another store's product has no stored
+    // URL here and the usual rule applies.
+    $this->actingAs($managerB, 'sanctum')
+        ->putJson("/api/v1/admin/products/{$theirs->id}", $payload)
+        ->assertStatus(422);
+
+    expect($theirs->refresh()->variants()->sole()->base_price_amount)->not->toBe(27_000);
 });

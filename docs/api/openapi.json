@@ -7186,7 +7186,7 @@
                             "string",
                             "null"
                         ],
-                        "description": "A photo from the upload endpoint, echoed back unchanged. Checked\nagainst the shape this API issues so a product cannot be made to\npoint at someone else's host, which would turn a menu into a\nbeacon for whoever owns it.",
+                        "description": "A photo from the upload endpoint, echoed back unchanged. A new\nvalue must have the shape this API issues; the URL the product\nalready has is accepted as it is.",
                         "pattern": "#^/api/v1/media/products/[0-9a-f-]{36}/[0-9a-f-]{36}\\.(jpg|png|webp)$#",
                         "maxLength": 500
                     },
