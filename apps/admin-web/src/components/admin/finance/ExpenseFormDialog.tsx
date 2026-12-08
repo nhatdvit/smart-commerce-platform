@@ -180,6 +180,7 @@ export function ExpenseFormDialog({
         onClick={(event) => event.stopPropagation()}
       >
         <form
+          className="modal-form"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -188,100 +189,104 @@ export function ExpenseFormDialog({
         >
           <h2 id={titleId}>{editing === null ? 'Thêm khoản chi' : 'Sửa khoản chi'}</h2>
 
-          <Field label="Nội dung" error={errors.description}>
-            <input
-              autoFocus
-              maxLength={200}
-              placeholder="VD: Tiền thuê mặt bằng tháng 12"
-              value={values.description}
-              onChange={(event) => set('description', event.target.value)}
-            />
-          </Field>
-
-          <div className="form-row">
-            <Field label="Số tiền (VND)" error={errors.total_amount}>
+          {/* The fields scroll, the title and the buttons stay put, so the
+              save button is reachable on a phone. */}
+          <div className="modal-body">
+            <Field label="Nội dung" error={errors.description}>
               <input
-                inputMode="numeric"
-                placeholder="5000000"
-                value={values.amount}
-                onChange={(event) => set('amount', event.target.value)}
+                autoFocus
+                maxLength={200}
+                placeholder="VD: Tiền thuê mặt bằng tháng 12"
+                value={values.description}
+                onChange={(event) => set('description', event.target.value)}
               />
             </Field>
-            <Field label="Ngày chi" error={errors.incurred_on}>
-              <input
-                type="date"
-                value={values.incurredOn}
-                onChange={(event) => set('incurredOn', event.target.value)}
-              />
-            </Field>
-          </div>
 
-          <Field label="Nhóm chi phí" error={errors.category_id}>
-            <select
-              value={values.categoryId}
-              onChange={(event) => set('categoryId', event.target.value)}
-            >
-              <option value="">Chưa phân nhóm</option>
-              {choices.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-              <option value={NEW_CATEGORY}>+ Tạo nhóm mới…</option>
-            </select>
-          </Field>
-
-          {values.categoryId !== NEW_CATEGORY ? null : (
-            <Field label="Tên nhóm mới" error={errors.name}>
-              <input
-                maxLength={120}
-                value={values.categoryName}
-                onChange={(event) => set('categoryName', event.target.value)}
-              />
-            </Field>
-          )}
-
-          <label className="expense-check">
-            <input
-              type="checkbox"
-              checked={values.spread}
-              onChange={(event) => toggleSpread(event.target.checked)}
-            />
-            Chia đều cho nhiều ngày (tiền thuê, lương tháng…)
-          </label>
-
-          {!values.spread ? null : (
             <div className="form-row">
-              <Field label="Từ ngày" error={errors.period_start}>
+              <Field label="Số tiền (VND)" error={errors.total_amount}>
                 <input
-                  type="date"
-                  value={values.periodStart}
-                  onChange={(event) => set('periodStart', event.target.value)}
+                  inputMode="numeric"
+                  placeholder="5000000"
+                  value={values.amount}
+                  onChange={(event) => set('amount', event.target.value)}
                 />
               </Field>
-              <Field label="Đến ngày" error={errors.period_end}>
+              <Field label="Ngày chi" error={errors.incurred_on}>
                 <input
                   type="date"
-                  value={values.periodEnd}
-                  onChange={(event) => set('periodEnd', event.target.value)}
+                  value={values.incurredOn}
+                  onChange={(event) => set('incurredOn', event.target.value)}
                 />
               </Field>
             </div>
-          )}
 
-          <Field label="Ghi chú" error={errors.note}>
-            <input
-              maxLength={1000}
-              value={values.note}
-              onChange={(event) => set('note', event.target.value)}
-            />
-          </Field>
+            <Field label="Nhóm chi phí" error={errors.category_id}>
+              <select
+                value={values.categoryId}
+                onChange={(event) => set('categoryId', event.target.value)}
+              >
+                <option value="">Chưa phân nhóm</option>
+                {choices.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+                <option value={NEW_CATEGORY}>+ Tạo nhóm mới…</option>
+              </select>
+            </Field>
 
-          {failure === '' ? null : (
-            <p className="field-error" role="alert">
-              {failure}
-            </p>
-          )}
+            {values.categoryId !== NEW_CATEGORY ? null : (
+              <Field label="Tên nhóm mới" error={errors.name}>
+                <input
+                  maxLength={120}
+                  value={values.categoryName}
+                  onChange={(event) => set('categoryName', event.target.value)}
+                />
+              </Field>
+            )}
+
+            <label className="expense-check">
+              <input
+                type="checkbox"
+                checked={values.spread}
+                onChange={(event) => toggleSpread(event.target.checked)}
+              />
+              Chia đều cho nhiều ngày (tiền thuê, lương tháng…)
+            </label>
+
+            {!values.spread ? null : (
+              <div className="form-row">
+                <Field label="Từ ngày" error={errors.period_start}>
+                  <input
+                    type="date"
+                    value={values.periodStart}
+                    onChange={(event) => set('periodStart', event.target.value)}
+                  />
+                </Field>
+                <Field label="Đến ngày" error={errors.period_end}>
+                  <input
+                    type="date"
+                    value={values.periodEnd}
+                    onChange={(event) => set('periodEnd', event.target.value)}
+                  />
+                </Field>
+              </div>
+            )}
+
+            <Field label="Ghi chú" error={errors.note}>
+              <input
+                maxLength={1000}
+                value={values.note}
+                onChange={(event) => set('note', event.target.value)}
+              />
+            </Field>
+
+            {failure === '' ? null : (
+              <p className="field-error" role="alert">
+                {failure}
+              </p>
+            )}
+          </div>
 
           <div className="modal-actions">
             <button type="button" className="btn" onClick={onCancel}>
