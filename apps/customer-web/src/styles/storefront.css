@@ -353,13 +353,6 @@ select:focus-visible {
   letter-spacing: -0.7px;
   margin: 0;
 }
-.see-all {
-  background: none;
-  border: 0;
-  color: #0451d5;
-  font-weight: 800;
-  white-space: nowrap;
-}
 /* How many dishes this block holds - the count the "see all" link used to sit
    in, now that each block already shows all of its own kind. */
 .section-count {
@@ -367,40 +360,6 @@ select:focus-visible {
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
-}
-/* "Đặt trước 2 ngày · nhận từ 09/12" on a card. Blue, because it is a fact
-   about when the food comes rather than a warning about it. */
-.product-lead {
-  display: block;
-  margin-bottom: 2px;
-  color: #27418f;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.35;
-}
-.product-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
-}
-.product {
-  background: white;
-  border: 1px solid #e6eaf0;
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 2px 4px #182c4511;
-  min-width: 0;
-}
-.product-photo {
-  position: relative;
-  height: 124px;
-  background: #f7f4e9;
-  overflow: hidden;
-}
-.product-photo img {
-  height: 100%;
-  width: 100%;
-  object-fit: cover;
 }
 .heart {
   position: absolute;
@@ -417,36 +376,6 @@ select:focus-visible {
 }
 .heart.liked {
   background: #ffe1de;
-}
-.product-content {
-  padding: 9px 10px 10px;
-}
-.product-name {
-  font-size: 13px;
-  font-weight: 800;
-  min-height: 37px;
-  line-height: 1.3;
-  overflow-wrap: break-word;
-}
-.product-sub {
-  color: var(--muted);
-  font-size: 10px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.product-bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 3px;
-  margin-top: 6px;
-}
-.product-price {
-  color: var(--red);
-  font-weight: 850;
-  font-size: 14px;
-  white-space: nowrap;
 }
 .add {
   width: 29px;
@@ -1253,12 +1182,6 @@ footer {
     gap: 15px;
     padding: 16px;
   }
-  .product-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .product-photo {
-    height: 150px;
-  }
   .categories {
     grid-template-columns: repeat(4, 1fr);
   }
@@ -1291,12 +1214,6 @@ footer {
   }
   .hero-features {
     gap: 9px;
-  }
-  .product-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .product-photo {
-    height: 160px;
   }
   .section-heading h2 {
     font-size: 20px;
@@ -1386,27 +1303,8 @@ footer {
   .category b {
     font-size: 11px;
   }
-  .product-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .product-photo {
-    height: clamp(100px, 28vw, 170px);
-  }
-  .product-content {
-    padding: 8px;
-  }
-  .product-name {
-    font-size: 12px;
-  }
-  .product-price {
-    font-size: 12px;
-  }
   .section-heading h2 {
     font-size: 18px;
-  }
-  .see-all {
-    font-size: 11px;
   }
   .why {
     padding: 10px;
@@ -1464,9 +1362,6 @@ footer {
   }
   .section-heading h2 {
     font-size: 16px;
-  }
-  .product-price {
-    font-size: 11px;
   }
   .add {
     width: 26px;
@@ -1712,35 +1607,6 @@ body {
 .category.active {
   background: #ffda53;
 }
-.product-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
-.product-photo {
-  height: auto;
-  aspect-ratio: 1.55;
-}
-.product {
-  border-radius: 14px;
-  box-shadow: 0 3px 9px rgba(20, 36, 58, 0.05);
-  transition: transform 0.15s;
-}
-.product:hover {
-  transform: translateY(-3px);
-}
-.product-content {
-  padding: 12px;
-}
-.product-name {
-  min-height: 34px;
-  font-size: 14px;
-}
-.product-sub {
-  font-size: 11px;
-}
-.product-price {
-  font-size: 15px;
-}
 .add {
   width: 34px;
   height: 34px;
@@ -1748,10 +1614,6 @@ body {
 }
 .section-heading h2 {
   font-size: 23px;
-}
-.see-all {
-  color: var(--navy);
-  font-size: 12px;
 }
 .product-section {
   margin-bottom: 30px;
@@ -1849,9 +1711,6 @@ body {
   .page {
     grid-template-columns: minmax(0, 1fr) 280px;
   }
-  .product-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   .hero-copy {
     width: 53%;
   }
@@ -1860,9 +1719,6 @@ body {
   }
 }
 @media (max-width: 900px) {
-  .product-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .hero-copy {
     padding: 24px;
   }
@@ -1930,15 +1786,6 @@ body {
     min-width: 80px;
     min-height: 70px;
   }
-  .product-grid {
-    gap: 12px;
-  }
-  .product-name {
-    font-size: 13px;
-  }
-  .product-price {
-    font-size: 13px;
-  }
   .section-heading h2 {
     font-size: 19px;
   }
@@ -1956,9 +1803,6 @@ body {
   }
   .mobile-bar {
     height: 65px;
-  }
-  .product-content {
-    padding: 10px;
   }
 }
 
@@ -2000,16 +1844,6 @@ body {
     height: 54px;
   }
 }
-
-/* The full-bleed band must bleed by the page padding exactly: any more and the
-   whole page scrolls sideways. Two classes, to outrank the later breakpoints. */
-@media (max-width: 760px) {
-  .page .product-section--editorial {
-    margin-inline: -12px;
-    padding-inline: 12px;
-  }
-}
-
 /* Equal slots on a phone, equal however long a customer's name is. */
 @media (max-width: 760px) {
   .mobile-bar button {
@@ -2104,36 +1938,10 @@ body {
   --sp-10: 64px;
 }
 
-/* A price is information, not a warning - red stays for an actual discount
-   or an error state, never the default (signs.md: "ưu tiên giá bán bằng
-   màu navy... chỉ dùng đỏ khi cần thể hiện giảm giá hoặc cảnh báo"). */
-.product-price {
-  color: var(--navy);
-  font-weight: 700;
-}
-
 /* One photo, not a carousel: these pointed at slides that never existed. */
 .hero-nav,
 .hero-dots {
   display: none;
-}
-
-/*
- * The specialty collection reads as its own moment, not four more tiles in
- * the everyday grid: a warm surface and an intro line set it apart, same
- * product-card markup underneath so nothing about ordering changes.
- */
-.product-section--editorial {
-  background: var(--cream);
-  border-radius: var(--sp-5);
-  padding: var(--sp-6);
-  margin-inline: calc(var(--sp-6) * -1);
-}
-.product-section-intro {
-  margin: calc(var(--sp-2) * -1) 0 var(--sp-5);
-  color: var(--muted-strong);
-  font-size: 14px;
-  max-width: 52ch;
 }
 
 /*
@@ -2273,10 +2081,6 @@ body {
     grid-template-columns: 1fr;
     grid-auto-flow: row;
     gap: var(--sp-6);
-  }
-  .product-section--editorial {
-    margin-inline: calc(var(--sp-4) * -1);
-    padding: var(--sp-5) var(--sp-4);
   }
   /* Clears the fixed .mobile-bar (65-72px), same reasoning the old single-line
      footer already had at `padding-bottom: 75px` before this pass. */
@@ -3258,16 +3062,6 @@ body {
   min-height: 240px;
 }
 
-/* Tapping a dish's photo opens it whole. */
-.photo-open {
-  display: block;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: zoom-in;
-}
 .photo-open:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: -3px;
@@ -4014,6 +3808,10 @@ body {
   margin-top: auto;
   padding-top: 2px;
 }
+/* Navy, carried over from the `.product-price` rule this replaces: a price is
+   information, not a warning - red stays for an actual discount or an error
+   state, never the default (signs.md: "ưu tiên giá bán bằng màu navy... chỉ
+   dùng đỏ khi cần thể hiện giảm giá hoặc cảnh báo"). */
 .dish-price {
   color: var(--navy);
   font-weight: 800;
