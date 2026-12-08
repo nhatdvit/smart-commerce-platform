@@ -862,14 +862,58 @@ main {
 .modal-backdrop.open {
   display: flex;
 }
+/*
+ * A dialog never grows past the screen it is on. `100%` is the backdrop's
+ * content box - the fixed viewport less its 16px padding - so it follows a
+ * phone's shrinking visible area, which a `vh` figure does not. Whatever is
+ * taller than that scrolls inside `.modal-body`, with the title and the
+ * action buttons staying put: a save button below the fold is a save button
+ * nobody can press.
+ */
 .modal {
   width: min(460px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: #fff;
   border-radius: 18px;
   padding: 25px;
   box-shadow: 0 30px 80px #101d3340;
 }
+/* The <form> stands between the dialog and its parts, so it has to pass the
+   height limit through rather than size itself to its content. */
+.modal-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.modal-body {
+  overflow-y: auto;
+  /* A flick that reaches the end of the fields must not scroll the page
+     behind the dialog. */
+  overscroll-behavior: contain;
+  /* Room for the focus ring on the inputs, taken back off the dialog's own
+     padding so nothing shifts. */
+  padding: 0 3px;
+  margin: 0 -3px;
+}
+/* The heading already carries the gap; the first field's own top margin would
+   sit on top of it now that the body is a scroll container of its own. */
+.modal-body > :first-child {
+  margin-top: 0;
+}
+.modal-body > :last-child {
+  margin-bottom: 0;
+}
+/* A floating list would be clipped by the scrolling body, so inside a dialog
+   it opens in the flow and the body scrolls to it. */
+.modal-body .bank-picker-panel {
+  position: static;
+  margin-top: 6px;
+}
 .modal h2 {
+  flex: none;
   font-size: 18px;
   margin: 0 0 12px;
 }
@@ -914,6 +958,7 @@ main {
   line-height: 1.5;
 }
 .modal-actions {
+  flex: none;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -2017,12 +2062,15 @@ main {
 .order-detail-modal {
   width: min(1080px, 100%);
   padding: 0;
-  max-height: min(92vh, 850px);
+  /* `100%` keeps it inside the backdrop on a phone, where 92vh is measured
+     against the viewport with the browser bars hidden and overshoots. */
+  max-height: min(92vh, 850px, 100%);
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 .order-detail-modal .modal-head {
+  flex-shrink: 0;
   padding: 24px 28px 18px;
   border-bottom: 1px solid var(--line);
   display: flex;
@@ -2036,6 +2084,8 @@ main {
 }
 .order-detail-modal .modal-content {
   padding: 24px 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .order-detail-layout {
   display: grid;
@@ -2043,6 +2093,7 @@ main {
   gap: 26px;
   padding: 24px 28px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .order-detail-main {
   min-width: 0;
@@ -2578,17 +2629,12 @@ main {
 }
 
 /* ------------------------------------------------------- Long form dialog --
- * A dialog with more than a handful of fields is taller than a laptop
- * viewport, and the modal itself does not scroll — so the fields scroll and
- * the action buttons stay put. Without this the save button sits below the
- * fold and cannot be pressed at all.
+ * A dialog with more than a handful of fields is taller than a phone, and
+ * used to be unreachable below the fold: `.form-scroll` capped one such form
+ * at 58vh by hand. Every dialog now gets that for free from `.modal` and
+ * `.modal-body` (see the modal section above), so there is nothing to add
+ * per form.
  */
-.form-scroll {
-  max-height: 58vh;
-  overflow-y: auto;
-  /* Room for the focus ring on the right-hand inputs. */
-  padding-right: 2px;
-}
 
 /* ------------------------------------------------------------ Bank picker --
  * A searchable combobox standing in for a native <select>, because no browser
@@ -2748,6 +2794,7 @@ main {
   gap: 26px;
   padding: 24px 28px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .payment-info-col {
   min-width: 0;

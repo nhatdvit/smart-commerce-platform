@@ -85,7 +85,12 @@ function ModalFrame({ title, children, actions, onSubmit }: ModalFrameProps) {
 
   const body = (
     <>
-      {children}
+      {/*
+       * The fields scroll, the title and the buttons do not: a dialog with
+       * more than a handful of fields is taller than a phone, and a save
+       * button below the fold is a save button nobody can press.
+       */}
+      <div className="modal-body">{children}</div>
       <div className="modal-actions">
         <button type="button" className="btn" onClick={closeModal}>
           Đóng
@@ -104,6 +109,7 @@ function ModalFrame({ title, children, actions, onSubmit }: ModalFrameProps) {
         // noValidate: the browser's own bubbles would pre-empt the inline
         // messages, and cannot express the cross-field rule stock <= capacity.
         <form
+          className="modal-form"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -1205,181 +1211,174 @@ function CouponFormModal({ couponId }: { readonly couponId?: string }) {
         </button>
       }
     >
-      {/*
-       * The fields scroll, the buttons do not: this form is taller than a
-       * laptop viewport, and a save button below the fold is a save button
-       * nobody can press.
-       */}
-      <div className="form-scroll">
-        <Field
-          label="Mã ưu đãi"
-          error={errors.code}
-          hint={
-            couponId === undefined
-              ? 'Chữ in hoa, số, gạch ngang hoặc gạch dưới. Khách sẽ đọc mã này.'
-              : 'Mã đã phát ra ngoài nên không đổi được. Muốn đổi thì lưu trữ mã này và tạo mã mới.'
+      <Field
+        label="Mã ưu đãi"
+        error={errors.code}
+        hint={
+          couponId === undefined
+            ? 'Chữ in hoa, số, gạch ngang hoặc gạch dưới. Khách sẽ đọc mã này.'
+            : 'Mã đã phát ra ngoài nên không đổi được. Muốn đổi thì lưu trữ mã này và tạo mã mới.'
+        }
+      >
+        <input
+          autoFocus={couponId === undefined}
+          readOnly={couponId !== undefined}
+          maxLength={MAX_COUPON_CODE_LENGTH}
+          placeholder="VD: SANGMOI"
+          aria-invalid={errors.code !== undefined}
+          value={values.code}
+          onChange={(event) => set('code', event.target.value.toUpperCase())}
+        />
+      </Field>
+
+      <Field label="Mô tả ngắn" error={errors.description}>
+        <input
+          maxLength={MAX_COUPON_DESCRIPTION_LENGTH}
+          placeholder="VD: Giảm 10% cho đơn sáng"
+          value={values.description}
+          onChange={(event) => set('description', event.target.value)}
+        />
+      </Field>
+
+      <Field label="Kiểu giảm">
+        <select
+          value={values.discountType}
+          onChange={(event) =>
+            set(
+              'discountType',
+              // Narrowed through the known list rather than cast.
+              DISCOUNT_TYPES.find((type) => type === event.target.value) ?? values.discountType,
+            )
           }
         >
+          {DISCOUNT_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {DISCOUNT_TYPE_LABELS[type]}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      <div className="form-row">
+        <Field
+          label={isPercentage ? 'Phần trăm giảm (%)' : 'Số tiền giảm (VND)'}
+          error={errors.discountValue}
+        >
           <input
-            autoFocus={couponId === undefined}
-            readOnly={couponId !== undefined}
-            maxLength={MAX_COUPON_CODE_LENGTH}
-            placeholder="VD: SANGMOI"
-            aria-invalid={errors.code !== undefined}
-            value={values.code}
-            onChange={(event) => set('code', event.target.value.toUpperCase())}
+            type="number"
+            min={1}
+            max={isPercentage ? 100 : undefined}
+            placeholder={isPercentage ? '10' : '5000'}
+            aria-invalid={errors.discountValue !== undefined}
+            value={values.discountValue}
+            onChange={(event) => set('discountValue', event.target.value)}
           />
         </Field>
-
-        <Field label="Mô tả ngắn" error={errors.description}>
-          <input
-            maxLength={MAX_COUPON_DESCRIPTION_LENGTH}
-            placeholder="VD: Giảm 10% cho đơn sáng"
-            value={values.description}
-            onChange={(event) => set('description', event.target.value)}
-          />
-        </Field>
-
-        <Field label="Kiểu giảm">
-          <select
-            value={values.discountType}
-            onChange={(event) =>
-              set(
-                'discountType',
-                // Narrowed through the known list rather than cast.
-                DISCOUNT_TYPES.find((type) => type === event.target.value) ?? values.discountType,
-              )
-            }
-          >
-            {DISCOUNT_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {DISCOUNT_TYPE_LABELS[type]}
-              </option>
-            ))}
-          </select>
-        </Field>
-
-        <div className="form-row">
+        {isPercentage ? (
           <Field
-            label={isPercentage ? 'Phần trăm giảm (%)' : 'Số tiền giảm (VND)'}
-            error={errors.discountValue}
+            label="Giảm tối đa (VND)"
+            error={errors.maxDiscount}
+            hint="Để trống là không giới hạn."
           >
             <input
               type="number"
               min={1}
-              max={isPercentage ? 100 : undefined}
-              placeholder={isPercentage ? '10' : '5000'}
-              aria-invalid={errors.discountValue !== undefined}
-              value={values.discountValue}
-              onChange={(event) => set('discountValue', event.target.value)}
+              placeholder="20000"
+              aria-invalid={errors.maxDiscount !== undefined}
+              value={values.maxDiscount}
+              onChange={(event) => set('maxDiscount', event.target.value)}
             />
           </Field>
-          {isPercentage ? (
-            <Field
-              label="Giảm tối đa (VND)"
-              error={errors.maxDiscount}
-              hint="Để trống là không giới hạn."
-            >
-              <input
-                type="number"
-                min={1}
-                placeholder="20000"
-                aria-invalid={errors.maxDiscount !== undefined}
-                value={values.maxDiscount}
-                onChange={(event) => set('maxDiscount', event.target.value)}
-              />
-            </Field>
-          ) : null}
-        </div>
-
-        <div className="form-row">
-          <Field
-            label="Đơn tối thiểu (VND)"
-            error={errors.minOrder}
-            hint="Để trống là không yêu cầu."
-          >
-            <input
-              type="number"
-              min={0}
-              placeholder="50000"
-              aria-invalid={errors.minOrder !== undefined}
-              value={values.minOrder}
-              onChange={(event) => set('minOrder', event.target.value)}
-            />
-          </Field>
-          <Field label="Giới hạn lượt" error={errors.usageLimit} hint="Để trống là không giới hạn.">
-            <input
-              type="number"
-              min={1}
-              placeholder="100"
-              aria-invalid={errors.usageLimit !== undefined}
-              value={values.usageLimit}
-              onChange={(event) => set('usageLimit', event.target.value)}
-            />
-          </Field>
-        </div>
-
-        <div className="form-row">
-          <Field label="Bắt đầu" error={errors.startsOn} hint="Để trống là chạy ngay.">
-            <input
-              type="date"
-              value={values.startsOn}
-              onChange={(event) => set('startsOn', event.target.value)}
-            />
-          </Field>
-          <Field label="Kết thúc" error={errors.endsOn} hint="Ngày cuối cùng còn dùng được.">
-            <input
-              type="date"
-              value={values.endsOn}
-              onChange={(event) => set('endsOn', event.target.value)}
-            />
-          </Field>
-        </div>
-
-        <Field label="Trạng thái">
-          <select
-            value={values.status}
-            onChange={(event) =>
-              set(
-                'status',
-                COUPON_STATUSES.find((status) => status === event.target.value) ?? values.status,
-              )
-            }
-          >
-            {COUPON_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {COUPON_STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
-        </Field>
-
-        {/*
-         * Who may see the code, which is a different question from whether it
-         * works. Off by default: a code meant for one customer, one flyer or
-         * one partner must never reach the storefront by forgetting a field.
-         */}
-        <label className="form-field form-field-checkbox">
-          <input
-            type="checkbox"
-            checked={values.isPublic}
-            onChange={(event) => set('isPublic', event.target.checked)}
-          />
-          <span>Hiện trong mục &quot;Ưu đãi&quot; của khách (ai cũng dùng được mã này)</span>
-        </label>
-        <em className="field-hint">
-          {values.isPublic
-            ? 'Khách mở mục Ưu đãi sẽ thấy và lấy được mã. Mã chỉ hiện khi đang chạy: tạm dừng, hết hạn hay hết lượt là tự ẩn.'
-            : 'Mã riêng: chỉ ai được bạn đưa mã mới nhập được. Không xuất hiện ở đâu trên trang khách.'}
-        </em>
-
-        {editing === undefined ? null : (
-          <p className="notice">
-            Đã dùng {describeUsage(editing)}. Số lượt là ghi nhận của hệ thống, không sửa tay được -
-            và sẽ chỉ tăng khi khách đặt hàng kèm mã, tức là khi có luồng thanh toán của khách.
-          </p>
-        )}
+        ) : null}
       </div>
+
+      <div className="form-row">
+        <Field
+          label="Đơn tối thiểu (VND)"
+          error={errors.minOrder}
+          hint="Để trống là không yêu cầu."
+        >
+          <input
+            type="number"
+            min={0}
+            placeholder="50000"
+            aria-invalid={errors.minOrder !== undefined}
+            value={values.minOrder}
+            onChange={(event) => set('minOrder', event.target.value)}
+          />
+        </Field>
+        <Field label="Giới hạn lượt" error={errors.usageLimit} hint="Để trống là không giới hạn.">
+          <input
+            type="number"
+            min={1}
+            placeholder="100"
+            aria-invalid={errors.usageLimit !== undefined}
+            value={values.usageLimit}
+            onChange={(event) => set('usageLimit', event.target.value)}
+          />
+        </Field>
+      </div>
+
+      <div className="form-row">
+        <Field label="Bắt đầu" error={errors.startsOn} hint="Để trống là chạy ngay.">
+          <input
+            type="date"
+            value={values.startsOn}
+            onChange={(event) => set('startsOn', event.target.value)}
+          />
+        </Field>
+        <Field label="Kết thúc" error={errors.endsOn} hint="Ngày cuối cùng còn dùng được.">
+          <input
+            type="date"
+            value={values.endsOn}
+            onChange={(event) => set('endsOn', event.target.value)}
+          />
+        </Field>
+      </div>
+
+      <Field label="Trạng thái">
+        <select
+          value={values.status}
+          onChange={(event) =>
+            set(
+              'status',
+              COUPON_STATUSES.find((status) => status === event.target.value) ?? values.status,
+            )
+          }
+        >
+          {COUPON_STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {COUPON_STATUS_LABELS[status]}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      {/*
+       * Who may see the code, which is a different question from whether it
+       * works. Off by default: a code meant for one customer, one flyer or
+       * one partner must never reach the storefront by forgetting a field.
+       */}
+      <label className="form-field form-field-checkbox">
+        <input
+          type="checkbox"
+          checked={values.isPublic}
+          onChange={(event) => set('isPublic', event.target.checked)}
+        />
+        <span>Hiện trong mục &quot;Ưu đãi&quot; của khách (ai cũng dùng được mã này)</span>
+      </label>
+      <em className="field-hint">
+        {values.isPublic
+          ? 'Khách mở mục Ưu đãi sẽ thấy và lấy được mã. Mã chỉ hiện khi đang chạy: tạm dừng, hết hạn hay hết lượt là tự ẩn.'
+          : 'Mã riêng: chỉ ai được bạn đưa mã mới nhập được. Không xuất hiện ở đâu trên trang khách.'}
+      </em>
+
+      {editing === undefined ? null : (
+        <p className="notice">
+          Đã dùng {describeUsage(editing)}. Số lượt là ghi nhận của hệ thống, không sửa tay được -
+          và sẽ chỉ tăng khi khách đặt hàng kèm mã, tức là khi có luồng thanh toán của khách.
+        </p>
+      )}
     </ModalFrame>
   );
 }

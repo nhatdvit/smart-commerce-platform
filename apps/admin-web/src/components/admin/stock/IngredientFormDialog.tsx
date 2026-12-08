@@ -143,6 +143,7 @@ export function IngredientFormDialog({
         onClick={(event) => event.stopPropagation()}
       >
         <form
+          className="modal-form"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -151,85 +152,89 @@ export function IngredientFormDialog({
         >
           <h2 id={titleId}>{editing === null ? 'Thêm nguyên liệu' : 'Sửa nguyên liệu'}</h2>
 
-          <div className="form-row">
-            <Field label="Mã nguyên liệu" error={errors.code}>
+          {/* The fields scroll, the title and the buttons stay put, so the
+              save button is reachable on a phone. */}
+          <div className="modal-body">
+            <div className="form-row">
+              <Field label="Mã nguyên liệu" error={errors.code}>
+                <input
+                  value={values.code}
+                  onChange={(event) => set('code', event.target.value)}
+                  aria-invalid={errors.code !== undefined}
+                  placeholder="THIT-GA"
+                />
+              </Field>
+              <Field label="Phân loại">
+                <select
+                  value={values.type}
+                  onChange={(event) => set('type', event.target.value as IngredientType)}
+                >
+                  {Object.entries(INGREDIENT_TYPE_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+
+            <Field label="Tên nguyên liệu" error={errors.name}>
               <input
-                value={values.code}
-                onChange={(event) => set('code', event.target.value)}
-                aria-invalid={errors.code !== undefined}
-                placeholder="THIT-GA"
+                value={values.name}
+                onChange={(event) => set('name', event.target.value)}
+                aria-invalid={errors.name !== undefined}
+                placeholder="Thịt gà"
               />
             </Field>
-            <Field label="Phân loại">
-              <select
-                value={values.type}
-                onChange={(event) => set('type', event.target.value as IngredientType)}
-              >
-                {Object.entries(INGREDIENT_TYPE_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
 
-          <Field label="Tên nguyên liệu" error={errors.name}>
-            <input
-              value={values.name}
-              onChange={(event) => set('name', event.target.value)}
-              aria-invalid={errors.name !== undefined}
-              placeholder="Thịt gà"
-            />
-          </Field>
-
-          <div className="form-row">
-            <Field
-              label="Đơn vị tính cơ sở"
-              error={errors.baseUnitId}
-              hint="Đơn vị mọi giao dịch kho quy về. Không đổi được sau khi đã có phát sinh."
-            >
-              <select
-                value={values.baseUnitId}
-                onChange={(event) => set('baseUnitId', event.target.value)}
-                aria-invalid={errors.baseUnitId !== undefined}
+            <div className="form-row">
+              <Field
+                label="Đơn vị tính cơ sở"
+                error={errors.baseUnitId}
+                hint="Đơn vị mọi giao dịch kho quy về. Không đổi được sau khi đã có phát sinh."
               >
-                <option value="">— chọn —</option>
-                {units.map((unit) => (
-                  <option key={unit.id} value={unit.id}>
-                    {unit.name} ({unit.code})
-                  </option>
-                ))}
-              </select>
-            </Field>
+                <select
+                  value={values.baseUnitId}
+                  onChange={(event) => set('baseUnitId', event.target.value)}
+                  aria-invalid={errors.baseUnitId !== undefined}
+                >
+                  <option value="">— chọn —</option>
+                  {units.map((unit) => (
+                    <option key={unit.id} value={unit.id}>
+                      {unit.name} ({unit.code})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field
+                label="Tồn tối thiểu"
+                error={errors.minStock}
+                hint="Để trống nếu không muốn cảnh báo sắp hết."
+              >
+                <input
+                  inputMode="decimal"
+                  value={values.minStock}
+                  onChange={(event) => set('minStock', event.target.value)}
+                  aria-invalid={errors.minStock !== undefined}
+                  placeholder="500"
+                />
+              </Field>
+            </div>
+
             <Field
-              label="Tồn tối thiểu"
-              error={errors.minStock}
-              hint="Để trống nếu không muốn cảnh báo sắp hết."
+              label="Hạn sử dụng (ngày)"
+              error={errors.shelfLifeDays}
+              hint="Để trống nếu nguyên liệu không theo dõi hạn."
             >
               <input
-                inputMode="decimal"
-                value={values.minStock}
-                onChange={(event) => set('minStock', event.target.value)}
-                aria-invalid={errors.minStock !== undefined}
-                placeholder="500"
+                inputMode="numeric"
+                value={values.shelfLifeDays}
+                onChange={(event) => set('shelfLifeDays', event.target.value)}
+                aria-invalid={errors.shelfLifeDays !== undefined}
+                placeholder="7"
               />
             </Field>
           </div>
-
-          <Field
-            label="Hạn sử dụng (ngày)"
-            error={errors.shelfLifeDays}
-            hint="Để trống nếu nguyên liệu không theo dõi hạn."
-          >
-            <input
-              inputMode="numeric"
-              value={values.shelfLifeDays}
-              onChange={(event) => set('shelfLifeDays', event.target.value)}
-              aria-invalid={errors.shelfLifeDays !== undefined}
-              placeholder="7"
-            />
-          </Field>
 
           <div className="modal-actions">
             <button type="button" className="btn" onClick={onCancel}>
