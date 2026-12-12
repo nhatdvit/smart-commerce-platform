@@ -8,6 +8,7 @@ import { DeliveryBanner } from './DeliveryBanner';
 import { FloatingCartButton } from './FloatingCartButton';
 import { HeroSection } from './HeroSection';
 import { MobileAccountButton } from './MobileAccountButton';
+import { InstallBanner } from './InstallBanner';
 import { ModalLayer } from './ModalLayer';
 import { OffersSection } from './OffersSection';
 import { ProductSections } from './ProductSections';
@@ -99,6 +100,7 @@ export function StorefrontApp() {
         <HeroSection />
 
         <div className="main-column">
+          <InstallBanner />
           <CategoryBar
             categories={store.categories}
             active={store.categoryFilter}
