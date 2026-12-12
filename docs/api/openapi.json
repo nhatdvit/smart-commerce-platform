@@ -1414,6 +1414,139 @@
                 }
             }
         },
+        "/admin/modifier-groups": {
+            "get": {
+                "operationId": "admin.modifier-groups.index",
+                "description": "Not paginated, and the repository says why: a shop configures a\nhandful of these, and the product form needs all of them at once to\noffer them as checkboxes.",
+                "summary": "Every group in the store, drafts and archived ones included",
+                "tags": [
+                    "AdminModifierGroup"
+                ],
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "items": {
+                                            "type": "array",
+                                            "description": "Mapped rather than `collection()` because the cost figure is\ngated per viewer, and a resource collection has no way to pass\nthat decision down to each item.",
+                                            "items": []
+                                        }
+                                    },
+                                    "required": [
+                                        "items"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "admin.modifier-groups.store",
+                "tags": [
+                    "AdminModifierGroup"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveModifierGroupRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "`ModifierGroupResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ModifierGroupResource"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/admin/modifier-groups/{modifierGroup}": {
+            "put": {
+                "operationId": "admin.modifier-groups.update",
+                "tags": [
+                    "AdminModifierGroup"
+                ],
+                "parameters": [
+                    {
+                        "name": "modifierGroup",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveModifierGroupRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`ModifierGroupResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ModifierGroupResource"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/admin/orders": {
             "get": {
                 "operationId": "admin.orders.index",
@@ -4837,6 +4970,15 @@
                                         "null"
                                     ],
                                     "maxLength": 255
+                                },
+                                "modifier_option_ids": {
+                                    "type": "array",
+                                    "description": "Ids only. Which dish offers them, what they are called, what\nthey add and whether they may be chosen at all is read from\nthe server's own menu - see PriceOrderLines.",
+                                    "items": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "maxItems": 30
                                 }
                             },
                             "required": [
@@ -5509,12 +5651,8 @@
                     },
                     "modifier_groups": {
                         "type": "array",
-                        "description": "Modifiers are designed but not built in this milestone.",
-                        "items": {
-                            "type": "string"
-                        },
-                        "minItems": 0,
-                        "maxItems": 0
+                        "description": "The questions this dish asks before it can be made. A product-level fact, so every variant of a dish answers the\nsame list. No menu-specific price override is applied, and\nnone is accepted: `ReplaceMenuRequest` still prohibits\n`modifier_price_overrides`. A topping costs the same wherever\nthe dish appears, which is the simplest honest reading until\na shop asks for otherwise.\n\n`is_available` is the option's own: archived options are not\nhere at all, while one the kitchen has run out of IS, so a\nstorefront can grey it rather than pretend it never existed.",
+                        "items": []
                     }
                 },
                 "required": [
@@ -5586,6 +5724,69 @@
                     "items"
                 ],
                 "title": "MenuResource"
+            },
+            "ModifierGroupResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "help_text": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "min_select": {
+                        "type": "integer"
+                    },
+                    "max_select": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "required": {
+                        "type": "boolean"
+                    },
+                    "allows_multiple": {
+                        "type": "boolean"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "DRAFT",
+                            "ACTIVE",
+                            "ARCHIVED"
+                        ]
+                    },
+                    "sort_order": {
+                        "type": "integer"
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": []
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "help_text",
+                    "min_select",
+                    "max_select",
+                    "required",
+                    "allows_multiple",
+                    "status",
+                    "sort_order",
+                    "options"
+                ],
+                "title": "ModifierGroupResource"
             },
             "OrderPaymentResource": {
                 "type": "object",
@@ -6107,14 +6308,17 @@
                         "type": "array",
                         "items": []
                     },
-                    "modifier_groups": {
+                    "modifier_group_ids": {
                         "type": "array",
-                        "description": "Designed, not built in this milestone. An empty array is the\ntruthful answer: this product carries no modifier groups.",
+                        "description": "Every attachment, drafts included - what the admin form ticks.",
                         "items": {
                             "type": "string"
-                        },
-                        "minItems": 0,
-                        "maxItems": 0
+                        }
+                    },
+                    "modifier_groups": {
+                        "type": "array",
+                        "description": "The questions a customer is asked, in order: ACTIVE groups only. No cost figures here whatever the viewer may see: this comes\nfrom the customer-facing read model, and the admin modifier\nscreen is where a topping's cost is read and written.",
+                        "items": []
                     }
                 },
                 "required": [
@@ -6130,6 +6334,7 @@
                     "icon",
                     "attributes",
                     "variants",
+                    "modifier_group_ids",
                     "modifier_groups"
                 ],
                 "title": "ProductResource"
@@ -6616,6 +6821,15 @@
                                     "type": "integer",
                                     "minimum": 1,
                                     "maximum": 20
+                                },
+                                "modifier_option_ids": {
+                                    "type": "array",
+                                    "description": "The same toppings the order will carry, so the quote prices\nthe basket the customer actually has. Without them a dish with\n10.000đ of extras would be quoted 10.000đ light, and the\ndiscount worked out on the wrong subtotal.",
+                                    "items": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                    },
+                                    "maxItems": 30
                                 }
                             },
                             "required": [
@@ -7139,6 +7353,108 @@
                 ],
                 "title": "SaveIngredientRequest"
             },
+            "SaveModifierGroupRequest": {
+                "type": "object",
+                "description": "Validates a modifier-group write, for both create and update.\n\nOne class for both, like {@see SaveProductRequest}: a rule that holds on\ncreate but not on update is not a rule.\n\nShape only. Whether the numbers describe a choice somebody can make - a\nminimum above the number of options, say - is the domain entity's rule,\nbecause it has to hold for a seeder and an import too (CLAUDE.md section 3).",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 120
+                    },
+                    "help_text": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 160
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "DRAFT",
+                            "ACTIVE",
+                            "ARCHIVED"
+                        ]
+                    },
+                    "sort_order": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9999
+                    },
+                    "min_select": {
+                        "type": "integer",
+                        "description": "How many may be chosen. A null maximum means no ceiling; the\nrelationship between the two is checked in the domain, where it\ncan also see how many options there actually are.",
+                        "minimum": 0,
+                        "maximum": 50
+                    },
+                    "max_select": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 1,
+                        "maximum": 50
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "format": "uuid"
+                                },
+                                "name": {
+                                    "type": "string",
+                                    "maxLength": 120
+                                },
+                                "price_delta_amount": {
+                                    "type": "string",
+                                    "description": "Digits only, as a string: a JSON number cannot carry 64-bit\ndong safely, and the pattern rejects a negative delta, \"1e3\"\nand \"12.50\" in one rule (CLAUDE.md section 6).",
+                                    "pattern": "^[0-9]+$",
+                                    "maxLength": 100000000
+                                },
+                                "cost_price_amount": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "description": "Giá vốn của tuỳ chọn. Optional, and null is meaningful:\n\"nobody has said\" is not \"free\".",
+                                    "pattern": "^[0-9]+$",
+                                    "maxLength": 100000000
+                                },
+                                "is_available": {
+                                    "type": "boolean"
+                                },
+                                "status": {
+                                    "type": "string",
+                                    "enum": [
+                                        "DRAFT",
+                                        "ACTIVE",
+                                        "ARCHIVED"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "name",
+                                "price_delta_amount",
+                                "status"
+                            ]
+                        },
+                        "minItems": 1,
+                        "maxItems": 50
+                    }
+                },
+                "required": [
+                    "name",
+                    "status",
+                    "options"
+                ],
+                "title": "SaveModifierGroupRequest"
+            },
             "SaveProductRequest": {
                 "type": "object",
                 "description": "Validates the `ProductRequest` payload for both create and update.\n\nOne class for both, because the designed contract has one request schema for\nboth and a rule that holds on create but not on update is not a rule.\n\nThese limits deliberately mirror the client-side rules in\n`apps/admin-web/src/lib/product-form.ts`. The client's copy exists to give\nimmediate feedback in the form; this one is the rule, because the server is\nthe only party that cannot be bypassed (CLAUDE.md section 6).",
@@ -7312,8 +7628,13 @@
                         "maxItems": 50
                     },
                     "modifier_group_ids": {
-                        "type": "string",
-                        "description": "Designed, not built. Accepting and discarding them would be worse\nthan refusing: the caller would believe the modifiers were saved."
+                        "type": "array",
+                        "description": "Which modifier groups this dish asks. Absent means \"this edit\n has nothing to say about them\", which is not the same as an\nempty array - see ProductInput. The ids are checked against\nthis store in the application layer, where that rule also\nholds for a seeder or an import.",
+                        "items": {
+                            "type": "string",
+                            "format": "uuid"
+                        },
+                        "maxItems": 20
                     }
                 },
                 "required": [

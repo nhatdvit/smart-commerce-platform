@@ -34,5 +34,19 @@ final readonly class ProductInput
         public ?string $imageUrl = null,
         public ?string $icon = null,
         public ?ProductAttributes $attributes = null,
+        /**
+         * Which modifier groups this dish asks, or null when the write did
+         * not mention them.
+         *
+         * The null matters, and is the same distinction `VariantInput`'s
+         * `keepCostPrice` draws: an empty array means "detach every group",
+         * while null means "this edit has nothing to say about modifiers" and
+         * the stored attachments are kept. Most product edits - a price, a
+         * rename, a new photo - are the second, and treating them as the
+         * first would silently strip the toppings off a dish.
+         *
+         * @var list<string>|null
+         */
+        public ?array $modifierGroupIds = null,
     ) {}
 }

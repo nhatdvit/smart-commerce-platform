@@ -99,9 +99,13 @@ final class SaveProductRequest extends FormRequest
             ],
             'variants.*.status' => ['required', 'string', Rule::in($statuses)],
 
-            // Designed, not built. Accepting and discarding them would be worse
-            // than refusing: the caller would believe the modifiers were saved.
-            'modifier_group_ids' => ['prohibited'],
+            // Which modifier groups this dish asks. Absent means "this edit
+            // has nothing to say about them", which is not the same as an
+            // empty array - see ProductInput. The ids are checked against
+            // this store in the application layer, where that rule also
+            // holds for a seeder or an import.
+            'modifier_group_ids' => ['sometimes', 'array', 'max:20'],
+            'modifier_group_ids.*' => ['uuid'],
         ];
     }
 
@@ -115,7 +119,8 @@ final class SaveProductRequest extends FormRequest
             'variants.*.cost_price_amount.max' => 'Giá vốn vượt mức cho phép.',
             'name.required' => 'Vui lòng nhập tên món.',
             'image_url.regex' => 'Ảnh phải là ảnh đã tải lên qua hệ thống.',
-            'modifier_group_ids.prohibited' => 'Tuỳ chọn món (modifier) chưa được hỗ trợ trong giai đoạn này.',
+            'modifier_group_ids.max' => 'Một món chỉ gắn được tối đa 20 nhóm tuỳ chọn.',
+            'modifier_group_ids.*.uuid' => 'Nhóm tuỳ chọn không hợp lệ.',
         ];
     }
 
@@ -138,6 +143,13 @@ final class SaveProductRequest extends FormRequest
             icon: $this->nullableString($data['icon'] ?? null),
             attributes: isset($data['attributes']) && is_array($data['attributes'])
                 ? ProductAttributes::fromArray($data['attributes'])
+                : null,
+            // array_key_exists, not isset: an explicitly sent empty array
+            // means "detach every group" and must reach the use case as [],
+            // while an absent key means "keep what is stored" and must reach
+            // it as null. `isset` cannot tell those two apart.
+            modifierGroupIds: array_key_exists('modifier_group_ids', $data)
+                ? array_values(array_map(strval(...), (array) $data['modifier_group_ids']))
                 : null,
         );
     }

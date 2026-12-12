@@ -11,6 +11,7 @@ use App\Modules\Catalog\Domain\Entity\ProductVariant;
 use App\Modules\Catalog\Domain\Enum\CatalogStatus;
 use App\Modules\Catalog\Domain\ValueObject\ProductAttributes;
 use App\Modules\Catalog\Infrastructure\Persistence\Model\Product as ProductModel;
+use App\Modules\Catalog\Infrastructure\Persistence\Model\ProductModifierGroup as AttachmentModel;
 use App\Modules\Catalog\Infrastructure\Persistence\Model\ProductVariant as VariantModel;
 use App\Shared\Domain\ValueObject\DisplayName;
 use App\Shared\Domain\ValueObject\Money;
@@ -124,6 +125,8 @@ final class EloquentProductRepository implements ProductRepository
             VariantModel::query()->create($this->variantColumns($row, $variant, $index));
         }
 
+        $this->syncModifierGroups($row, $product->modifierGroupIds);
+
         return $this->toEntity($this->baseQuery($product->storeId)->whereKey($row->id)->sole());
     }
 
@@ -162,7 +165,60 @@ final class EloquentProductRepository implements ProductRepository
             $variantRow->save();
         }
 
+        $this->syncModifierGroups($row, $product->modifierGroupIds);
+
         return $this->toEntity($this->baseQuery($product->storeId)->whereKey($productId)->sole());
+    }
+
+    /**
+     * Makes the product's attachments match `$groupIds` exactly.
+     *
+     * Deleted, not archived, and that is the one place in this repository
+     * where a row really goes: an attachment says "this dish asks that
+     * question today" and holds no history of its own. What a customer
+     * actually chose is snapshotted on the order line
+     * (`order_item_modifiers`), which does not reference this table at all,
+     * so detaching a group from a dish cannot touch a receipt.
+     *
+     * Rows that stay are updated in place rather than replaced, so an
+     * unchanged save does not churn their ids.
+     *
+     * @param  list<string>  $groupIds
+     */
+    private function syncModifierGroups(ProductModel $product, array $groupIds): void
+    {
+        /** @var array<string, AttachmentModel> $existing */
+        $existing = AttachmentModel::query()
+            ->where('product_id', $product->id)
+            ->get()
+            ->keyBy('modifier_group_id')
+            ->all();
+
+        foreach ($groupIds as $index => $groupId) {
+            $current = $existing[$groupId] ?? null;
+
+            if ($current === null) {
+                AttachmentModel::query()->create([
+                    'store_id' => $product->store_id,
+                    'product_id' => $product->id,
+                    'modifier_group_id' => $groupId,
+                    'sort_order' => $index,
+                ]);
+
+                continue;
+            }
+
+            if ($current->sort_order !== $index) {
+                $current->sort_order = $index;
+                $current->save();
+            }
+
+            unset($existing[$groupId]);
+        }
+
+        foreach ($existing as $stale) {
+            $stale->delete();
+        }
     }
 
     /**
@@ -178,7 +234,11 @@ final class EloquentProductRepository implements ProductRepository
     {
         return ProductModel::query()
             ->where('store_id', $storeId)
-            ->with(['category', 'variants' => static fn ($query) => $query->orderBy('sort_order')->orderBy('name')]);
+            ->with([
+                'category',
+                'variants' => static fn ($query) => $query->orderBy('sort_order')->orderBy('name'),
+                'modifierGroupLinks' => static fn ($query) => $query->orderBy('sort_order'),
+            ]);
     }
 
     /** @return Builder<ProductModel> */
@@ -268,6 +328,9 @@ final class EloquentProductRepository implements ProductRepository
                 $category->slug,
                 $category->sort_order,
             ),
+            array_values($row->modifierGroupLinks
+                ->map(static fn (AttachmentModel $link): string => $link->modifier_group_id)
+                ->all()),
         );
     }
 

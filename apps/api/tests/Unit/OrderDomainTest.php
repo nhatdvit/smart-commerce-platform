@@ -7,6 +7,7 @@ use App\Modules\Order\Domain\Entity\OrderItem;
 use App\Modules\Order\Domain\Enum\FulfillmentType;
 use App\Modules\Order\Domain\Enum\OrderStatus;
 use App\Modules\Order\Domain\ValueObject\OrderContact;
+use App\Modules\Order\Domain\ValueObject\OrderItemModifier;
 use App\Modules\Order\Domain\ValueObject\OrderTotals;
 use App\Shared\Domain\Exception\BusinessRuleViolation;
 use App\Shared\Domain\ValueObject\Money;
@@ -66,11 +67,83 @@ it('derives the line total from the price, the modifiers and the quantity', func
         'Mặc định',
         3,
         Money::vnd(30_000),
-        Money::vnd(5_000),
+        [
+            OrderItemModifier::create(null, null, null, 'Topping', 'Thêm trứng', Money::vnd(5_000)),
+        ],
     );
 
-    // (30.000 + 5.000) x 3. Exact integer dong, never a float.
-    expect($line->lineTotal->amount)->toBe(105_000);
+    // The per-unit modifier total is summed from the modifiers themselves,
+    // never accepted alongside them, so the two cannot disagree.
+    expect($line->modifiersTotal->amount)->toBe(5_000)
+        // (30.000 + 5.000) x 3. Exact integer dong, never a float.
+        ->and($line->lineTotal->amount)->toBe(105_000);
+});
+
+it('adds up every modifier on a line, per unit', function (): void {
+    $line = OrderItem::create(
+        null,
+        null,
+        null,
+        'Bánh mì',
+        'Mặc định',
+        2,
+        Money::vnd(25_000),
+        [
+            OrderItemModifier::create(null, null, null, 'Topping', 'Thêm trứng', Money::vnd(5_000)),
+            OrderItemModifier::create(null, null, null, 'Topping', 'Thêm pate', Money::vnd(3_000)),
+            OrderItemModifier::create(null, null, null, 'Rau', 'Không hành', Money::vnd(0)),
+        ],
+    );
+
+    // (25.000 + 5.000 + 3.000 + 0) x 2: a free option is still a choice the
+    // receipt records, and it adds nothing.
+    expect($line->modifiersTotal->amount)->toBe(8_000)
+        ->and($line->lineTotal->amount)->toBe(66_000);
+});
+
+it('counts the cost of a topping against the line it was sold on', function (): void {
+    $line = OrderItem::create(
+        null,
+        null,
+        null,
+        'Bánh mì',
+        'Mặc định',
+        2,
+        Money::vnd(25_000),
+        [
+            OrderItemModifier::create(
+                null, null, null, 'Topping', 'Thêm trứng', Money::vnd(5_000), Money::vnd(2_000),
+            ),
+        ],
+        unitCost: Money::vnd(10_000),
+    );
+
+    // Cost is the dish AND the egg: (10.000 + 2.000) x 2. Were the egg left
+    // out, this line would report 6.000đ more profit than it made.
+    expect($line->lineCost()?->amount)->toBe(24_000)
+        ->and($line->lineProfit()?->amount)->toBe(36_000);
+});
+
+it('reports an unknown line cost when a topping has no recorded cost', function (): void {
+    $line = OrderItem::create(
+        null,
+        null,
+        null,
+        'Bánh mì',
+        'Mặc định',
+        1,
+        Money::vnd(25_000),
+        [
+            OrderItemModifier::create(null, null, null, 'Topping', 'Thêm trứng', Money::vnd(5_000)),
+        ],
+        unitCost: Money::vnd(10_000),
+    );
+
+    // The dish's cost is known and the egg's is not, so the line's is not
+    // either. A partial cost reported as a total overstates the margin,
+    // which is the error the nullable cost columns exist to prevent.
+    expect($line->lineCost())->toBeNull()
+        ->and($line->lineProfit())->toBeNull();
 });
 
 it('refuses a line with no quantity', function (): void {

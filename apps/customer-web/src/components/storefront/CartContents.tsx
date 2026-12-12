@@ -43,7 +43,8 @@ export function CartLines({ lines, onChangeQuantity }: CartLinesProps) {
           )}
           <div className="cart-detail">
             <div className="cart-name">{line.displayName}</div>
-            <div className="cart-unit">{money(line.item.price)}</div>
+            {line.toppings === '' ? null : <div className="cart-toppings">+ {line.toppings}</div>}
+            <div className="cart-unit">{money(line.unitPrice)}</div>
             <div className="cart-controls">
               <div className="qty">
                 <button
@@ -62,7 +63,7 @@ export function CartLines({ lines, onChangeQuantity }: CartLinesProps) {
                   +
                 </button>
               </div>
-              <span className="cart-price">{money(line.item.price * line.quantity)}</span>
+              <span className="cart-price">{money(line.unitPrice * line.quantity)}</span>
             </div>
           </div>
         </div>

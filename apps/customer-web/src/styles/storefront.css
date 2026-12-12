@@ -3840,3 +3840,33 @@ body {
   min-height: 72px;
   line-height: 1.5;
 }
+
+/* Toppings: the picker in the dish dialog, and the line under a cart name. */
+.pd-rule {
+  margin-left: 8px;
+  color: #4a586e;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pd-help {
+  clear: both;
+  margin: 0;
+  color: #4a586e;
+  font-size: 13px;
+}
+.pd-option.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pd-missing {
+  margin: 0;
+  color: #8a5000;
+  font-size: 13px;
+  font-weight: 700;
+}
+.cart-toppings {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}

@@ -21,9 +21,11 @@ import {
   isPreorder,
   isSoldToday,
   loadCostPrice,
+  loadToppingGroupIds,
   variantLabel,
   type PreparedPortions,
 } from '@/lib/menu-api';
+import { listToppingGroups, type ToppingGroup } from '@/lib/modifiers-api';
 import { money } from '@/lib/money';
 import {
   DISCREPANCY_TYPES,
@@ -458,6 +460,7 @@ function OrderModal({ orderId }: { orderId: string }) {
                 </span>
                 <div className="detail-product-name">
                   <strong>{line.name}</strong>
+                  {line.toppings === '' ? null : <small>+ {line.toppings}</small>}
                   <small>
                     {money(line.unitPrice)} / sản phẩm
                     {line.note === null ? '' : ` · ${line.note}`}
@@ -629,6 +632,82 @@ function costHint(values: ProductFormValues, state: 'loading' | 'ready' | 'unava
  * opened on; the product fields it also carries (name, category, photo) are
  * shared by its siblings, which is what being the same dish means.
  */
+/**
+ * The topping groups a dish can be given, and which it has.
+ *
+ * `selection` is undefined until both have been read, so a save made while the
+ * list is loading - or after it failed - leaves the dish's toppings alone
+ * instead of clearing them.
+ */
+function useToppingChoice(productId: string | null, name: string) {
+  const [groups, setGroups] = useState<readonly ToppingGroup[] | null>(null);
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    Promise.all([
+      listToppingGroups(),
+      productId === null ? Promise.resolve([]) : loadToppingGroupIds(productId, name),
+    ])
+      .then(([loaded, attached]) => {
+        if (active) {
+          setGroups(loaded);
+          // A retired group is no longer listed, and cannot be saved back.
+          setPicked(attached.filter((id) => loaded.some((group) => group.id === id)));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setFailed(true);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [productId, name]);
+
+  function toggle(id: string) {
+    setPicked((current) =>
+      current.includes(id) ? current.filter((other) => other !== id) : [...current, id],
+    );
+  }
+
+  return { groups, picked, failed, toggle, selection: groups === null ? undefined : picked };
+}
+
+function ToppingGroupsField({ choice }: { readonly choice: ReturnType<typeof useToppingChoice> }) {
+  const { groups, picked, failed, toggle } = choice;
+
+  return (
+    <fieldset className="topping-rows">
+      <legend>Topping của món</legend>
+      {failed ? (
+        <small>Không tải được topping; lưu món sẽ giữ nguyên topping hiện có.</small>
+      ) : groups === null ? (
+        <small>Đang tải…</small>
+      ) : groups.length === 0 ? (
+        <small>Chưa có nhóm topping. Tạo ở mục “Topping” trên thanh bên.</small>
+      ) : (
+        groups.map((group) => (
+          <label className="topping-check" key={group.id}>
+            <input
+              type="checkbox"
+              checked={picked.includes(group.id)}
+              onChange={() => toggle(group.id)}
+            />
+            {group.name}
+            {group.status === 'DRAFT' ? ' (tạm ẩn)' : ''}
+            {group.minSelect > 0 ? ' · bắt buộc' : ''}
+          </label>
+        ))
+      )}
+    </fieldset>
+  );
+}
+
 function ProductFormModal({ itemId }: { readonly itemId?: string }) {
   const { products, createProduct, updateProduct } = useAdminData();
   const editing = products.find((candidate) => candidate.id === itemId);
@@ -672,6 +751,11 @@ function ProductFormModal({ itemId }: { readonly itemId?: string }) {
     };
   }, [itemId]);
 
+  const toppings = useToppingChoice(
+    itemId === undefined ? null : editingProductId.current,
+    editingName.current,
+  );
+
   // An id that matches nothing: the row was deleted under the open dialog.
   // Render nothing rather than quietly re-adding it as a new one on save.
   if (itemId !== undefined && editing === undefined) {
@@ -703,7 +787,11 @@ function ProductFormModal({ itemId }: { readonly itemId?: string }) {
       return;
     }
     // Until the stored cost has been read, the save says nothing about it.
-    const draft = costState === 'ready' ? result.draft : { ...result.draft, costPrice: undefined };
+    const draft = {
+      ...result.draft,
+      ...(costState === 'ready' ? {} : { costPrice: undefined }),
+      modifierGroupIds: toppings.selection,
+    };
 
     if (itemId === undefined) {
       createProduct(draft);
@@ -782,6 +870,8 @@ function ProductFormModal({ itemId }: { readonly itemId?: string }) {
       </div>
 
       <SaleModeField values={values} errors={errors} set={set} />
+
+      <ToppingGroupsField choice={toppings} />
 
       {/*
        * Portions belong to today's tray. A dish made to order has none, so the
@@ -2127,6 +2217,7 @@ function PaymentModal({ paymentId }: { readonly paymentId: string }) {
                     </span>
                     <div className="detail-product-name">
                       <strong>{line.name}</strong>
+                      {line.toppings === '' ? null : <small>+ {line.toppings}</small>}
                     </div>
                     <span className="detail-product-qty">× {line.quantity}</span>
                     <strong className="detail-product-price">{money(line.lineTotal)}</strong>

@@ -7,6 +7,7 @@ namespace App\Modules\Catalog\Application;
 use App\Modules\Catalog\Application\DTO\ProductInput;
 use App\Modules\Catalog\Application\DTO\VariantInput;
 use App\Modules\Catalog\Domain\Contract\CategoryRepository;
+use App\Modules\Catalog\Domain\Contract\ModifierGroupRepository;
 use App\Modules\Catalog\Domain\Contract\ProductRepository;
 use App\Modules\Catalog\Domain\Entity\Product;
 use App\Modules\Catalog\Domain\Entity\ProductVariant;
@@ -31,6 +32,7 @@ final readonly class ProductDraftFactory
     public function __construct(
         private ProductRepository $products,
         private CategoryRepository $categories,
+        private ModifierGroupRepository $modifierGroups,
     ) {}
 
     /**
@@ -85,7 +87,50 @@ final readonly class ProductDraftFactory
                 ),
                 $input->variants,
             ),
+            null,
+            $this->resolveModifierGroupIds($storeId, $input, $existing),
         );
+    }
+
+    /**
+     * Which modifier groups the saved product should end up asking.
+     *
+     * A write that did not mention them keeps what is stored, which is what
+     * makes renaming a dish safe (see `ProductInput::$modifierGroupIds`). A
+     * write that did mention them is checked against this store: an id that
+     * is not here - another store's group, a retired one, a typo - is
+     * refused rather than dropped, because silently saving a dish with fewer
+     * questions than the admin ticked is the kind of failure nobody notices
+     * until a customer orders without the filling.
+     *
+     * @return list<string>
+     */
+    private function resolveModifierGroupIds(string $storeId, ProductInput $input, ?Product $existing): array
+    {
+        $asked = $input->modifierGroupIds;
+
+        if ($asked === null) {
+            return $existing->modifierGroupIds ?? [];
+        }
+
+        $asked = array_values(array_unique($asked));
+        $usable = $this->modifierGroups->listableIdsInStore($storeId, $asked);
+        $missing = array_values(array_diff($asked, $usable));
+
+        if ($missing !== []) {
+            throw new BusinessRuleViolation(
+                ErrorCode::ValidationFailed,
+                'A modifier group does not exist in this store, or has been archived',
+                [[
+                    'field' => 'modifier_group_ids',
+                    'message' => 'Nhóm tuỳ chọn không thuộc cửa hàng này hoặc đã ngừng dùng.',
+                ]],
+            );
+        }
+
+        // The caller's order is kept: it is the order the dish asks its
+        // questions in, and the admin form is where it was decided.
+        return $asked;
     }
 
     private function resolveCategoryId(string $storeId, ProductInput $input): ?string

@@ -14,13 +14,14 @@ import {
   registerCustomer,
   updateOwnProfile,
 } from '@/lib/auth-api';
-import { type CartState, readCart, writeCart } from '@/lib/cart-storage';
+import { type CartState, cartKey, parseCartKey, readCart, writeCart } from '@/lib/cart-storage';
 import { CouponApiError, loadPublicCoupons, type PublicCoupon } from '@/lib/coupon-api';
 import {
   MenuApiError,
   earliestCollectionDate,
   groupIntoCards,
   loadTodayMenu,
+  resolveSelection,
   type MenuItem,
   type MenuProductCard,
   type SaleMode,
@@ -45,7 +46,7 @@ import { useCoupon } from './use-coupon';
  */
 export type CategoryFilter = string;
 
-/** Cart key: the menu item id - the exact sellable unit a cart line references. */
+/** Cart key: the menu item plus its chosen toppings - see `cartKey`. */
 export type CartKey = string;
 export type { CartState };
 
@@ -55,6 +56,11 @@ export interface CartLine {
   readonly quantity: number;
   /** Product name with the chosen variant appended, when the dish has more than one. */
   readonly displayName: string;
+  readonly optionIds: readonly string[];
+  /** "Thêm trứng, Thêm pate", or '' when the line has no toppings. */
+  readonly toppings: string;
+  /** Dish plus toppings, per portion. What the screen shows; the server decides. */
+  readonly unitPrice: number;
 }
 
 export interface CartTotals {
@@ -309,9 +315,16 @@ export function useStorefront() {
     const result: CartLine[] = [];
 
     for (const [key, quantity] of Object.entries(cart)) {
-      const item = itemsById.get(key);
+      const { menuItemId, optionIds } = parseCartKey(key);
+      const item = itemsById.get(menuItemId);
 
       if (item === undefined || quantity <= 0) {
+        continue;
+      }
+
+      const chosen = resolveSelection(item.modifierGroups, optionIds);
+
+      if (chosen === null) {
         continue;
       }
 
@@ -321,14 +334,27 @@ export function useStorefront() {
           ? item.productName
           : `${item.productName} · ${item.variantName}`;
 
-      result.push({ key, item, quantity, displayName });
+      result.push({
+        key,
+        item,
+        quantity,
+        displayName,
+        optionIds,
+        toppings: chosen.map((option) => option.name).join(', '),
+        unitPrice: chosen.reduce((sum, option) => sum + option.priceDelta, item.price),
+      });
     }
 
     return result;
   }, [cart, itemsById, cardsByProductId]);
 
   const orderItems = useMemo(
-    () => lines.map((line) => ({ menuItemId: line.key, quantity: line.quantity })),
+    () =>
+      lines.map((line) => ({
+        menuItemId: line.item.id,
+        quantity: line.quantity,
+        ...(line.optionIds.length === 0 ? {} : { modifierOptionIds: line.optionIds }),
+      })),
     [lines],
   );
   const coupon = useCoupon(orderItems, toast);
@@ -337,7 +363,7 @@ export function useStorefront() {
     let subtotal = 0;
     let count = 0;
     for (const line of lines) {
-      subtotal += line.item.price * line.quantity;
+      subtotal += line.unitPrice * line.quantity;
       count += line.quantity;
     }
     const discount = Math.min(coupon.discount, subtotal);
@@ -381,7 +407,7 @@ export function useStorefront() {
 
   /** Adds a specific sellable variant directly - what the variant picker calls once a choice is made. */
   const addMenuItem = useCallback(
-    (menuItemId: string, quantity = 1) => {
+    (menuItemId: string, quantity = 1, optionIds: readonly string[] = []) => {
       const item = itemsById.get(menuItemId);
 
       if (item === undefined) {
@@ -398,7 +424,8 @@ export function useStorefront() {
         return;
       }
 
-      setCart((current) => ({ ...current, [menuItemId]: (current[menuItemId] ?? 0) + quantity }));
+      const key = cartKey(menuItemId, optionIds);
+      setCart((current) => ({ ...current, [key]: (current[key] ?? 0) + quantity }));
       toast(`Đã thêm ${item.productName} vào giỏ hàng`);
     },
     [itemsById, cartSaleMode, toast],
@@ -412,7 +439,9 @@ export function useStorefront() {
       if (onlyOption === undefined) {
         return;
       }
-      if (card.options.length === 1) {
+      // A dish with toppings opens too, even optional ones: the picker is
+      // the only place a customer learns they exist.
+      if (card.options.length === 1 && card.modifierGroups.length === 0) {
         addMenuItem(onlyOption.id);
 
         return;
@@ -428,8 +457,8 @@ export function useStorefront() {
    * this add. Checkout covers the whole cart, not only this dish.
    */
   const buyNow = useCallback(
-    (menuItemId: string, quantity: number) => {
-      addMenuItem(menuItemId, quantity);
+    (menuItemId: string, quantity: number, optionIds: readonly string[] = []) => {
+      addMenuItem(menuItemId, quantity, optionIds);
       setDrawerOpen(false);
       setModal({ kind: 'checkout' });
     },

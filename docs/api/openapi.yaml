@@ -2472,6 +2472,96 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
 
+  /admin/modifier-groups:
+    get:
+      operationId: listAdminModifierGroups
+      tags: [Admin - Catalog]
+      summary: Every modifier group of the store, with its options
+      description: Permission `catalog.read`. Not paginated; a shop has a handful.
+      parameters:
+        - name: status
+          in: query
+          description: Comma-separated statuses; every status when omitted.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The groups.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModifierGroup'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+    post:
+      operationId: createAdminModifierGroup
+      tags: [Admin - Catalog]
+      summary: Create a modifier group with its options
+      description: Permission `catalog.manage`. Attach it to a dish through the product.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModifierGroupRequest'
+      responses:
+        '201':
+          description: The created group.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModifierGroup'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/modifier-groups/{modifierGroup}:
+    put:
+      operationId: updateAdminModifierGroup
+      tags: [Admin - Catalog]
+      summary: Replace a group and its options
+      description: |
+        Permission `catalog.manage`. There is no DELETE: archive through
+        `status`, so receipts that sold a topping stay readable.
+      parameters:
+        - name: modifierGroup
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModifierGroupRequest'
+      responses:
+        '200':
+          description: The updated group.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModifierGroup'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
   /admin/products/images:
     post:
       operationId: uploadProductImage
@@ -4435,9 +4525,11 @@ components:
     ModifierOption:
       type: object
       description: |
-        `price_delta` is the master-data default. A menu may override it per
-        store, and the menu's value is what a customer pays.
-      required: [id, name, price_delta, status]
+        Something a customer can add to a dish. `price_delta` is per portion,
+        never negative, and the same wherever the dish is sold: menus cannot
+        override it. Only options a customer may be offered appear on a menu;
+        one that has run out appears with `is_available: false`.
+      required: [id, name, price_delta, is_available]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -4445,36 +4537,102 @@ components:
           type: string
         price_delta:
           $ref: '#/components/schemas/Money'
+        is_available:
+          type: boolean
+        sort_order:
+          type: integer
         status:
+          description: Admin responses only.
           $ref: '#/components/schemas/CatalogStatus'
+        cost_price:
+          description: |
+            Admin responses only, and only with `inventory.cost.read`. Null
+            means not recorded, never free.
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
 
     ModifierGroup:
       type: object
       description: |
-        `min_select` and `max_select` are enforced server-side at add-to-cart
-        and again at checkout. A client may mirror them for a better form, but
-        must not rely on having done so.
-      required: [id, name, min_select, max_select, required, options]
+        A question a dish asks. `min_select` and `max_select` are enforced
+        server-side at quote and again at checkout; `required` is simply
+        `min_select >= 1`. A null `max_select` means no ceiling.
+      required: [id, name, min_select, required, options]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
         name:
           type: string
+        help_text:
+          type: [string, 'null']
         min_select:
           type: integer
           minimum: 0
         max_select:
-          type: integer
+          type: [integer, 'null']
           minimum: 1
         required:
           type: boolean
-          description: Per product, from the product–group join, not the group itself.
+        allows_multiple:
+          type: boolean
+          description: Admin responses only.
+        status:
+          description: Admin responses only.
+          $ref: '#/components/schemas/CatalogStatus'
         sort_order:
           type: integer
         options:
           type: array
           items:
             $ref: '#/components/schemas/ModifierOption'
+
+    ModifierGroupRequest:
+      type: object
+      required: [name, status, options]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        help_text:
+          type: [string, 'null']
+          maxLength: 160
+        status:
+          $ref: '#/components/schemas/CatalogStatus'
+        sort_order:
+          type: integer
+          minimum: 0
+        min_select:
+          type: integer
+          minimum: 0
+        max_select:
+          type: [integer, 'null']
+          minimum: 1
+        options:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: An option left out is archived, never deleted.
+          items:
+            type: object
+            required: [name, price_delta_amount, status]
+            properties:
+              id:
+                $ref: '#/components/schemas/Uuid'
+              name:
+                type: string
+                maxLength: 120
+              price_delta_amount:
+                type: string
+                pattern: '^[0-9]+$'
+              cost_price_amount:
+                type: [string, 'null']
+                pattern: '^[0-9]+$'
+                description: Omit to keep the stored cost; null clears it.
+              is_available:
+                type: boolean
+              status:
+                $ref: '#/components/schemas/CatalogStatus'
 
     ExpenseRequest:
       type: object
@@ -4676,8 +4834,14 @@ components:
           minItems: 1
           items:
             $ref: '#/components/schemas/ProductVariant'
+        modifier_group_ids:
+          type: array
+          description: Every attached group, drafts included.
+          items:
+            $ref: '#/components/schemas/Uuid'
         modifier_groups:
           type: array
+          description: Only the active ones, as a customer would be asked.
           items:
             $ref: '#/components/schemas/ModifierGroup'
 
@@ -4793,6 +4957,10 @@ components:
                 $ref: '#/components/schemas/CatalogStatus'
         modifier_group_ids:
           type: array
+          maxItems: 20
+          description: |
+            Which modifier groups the dish asks, in order. Omit to keep what is
+            stored; an empty array detaches every group.
           items:
             $ref: '#/components/schemas/Uuid'
 
@@ -4885,7 +5053,7 @@ components:
           type: integer
         modifier_groups:
           type: array
-          description: With any menu-specific price overrides already applied.
+          description: The questions this dish asks. Menus cannot override their prices.
           items:
             $ref: '#/components/schemas/ModifierGroup'
 
@@ -5901,6 +6069,15 @@ components:
                 type: integer
                 minimum: 1
                 maximum: 20
+              modifier_option_ids:
+                type: array
+                maxItems: 30
+                description: |
+                  Ids only. The server names and prices them, and refuses an option the
+                  dish does not offer, a group answered too few or too many times, or a
+                  sold-out option.
+                items:
+                  $ref: '#/components/schemas/Uuid'
 
     OrderQuote:
       type: object
@@ -5942,23 +6119,39 @@ components:
         note:
           type: [string, 'null']
           maxLength: 255
+        modifier_option_ids:
+          type: array
+          maxItems: 30
+          description: |
+            Ids only. The server names and prices them, and refuses an option the
+            dish does not offer, a group answered too few or too many times, or a
+            sold-out option.
+          items:
+            $ref: '#/components/schemas/Uuid'
 
     OrderItemModifier:
       type: object
-      description: Snapshot. The option may be renamed or deleted later; this will not change.
-      required: [option_name, unit_price_delta, quantity]
+      description: |
+        Snapshot. The option may be renamed or archived later; this will not
+        change. `unit_price` is per portion of the line.
+      required: [group_name, option_name, unit_price]
       properties:
-        modifier_option_id:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        group_id:
           oneOf:
             - $ref: '#/components/schemas/Uuid'
             - type: 'null'
+        option_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        group_name:
+          type: string
         option_name:
           type: string
-        unit_price_delta:
+        unit_price:
           $ref: '#/components/schemas/Money'
-        quantity:
-          type: integer
-          minimum: 1
 
     OrderItem:
       type: object
@@ -6149,6 +6342,11 @@ components:
         quantity:
           type: integer
           minimum: 1
+        modifiers:
+          type: array
+          description: Topping names, because they change what is made.
+          items:
+            type: string
 
     OrderSummary:
       type: object
