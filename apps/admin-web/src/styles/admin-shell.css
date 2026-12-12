@@ -932,11 +932,19 @@ main {
   margin-bottom: 8px;
 }
 .form-field input,
-.form-field select {
+.form-field select,
+.form-field textarea {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 9px;
   padding: 11px;
+}
+/* A textarea defaults to a monospace face and can be dragged wider than the
+   dialog; it takes the form's type and grows downwards only. */
+.form-field textarea {
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
 }
 /* A tick box is not a text field: it keeps its own size and sits beside its
    label rather than stretching to the full width the rule above gives every
@@ -1363,7 +1371,8 @@ main {
 
 /* Border follows the message, so the field is not flagged by colour alone. */
 .form-field input[aria-invalid='true'],
-.form-field select[aria-invalid='true'] {
+.form-field select[aria-invalid='true'],
+.form-field textarea[aria-invalid='true'] {
   border-color: var(--red);
   background: #fffafa;
 }

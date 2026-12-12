@@ -40,6 +40,8 @@ export type ProductImageKind = 'icon' | 'photo';
 export interface ProductFormValues {
   readonly name: string;
   readonly cat: string;
+  /** What the customer reads about the dish. Empty means none. */
+  readonly description: string;
   readonly imageKind: ProductImageKind;
   readonly icon: FoodIconName;
   /** The uploaded photo's URL, present only while `imageKind` is 'photo'. */
@@ -69,6 +71,8 @@ export interface ProductFormValues {
 export type ProductDraft = Omit<MenuProduct, 'id' | 'productId' | 'variantName' | 'isAvailable'> & {
   /** Undefined leaves the stored cost alone; null records "not known". */
   readonly costPrice?: number | null;
+  /** Undefined leaves the stored description alone; null removes it. */
+  readonly description?: string | null;
 };
 
 export type ProductFieldErrors = Partial<Record<keyof ProductFormValues, string>>;
@@ -81,6 +85,8 @@ export const MAX_PRICE = 100_000_000;
 export const MAX_PORTIONS = 10_000;
 export const MAX_NAME_LENGTH = 120;
 export const MAX_CATEGORY_LENGTH = 60;
+/** Matches the `description` rule of the API's product request. */
+export const MAX_DESCRIPTION_LENGTH = 2000;
 
 /** Matches `MenuItem::MAX_PREORDER_LEAD_DAYS` on the API. */
 export const MAX_LEAD_DAYS = 30;
@@ -91,6 +97,7 @@ export const DEFAULT_LEAD_DAYS = 2;
 export const EMPTY_PRODUCT_FORM: ProductFormValues = {
   name: '',
   cat: '',
+  description: '',
   imageKind: 'icon',
   icon: 'banh-mi',
   imageUrl: null,
@@ -106,6 +113,8 @@ export function productFormValues(product: MenuProduct): ProductFormValues {
   return {
     name: product.name,
     cat: product.cat,
+    // Not on the menu record either; the dialog fills it from the catalogue.
+    description: '',
     // A dish that has a photo opens on the photo; one that never had opens on
     // the icon it is already showing.
     imageKind: product.imageUrl === null ? 'icon' : 'photo',
@@ -184,6 +193,11 @@ export function validateProductForm(
     errors.cat = `Tên danh mục tối đa ${MAX_CATEGORY_LENGTH} ký tự.`;
   }
 
+  const description = values.description.trim();
+  if (description.length > MAX_DESCRIPTION_LENGTH) {
+    errors.description = `Mô tả tối đa ${MAX_DESCRIPTION_LENGTH} ký tự.`;
+  }
+
   const price = parseWholeNumber(values.price);
   if (price === undefined) {
     errors.price = 'Giá bán phải là số nguyên đồng, không âm.';
@@ -258,6 +272,7 @@ export function validateProductForm(
     draft: {
       name,
       cat,
+      description: description === '' ? null : description,
       // Exactly one of the two reaches the server, which enforces the same
       // rule: the other is cleared rather than carried along as a leftover.
       icon: values.icon,
