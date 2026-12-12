@@ -33,13 +33,28 @@ final class RolePermissionSeeder extends Seeder
         ['code' => 'menu.manage', 'description' => 'Publish menus, prices, schedules and sold-out state'],
         ['code' => 'inventory.read', 'description' => 'View daily portions and stock movements'],
         ['code' => 'inventory.manage', 'description' => 'Adjust daily capacity and correct stock'],
+        // Split from inventory.read on purpose: the kitchen needs to see what
+        // is on the shelf to cook, but KITCHEN_STAFF is defined below as
+        // having no pricing access, and what an ingredient cost is pricing.
+        ['code' => 'inventory.cost.read', 'description' => 'View ingredient costs and stock valuation'],
         ['code' => 'order.read', 'description' => 'View orders and order history'],
         ['code' => 'order.transition', 'description' => 'Advance or cancel an order status'],
         ['code' => 'kitchen.operate', 'description' => 'Work the kitchen queue: preparing and ready'],
         ['code' => 'payment.read', 'description' => 'View payments and the reconciliation queue'],
         ['code' => 'payment.confirm', 'description' => 'Mark a payment PAID after verifying receipt'],
         ['code' => 'payment.bank-account.manage', 'description' => 'Change the store receiving bank account'],
-        ['code' => 'report.read', 'description' => 'View sales and operational reports'],
+        ['code' => 'promotion.read', 'description' => 'View discount codes and their usage'],
+        ['code' => 'promotion.manage', 'description' => 'Create, edit and retire discount codes'],
+        ['code' => 'loyalty.read', 'description' => "View members' points and the reward catalogue"],
+        ['code' => 'loyalty.redeem', 'description' => "Spend a member's points on a reward"],
+        ['code' => 'loyalty.manage', 'description' => 'Manage the reward catalogue and the earning rate'],
+        // What the shop spends outside the kitchen: rent, wages, utilities.
+        // Split from report.read because reading a profit figure and being
+        // able to change the costs it is built from are different levels of
+        // trust (CLAUDE.md section 8).
+        ['code' => 'finance.read', 'description' => 'View recorded operating expenses'],
+        ['code' => 'finance.manage', 'description' => 'Record and correct operating expenses'],
+        ['code' => 'report.read', 'description' => 'View sales, profit and operational reports'],
         ['code' => 'audit.read', 'description' => 'Read the audit log'],
     ];
 
@@ -96,7 +111,11 @@ final class RolePermissionSeeder extends Seeder
      *
      * STORE_MANAGER deliberately lacks payment.bank-account.manage: changing
      * where money lands is an owner-level action (CLAUDE.md §6).
+     * CASHIER reads discount codes to apply one at the counter but cannot
+     * create them: inventing a discount is deciding to give money away.
      * KITCHEN_STAFF sees no payment or pricing data at all.
+     * Neither CASHIER nor KITCHEN_STAFF holds finance.read: what the shop pays
+     * in rent and wages is not information a counter shift needs.
      *
      * @return list<array{code: string, name: string, scope: string, description: string, permissions: list<string>}>
      */
@@ -132,11 +151,28 @@ final class RolePermissionSeeder extends Seeder
                     'menu.manage',
                     'inventory.read',
                     'inventory.manage',
+                    'inventory.cost.read',
                     'order.read',
                     'order.transition',
                     'kitchen.operate',
                     'payment.read',
                     'payment.confirm',
+                    // Discounts are money given away, which a manager may
+                    // decide; a cashier may not (see the CASHIER grants).
+                    'promotion.read',
+                    'promotion.manage',
+                    // The reward catalogue and the earning rate are the same
+                    // kind of decision as a discount code - a manager's call,
+                    // not a cashier's.
+                    'loyalty.read',
+                    'loyalty.redeem',
+                    'loyalty.manage',
+                    // A manager books the electricity bill and the day's
+                    // wages - the same level of trust as deciding a discount,
+                    // which they already hold above. The owner can see who
+                    // entered what in the audit trail either way.
+                    'finance.read',
+                    'finance.manage',
                     'report.read',
                 ],
             ],
@@ -152,6 +188,14 @@ final class RolePermissionSeeder extends Seeder
                     'order.transition',
                     'payment.read',
                     'payment.confirm',
+                    // Reads codes to apply one at the counter, but cannot
+                    // invent a discount: that is the manager's decision.
+                    'promotion.read',
+                    // Looks up a member's balance and hands over a reward at
+                    // the counter, same trust level as collecting cash - but
+                    // cannot add rewards or change the earning rate.
+                    'loyalty.read',
+                    'loyalty.redeem',
                 ],
             ],
             [

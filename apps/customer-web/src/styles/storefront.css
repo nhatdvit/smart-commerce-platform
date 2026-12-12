@@ -1,0 +1,3876 @@
+/*
+ * Phú Quý storefront design stylesheet.
+ *
+ * Taken verbatim from the delivered design package
+ * (phu-quy-food-storefront-v5), so the port stays pixel-faithful: layout,
+ * spacing, colours, typography and the four responsive breakpoints are the
+ * designer's, not a Tailwind re-interpretation. It loads AFTER globals.css, so
+ * it wins over the Tailwind preflight where the two disagree.
+ *
+ * Tailwind and the shared tokens stay configured for components built from
+ * here on; this file is the design of record for the storefront screen.
+ */
+:root {
+  --navy: #0d2344;
+  --yellow: #ffce21;
+  --red: #b5150b;
+  --line: #e9edf2;
+  --muted: #718096;
+  --shadow: 0 6px 20px rgba(18, 39, 68, 0.08);
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+}
+body {
+  margin: 0;
+  background: #f8fafc;
+  color: var(--navy);
+  font:
+    14px/1.5 Inter,
+    Arial,
+    'Segoe UI',
+    sans-serif;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  /* No double-tap-to-zoom on anything you press; pinch-zoom is untouched. */
+  touch-action: manipulation;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid #ffc700;
+  outline-offset: 2px;
+}
+.header {
+  height: 80px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  background: #fff;
+  padding: 0 max(22px, calc((100vw - 1680px) / 2));
+  box-shadow: 0 1px 8px #14243a12;
+  position: static;
+  z-index: 20;
+}
+/*
+ * The hero banner is the page's first section, so a header that is sticky
+ * from scroll position zero has no "slack" before it starts overlapping
+ * the hero - it would cover the headline and the top of the cover photo on
+ * the very first scroll tick. `usePinnedHeader` only adds this class once
+ * the hero has scrolled completely out of view, so switching `.header`
+ * from static to sticky never fights with content still inside it.
+ */
+.header--pinned {
+  position: sticky;
+  top: 0;
+}
+/*
+ * The nav links and the category bar jump here via scrollToSection. Once
+ * the header is pinned (`.header--pinned`), landing without this would put
+ * the top of the target right under the header - the same problem the hero
+ * itself had before `usePinnedHeader`, just further down the page.
+ */
+#menu,
+#rewards {
+  scroll-margin-top: 96px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 220px;
+  cursor: pointer;
+}
+.brand-icon {
+  font-size: 36px;
+}
+.brand strong {
+  display: block;
+  font-size: 25px;
+  line-height: 1.1;
+  letter-spacing: -1px;
+}
+.brand small {
+  display: block;
+  font-size: 14px;
+}
+.topnav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.topnav button {
+  border: 0;
+  background: transparent;
+  padding: 10px 13px;
+  font-weight: 700;
+  color: var(--navy);
+  border-radius: 25px;
+}
+.topnav button:hover,
+.topnav .nav-active {
+  background: #ffe568;
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #d9e0e9;
+  border-radius: 40px;
+  padding: 7px 14px;
+  margin-left: auto;
+  min-width: 180px;
+  max-width: 340px;
+  flex: 1;
+}
+.search span {
+  font-size: 22px;
+}
+.search input {
+  border: 0;
+  outline: 0;
+  min-width: 0;
+  width: 100%;
+  font-size: 13px;
+}
+.search kbd {
+  font-size: 20px;
+}
+.header-cart {
+  position: relative;
+  background: transparent;
+  border: 0;
+  font-size: 26px;
+}
+.header-cart span {
+  position: absolute;
+  right: -4px;
+  top: -7px;
+  background: #d82016;
+  color: white;
+  border-radius: 50%;
+  font-size: 11px;
+  min-width: 18px;
+  line-height: 18px;
+}
+.login {
+  border: 1px solid #d9e0e9;
+  border-radius: 30px;
+  background: white;
+  padding: 10px 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.page {
+  max-width: 1740px;
+  margin: auto;
+  padding: 18px 26px 30px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 370px;
+  gap: 22px;
+}
+.main-column {
+  min-width: 0;
+}
+.hero {
+  height: 308px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 17px;
+  background: linear-gradient(115deg, #082442 0%, #0b2c4b 52%, #253b36 100%);
+  display: flex;
+  color: white;
+}
+.hero-copy {
+  position: relative;
+  z-index: 2;
+  width: 55%;
+  padding: 22px 28px;
+}
+.eyebrow {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #ffd94a;
+}
+.hero h1 {
+  font-size: clamp(27px, 3vw, 45px);
+  line-height: 1.06;
+  margin: 8px 0 12px;
+  font-weight: 900;
+  letter-spacing: -1px;
+}
+.hero h1 em {
+  font-style: italic;
+  color: var(--yellow);
+}
+.hero p {
+  font-size: 15px;
+  max-width: 400px;
+  margin: 0 0 15px;
+}
+.hero-photo {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 61%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+.hero:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #082442 0%, #082442 31%, #082442b5 47%, transparent 75%);
+  pointer-events: none;
+}
+.btn {
+  border: 0;
+  border-radius: 35px;
+  padding: 12px 22px;
+  font-weight: 850;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  /* `.btn` also styles the "Đơn hàng của tôi" link - no underline on an <a>. */
+  text-decoration: none;
+}
+.btn-yellow {
+  background: linear-gradient(180deg, #ffe45b, #ffc600);
+  color: #111c34;
+}
+.btn-yellow:hover {
+  filter: brightness(0.97);
+}
+.btn-centered {
+  justify-content: center;
+}
+.btn-outline {
+  background: #fff;
+  border: 1.5px solid var(--line);
+  color: var(--navy);
+}
+.btn-outline:hover {
+  border-color: var(--navy);
+  background: #f8fafc;
+}
+.btn-danger-outline {
+  background: #fff;
+  border: 1.5px solid #f4c7c2;
+  color: var(--red);
+}
+.btn-danger-outline:hover {
+  border-color: var(--red);
+  background: #fdf1f0;
+}
+.hero-features {
+  display: flex;
+  gap: 20px;
+  margin-top: 18px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.hero-features span {
+  display: block;
+}
+.hero-dots {
+  position: absolute;
+  z-index: 3;
+  bottom: 9px;
+  left: 50%;
+  display: flex;
+  gap: 6px;
+}
+.hero-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+}
+.hero-dots .active {
+  background: var(--yellow);
+}
+.categories {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 10px;
+  margin: 15px 0 22px;
+}
+.category {
+  border: 1px solid #ebeff4;
+  background: #fff;
+  border-radius: 16px;
+  min-height: 93px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--navy);
+}
+.category span {
+  font-size: 32px;
+}
+.category b {
+  font-size: 12px;
+}
+.category.active,
+.category:hover {
+  background: #ffe781;
+  border-color: #ffe781;
+}
+.product-section {
+  margin-bottom: 22px;
+}
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+.section-heading h2 {
+  font-size: 24px;
+  letter-spacing: -0.7px;
+  margin: 0;
+}
+/* How many dishes this block holds - the count the "see all" link used to sit
+   in, now that each block already shows all of its own kind. */
+.section-count {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.heart {
+  position: absolute;
+  right: 7px;
+  top: 7px;
+  background: #fff;
+  border: 0;
+  border-radius: 50%;
+  width: 27px;
+  height: 27px;
+  color: #bd221b;
+  font-size: 20px;
+  line-height: 27px;
+}
+.heart.liked {
+  background: #ffe1de;
+}
+.add {
+  width: 29px;
+  height: 29px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffca00;
+  color: #fff;
+  font-size: 24px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.why {
+  display: flex;
+  gap: 12px;
+  background: #fff;
+  border-radius: 16px;
+  padding: 17px;
+  justify-content: space-around;
+}
+.why div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.why strong {
+  font-size: 13px;
+}
+.why small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.right-column {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-width: 0;
+}
+.panel {
+  background: #fff;
+  border: 1px solid #e9edf3;
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  padding: 17px;
+}
+.panel-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.panel h3 {
+  font-size: 16px;
+  margin: 0;
+  font-weight: 850;
+}
+.text-danger {
+  color: #dc2419;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+}
+.cart-items {
+  max-height: 365px;
+  overflow: auto;
+  margin: 10px 0;
+}
+.cart-empty {
+  text-align: center;
+  padding: 30px 8px;
+  color: #77849a;
+}
+.cart-empty span {
+  font-size: 35px;
+  display: block;
+}
+.cart-line {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+}
+.cart-line img {
+  width: 66px;
+  height: 66px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.cart-detail {
+  min-width: 0;
+}
+.cart-name {
+  font-weight: 800;
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.cart-unit {
+  font-size: 10px;
+  color: var(--muted);
+}
+.cart-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 5px;
+}
+.qty {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+.qty button {
+  border: 1px solid #e4eaf2;
+  background: white;
+  border-radius: 50%;
+  width: 25px;
+  height: 25px;
+}
+.cart-price {
+  font-weight: 800;
+  color: var(--red);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.coupon-entry {
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
+}
+.coupon-entry label {
+  font-weight: 800;
+  font-size: 12px;
+}
+/* A preordered basket, in the cart: which day it will be ready. */
+.cart-preorder-note {
+  margin: 10px 0 0;
+  border-radius: 10px;
+  background: #eef3ff;
+  padding: 9px 11px;
+  color: #27418f;
+  font-size: 12px;
+  font-weight: 600;
+}
+.coupon-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.coupon-row input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #e0e5ed;
+  border-radius: 9px;
+  padding: 9px;
+  font-size: 12px;
+}
+.coupon-row button {
+  border: 0;
+  background: #fff0bd;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.coupon-entry small {
+  color: #8590a1;
+  font-size: 10px;
+}
+.totals {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.totals > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+.totals strong {
+  font-size: 17px;
+  color: var(--red);
+}
+.totals .total {
+  font-weight: 800;
+}
+.checkout-btn {
+  width: 100%;
+  margin-top: 10px;
+  justify-content: center;
+}
+.reward-panel {
+  background: linear-gradient(115deg, #fff8e6, #fff1c6);
+  min-height: 130px;
+}
+.reward-big {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.reward-big strong {
+  font-size: 28px;
+  color: var(--red);
+}
+.reward-big span {
+  font-size: 45px;
+}
+.reward-link {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: #0860cc;
+  font-weight: 800;
+}
+.trust-panel {
+  display: flex;
+  justify-content: space-between;
+  text-align: center;
+}
+.trust-panel div {
+  font-size: 22px;
+  flex: 1;
+  border-right: 1px solid var(--line);
+}
+.trust-panel div:last-child {
+  border: 0;
+}
+.trust-panel span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+}
+footer {
+  text-align: center;
+  color: #8190a3;
+  padding: 22px 12px 75px;
+  font-size: 12px;
+}
+.mobile-bar {
+  display: none;
+}
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: #091c36a8;
+  z-index: 49;
+}
+.drawer,
+.modal {
+  position: fixed;
+  background: #fff;
+  z-index: 50;
+  box-shadow: 0 20px 60px #0003;
+}
+.drawer {
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: min(420px, 100%);
+  overflow: auto;
+  padding: 20px;
+}
+.modal {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 20px;
+  width: min(520px, calc(100% - 24px));
+  max-height: 90vh;
+  overflow: auto;
+  padding: 22px;
+}
+.drawer-head,
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+}
+.drawer-head h3,
+.modal-head h3 {
+  margin: 0;
+  font-size: 20px;
+}
+.close {
+  border: 0;
+  background: #f1f3f7;
+  border-radius: 50%;
+  height: 32px;
+  width: 32px;
+}
+.form-row {
+  margin: 12px 0;
+}
+.form-row label {
+  display: block;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+.form-row input,
+.form-row select,
+.form-row textarea {
+  width: 100%;
+  padding: 11px;
+  border: 1px solid #dbe1ea;
+  border-radius: 10px;
+  background: #fff;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.modal-note {
+  color: #748096;
+  font-size: 12px;
+}
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--navy);
+  font-weight: 800;
+  text-decoration: underline;
+}
+.notice {
+  background: #fff6e0;
+  border: 1px solid #ffe08a;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--navy);
+}
+.modal-subheading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--navy);
+}
+.sign-in-panel {
+  text-align: center;
+}
+.sign-in-panel .btn {
+  width: 100%;
+  justify-content: center;
+  margin-top: 10px;
+}
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.profile-avatar {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--navy), #163a63);
+  color: var(--yellow);
+  font-size: 20px;
+  font-weight: 900;
+}
+.profile-identity strong {
+  display: block;
+  font-size: 16px;
+}
+.profile-identity small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.profile-section {
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  margin: 22px 0 18px;
+}
+.profile-section .form-row:last-of-type {
+  margin-bottom: 14px;
+}
+.logout-button {
+  width: 100%;
+}
+.qr-section {
+  text-align: center;
+}
+.qr-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+.qr-code {
+  border-radius: 10px;
+  background: #fff;
+  padding: 8px;
+}
+.qr-placeholder {
+  width: 220px;
+  height: 220px;
+  margin: 0 auto 10px;
+  background: #eef1f5;
+  border-radius: 10px;
+}
+.qr-details {
+  text-align: left;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 10px auto 0;
+  max-width: 280px;
+  overflow: hidden;
+}
+.qr-detail-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--line);
+}
+.qr-detail-row:last-child {
+  border-bottom: none;
+}
+.qr-detail-row dt {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.qr-detail-row dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  word-break: break-word;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* --------------------------------------------- Order-confirmed modal --
+ * "Đặt hàng thành công" - ported from the approved design mock
+ * (vietqr-popup), wider than the other modals so the QR and bank details
+ * can sit side by side on anything past phone width.
+ */
+.confirm-modal {
+  width: min(760px, calc(100% - 24px));
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.confirm-close {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+}
+.confirm-head {
+  position: relative;
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  padding: 24px 56px 18px 24px;
+}
+.confirm-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #19ae78;
+  color: #fff;
+  box-shadow: 0 0 0 8px #eaf8f1;
+}
+.confirm-head h3 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.5px;
+}
+.confirm-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.confirm-order-chip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: #f0f3f7;
+  border-radius: 12px;
+  padding: 7px 11px;
+  margin-top: 10px;
+  width: fit-content;
+  font-size: 12.5px;
+}
+.confirm-order-chip span {
+  color: var(--muted);
+}
+.confirm-body {
+  overflow: auto;
+  padding: 0 24px 4px;
+}
+.confirm-section {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+  background: #f7f9fc;
+  margin-bottom: 14px;
+}
+.confirm-section h4 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.confirm-payment-grid {
+  display: grid;
+  grid-template-columns: 0.85fr 1.4fr;
+  gap: 20px;
+  align-items: center;
+  margin: 16px 0;
+}
+.confirm-qr-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.confirm-bank-col .qr-details {
+  max-width: none;
+  margin: 0;
+}
+.confirm-amount {
+  margin-top: 12px;
+  background: #fff2cc;
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.confirm-amount span {
+  display: block;
+  color: #7a5a00;
+  font-size: 12px;
+}
+.confirm-amount strong {
+  font-size: 24px;
+  color: #9a6200;
+}
+.confirm-info {
+  background: #eaf2fc;
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: #27466e;
+  font-size: 12.5px;
+  margin: 0 0 4px;
+}
+/* The customer's own order note, read back from the server. `pre-wrap` keeps
+   the line breaks they typed; `break-word` stops one long unbroken string
+   widening the dialog. */
+.confirm-note {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fff6e0;
+  border: 1px solid #ffe08a;
+  color: var(--navy);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.confirm-section-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  font-weight: 800;
+  color: var(--muted);
+  margin: 16px 0 10px;
+}
+.confirm-section-label:before,
+.confirm-section-label:after {
+  content: '';
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+.confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.confirm-receipt-preview {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.confirm-receipt-preview img {
+  max-width: 100%;
+  max-height: 160px;
+  border-radius: 10px;
+}
+.confirm-steps {
+  display: flex;
+  margin: 16px 0;
+  text-align: center;
+  font-size: 12px;
+}
+.confirm-step {
+  flex: 1;
+  position: relative;
+  color: var(--muted);
+}
+.confirm-step:not(:last-child):after {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--line);
+}
+.confirm-step i {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 6px;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  font-style: normal;
+}
+.confirm-step.is-done i {
+  background: var(--yellow);
+  border-color: var(--yellow);
+  color: var(--navy);
+}
+.confirm-step.is-active i {
+  border-color: var(--yellow);
+}
+.confirm-step.is-active {
+  color: var(--navy);
+  font-weight: 700;
+}
+.confirm-step small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+.confirm-payment-status {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-size: 13px;
+}
+.confirm-payment-status strong {
+  color: #996400;
+}
+.confirm-foot {
+  padding: 14px 24px 20px;
+  background: #fff;
+  border-top: 1px solid var(--line);
+}
+.copy-btn {
+  background: transparent;
+  border: 0;
+  padding: 2px;
+  display: inline-flex;
+  color: var(--muted);
+  border-radius: 6px;
+}
+.copy-btn:hover {
+  background: #e3e8ef;
+  color: var(--navy);
+}
+@media (max-width: 640px) {
+  .confirm-payment-grid,
+  .confirm-actions {
+    grid-template-columns: 1fr;
+  }
+}
+.transfer-report {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.transfer-report-upload {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+  text-align: center;
+}
+.transfer-report-upload input {
+  display: none;
+}
+.transfer-reported {
+  background: #eafaf0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: #1d8a56;
+  text-align: left;
+}
+.modal-total {
+  font-size: 21px;
+  font-weight: 900;
+  color: var(--red);
+  text-align: right;
+  margin: 12px 0;
+}
+.modal .btn {
+  width: 100%;
+  justify-content: center;
+}
+.reward-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.reward-item img {
+  width: 70px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.reward-item div {
+  flex: 1;
+}
+.reward-item strong,
+.reward-item small {
+  display: block;
+}
+.reward-item button {
+  border: 0;
+  background: var(--yellow);
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-weight: 800;
+}
+.toast {
+  position: fixed;
+  z-index: 80;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #102747;
+  color: #fff;
+  border-radius: 14px;
+  padding: 12px 20px;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.toast.show {
+  opacity: 1;
+}
+.hide {
+  display: none !important;
+}
+@media (max-width: 1450px) {
+  .header {
+    gap: 10px;
+  }
+  .brand {
+    min-width: 160px;
+  }
+  .brand strong {
+    font-size: 21px;
+  }
+  .topnav button {
+    padding: 9px;
+  }
+  .page {
+    grid-template-columns: minmax(0, 1fr) 325px;
+    gap: 15px;
+    padding: 16px;
+  }
+  .categories {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .hero-copy {
+    width: 65%;
+  }
+}
+@media (max-width: 1024px) {
+  .header {
+    height: 68px;
+  }
+  .topnav {
+    display: none;
+  }
+  .page {
+    grid-template-columns: minmax(0, 1fr) 290px;
+  }
+  .hero {
+    height: 290px;
+  }
+  .hero-copy {
+    padding: 20px;
+    width: 68%;
+  }
+  .hero h1 {
+    font-size: 32px;
+  }
+  .hero p {
+    font-size: 13px;
+  }
+  .hero-features {
+    gap: 9px;
+  }
+  .section-heading h2 {
+    font-size: 20px;
+  }
+  .categories {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .header {
+    height: 62px;
+    padding: 0 12px;
+    gap: 9px;
+  }
+  .brand {
+    min-width: 0;
+  }
+  .brand strong {
+    font-size: 19px;
+  }
+  .brand small {
+    font-size: 10px;
+  }
+  .brand-icon {
+    font-size: 27px;
+  }
+  .search {
+    max-width: none;
+    min-width: 0;
+    padding: 5px 9px;
+  }
+  .search input {
+    font-size: 11px;
+  }
+  .search kbd,
+  .login,
+  .header-cart {
+    display: none;
+  }
+  .page {
+    display: block;
+    padding: 10px 12px;
+  }
+  .right-column {
+    display: none;
+  }
+  .hero {
+    height: 280px;
+  }
+  .hero-copy {
+    padding: 17px;
+    width: 88%;
+  }
+  .hero h1 {
+    font-size: 31px;
+  }
+  .hero p {
+    font-size: 12px;
+    max-width: 260px;
+  }
+  .hero-photo {
+    width: 75%;
+    opacity: 0.6;
+  }
+  .hero:after {
+    background: linear-gradient(90deg, #082442 0%, #082442d9 38%, #08244250 100%);
+  }
+  .hero-features {
+    font-size: 9px;
+    gap: 8px;
+    margin-top: 13px;
+  }
+  .categories {
+    display: flex;
+    overflow: auto;
+    gap: 9px;
+    padding: 2px 1px 12px;
+    scrollbar-width: none;
+  }
+  .category {
+    min-width: 94px;
+    min-height: 82px;
+  }
+  .category span {
+    font-size: 27px;
+  }
+  .category b {
+    font-size: 11px;
+  }
+  .section-heading h2 {
+    font-size: 18px;
+  }
+  .why {
+    padding: 10px;
+  }
+  .why strong {
+    font-size: 11px;
+  }
+  .why small {
+    font-size: 9px;
+  }
+  .mobile-bar {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 65px;
+    background: #fff;
+    z-index: 30;
+    justify-content: space-around;
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -2px 10px #0001;
+  }
+  .mobile-bar button {
+    background: none;
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    color: var(--navy);
+  }
+  .mobile-bar button span {
+    font-size: 10px;
+    font-weight: 800;
+  }
+  /* The row the reader is on. A top rule plus a tinted icon and label rather
+     than the header nav's filled pill: a pill inside a 65px bar leaves the
+     label nowhere to sit, and the icons take their colour from `color`. */
+  .mobile-bar .mobile-bar-active {
+    box-shadow: inset 0 3px 0 0 #ffbf00;
+    color: #a86b00;
+  }
+  footer {
+    padding-bottom: 85px;
+  }
+}
+@media (max-width: 390px) {
+  .hero h1 {
+    font-size: 27px;
+  }
+  .hero-features span:last-child {
+    display: none;
+  }
+  .section-heading h2 {
+    font-size: 16px;
+  }
+  .add {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+/*
+ * Port additions. Everything above this point is the delivered stylesheet,
+ * unchanged; both rules here are recorded in
+ * docs/architecture/DESIGN_PORT_NOTES.md.
+ *
+ * 1. Typeface. The delivered rule asked for `Inter` but the package never
+ *    loaded it, so the site fell back to Arial, whose Vietnamese diacritics
+ *    sit badly on ă/ơ/ư and the stacked tone marks. Be Vietnam Pro is drawn
+ *    for Vietnamese, is what the admin app already uses, and is loaded by
+ *    <link> in the layout. Only the family is overridden - the delivered size
+ *    and line-height from the `font:` shorthand still apply.
+ *
+ * 2. The favourite button now holds an SVG icon instead of a ♡ text glyph, so
+ *    it needs centring that `line-height` used to provide.
+ *
+ * 3. The emoji and symbol characters the design used as icons (🥖 🍜 🥤 🔥 ⭐
+ *    🛵 ⌕ ♟ ☷) are now one SVG line set - see components/storefront/icons.tsx.
+ *    An SVG is a replaced element, not a glyph, so it needs the baseline nudge
+ *    and flex handling that text got for free. Sizes come from the component,
+ *    so the few rules that sized those glyphs through `font-size` no longer do
+ *    anything and are left untouched.
+ */
+body {
+  font-family: 'Be Vietnam Pro', Arial, 'Segoe UI', sans-serif;
+}
+
+.heart {
+  display: grid;
+  place-items: center;
+}
+
+.storefront-icon {
+  display: inline-block;
+  vertical-align: -0.2em;
+  flex-shrink: 0;
+}
+
+/* Tiles, trust badges and the mobile bar stack their icon above a label. */
+.category .storefront-icon,
+.trust-panel .storefront-icon,
+.mobile-bar .storefront-icon,
+.why .storefront-icon,
+.cart-empty .storefront-icon,
+.reward-big .storefront-icon {
+  display: block;
+  vertical-align: baseline;
+}
+
+.why div .storefront-icon,
+.cart-empty .storefront-icon {
+  margin: 0 auto;
+}
+
+/*
+ * Deliberately no `display` rule on .header-cart or .login: this block sits
+ * after the media queries, so setting one here would beat the design's
+ * `display:none` for them below 760px and bring both back on mobile. The
+ * icons line up on the baseline nudge above instead.
+ */
+.search .storefront-icon {
+  color: #7c8b9e;
+}
+
+/*
+ * Brand logo. The design's `.brand-icon` rule sized an emoji through
+ * `font-size`; an image needs its own box. Heights follow the design's three
+ * header heights (80 / 68 / 62px) so the lockup keeps its optical weight.
+ *
+ * No `display` rule here: this block is after the media queries.
+ */
+.brand-logo {
+  height: 42px;
+  width: auto;
+  object-fit: contain;
+}
+
+@media (max-width: 1450px) {
+  .brand-logo {
+    height: 38px;
+  }
+}
+
+@media (max-width: 760px) {
+  .brand-logo {
+    height: 32px;
+  }
+}
+
+/*
+ * ================================================================
+ * Homepage redesign v2 - a second, lighter CSS pass over the same
+ * v5 markup (delivered package `bep-nha-minh-storefront`), ported the
+ * same way as the block above: appended here rather than rewriting the
+ * rules it supersedes, so this section is reviewable as its own diff.
+ * Recorded in docs/architecture/DESIGN_PORT_NOTES.md.
+ *
+ * The delivered stylesheet placed `.hero` and `.delivery` as direct
+ * children of `.page` (`grid-column:1/-1`), full-width above and below
+ * the two-column area - not nested in `.main-column` the way v5 had
+ * it. The markup now matches: see StorefrontApp.tsx.
+ *
+ * Deviation: the delivered `.cart-panel{position:sticky;top:84px}` is
+ * dropped. Cart, loyalty and trust are stacked panels in the
+ * same column, so a sticky first panel rides over the others as the
+ * page scrolls rather than leaving room for them - visible on first
+ * scroll, not on the static mock. The cart panel scrolls in flow instead.
+ * ================================================================
+ */
+:root {
+  --navy: #102442;
+  --yellow: #ffca22;
+  --shadow: 0 5px 18px rgba(20, 36, 58, 0.05);
+}
+body {
+  background: #f8f9fa;
+}
+.header {
+  height: 72px;
+  padding-inline: max(24px, calc((100vw - 1320px) / 2));
+  gap: 18px;
+}
+.brand {
+  min-width: 205px;
+}
+.brand strong {
+  font-size: 22px;
+}
+.brand small {
+  font-size: 12px;
+}
+.topnav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.page {
+  max-width: 1380px;
+  padding: 24px;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 24px;
+}
+.hero {
+  grid-column: 1 / -1;
+  height: clamp(310px, 31vw, 420px);
+  background: #eef1f3;
+  color: var(--navy);
+  border-radius: 24px;
+}
+.hero-copy {
+  width: 48%;
+  padding: clamp(25px, 4vw, 54px);
+  align-self: center;
+}
+.hero h1 {
+  font-size: clamp(32px, 3.6vw, 52px);
+  line-height: 1.12;
+}
+.hero p {
+  max-width: 370px;
+}
+.eyebrow {
+  color: var(--navy);
+}
+.hero h1 em {
+  color: #e9a600;
+}
+.hero-photo {
+  width: 58%;
+  border-radius: 22% 0 0 22% / 50% 0 0 50%;
+  opacity: 1;
+}
+.hero:after {
+  display: none;
+}
+.hero-features {
+  font-size: 12px;
+  gap: 16px;
+  font-weight: 400;
+}
+.hero-feature {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.hero-features strong {
+  display: block;
+  font-weight: 800;
+}
+.hero-features small {
+  display: block;
+  font-weight: 500;
+  color: var(--muted);
+}
+.hero-nav {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--navy);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 8px rgba(20, 36, 58, 0.18);
+}
+/* The photo starts at `left:42%` (`.hero-photo` is 58% wide, right-aligned),
+   so the prev arrow sits on its left edge rather than floating in the text
+   column; the next arrow sits on the photo's own right edge as normal. */
+.hero-nav.prev {
+  left: 42%;
+  transform: translate(-50%, -50%);
+}
+.hero-nav.next {
+  right: 16px;
+  transform: translateY(-50%);
+}
+.categories {
+  display: flex;
+  overflow-x: auto;
+  gap: 9px;
+  margin: 0 0 28px;
+  padding: 2px 0 8px;
+  scrollbar-width: thin;
+}
+.category {
+  flex: 1;
+  min-width: 76px;
+  min-height: 85px;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.category span {
+  font-size: 25px;
+}
+.category.active {
+  background: #ffda53;
+}
+.add {
+  width: 34px;
+  height: 34px;
+  color: var(--navy);
+}
+.section-heading h2 {
+  font-size: 23px;
+}
+.product-section {
+  margin-bottom: 30px;
+}
+.right-column {
+  gap: 18px;
+}
+.cart-empty strong {
+  display: block;
+  color: var(--navy);
+  font-size: 13px;
+  margin-top: 4px;
+}
+.panel {
+  border-radius: 18px;
+  padding: 18px;
+}
+.trust-panel {
+  background: #eef3fa;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  text-align: left;
+}
+.trust-panel h3 {
+  margin-bottom: 2px;
+}
+.trust-panel div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  border: 0;
+  font-size: inherit;
+}
+.trust-panel strong {
+  display: block;
+  font-size: 13px;
+}
+.trust-panel small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+.reward-big > span {
+  font-size: 32px;
+}
+.delivery {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 25px 36px;
+  background: #fff4dc;
+  border-radius: 22px;
+}
+.delivery-info {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.delivery-art {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #ffe3b0;
+  color: #9a5d00;
+}
+.delivery-copy h2,
+.delivery-copy p {
+  margin: 0;
+}
+.delivery-copy p {
+  margin-top: 5px;
+  color: #526078;
+}
+#menu {
+  scroll-margin-top: 90px;
+}
+.cart-empty {
+  padding: 35px 8px;
+}
+.why {
+  border: 1px solid var(--line);
+}
+
+@media (max-width: 1150px) {
+  .topnav {
+    display: none;
+  }
+  .page {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+  .hero-copy {
+    width: 53%;
+  }
+  .hero h1 {
+    font-size: 36px;
+  }
+}
+@media (max-width: 900px) {
+  .hero-copy {
+    padding: 24px;
+  }
+  .hero-features {
+    font-size: 10px;
+  }
+  .hero h1 {
+    font-size: 32px;
+  }
+}
+@media (max-width: 760px) {
+  .header {
+    padding: 0 12px;
+    height: 64px;
+    gap: 10px;
+  }
+  .brand {
+    min-width: 0;
+  }
+  .search {
+    min-width: 0;
+  }
+  .page {
+    display: block;
+    padding: 12px;
+  }
+  .hero {
+    height: 340px;
+    margin-bottom: 15px;
+    align-items: flex-start;
+    background: #eef1f3;
+  }
+  .hero-copy {
+    width: 100%;
+    padding: 20px;
+    align-self: flex-start;
+  }
+  .hero h1 {
+    font-size: 29px;
+    margin: 7px 0;
+  }
+  .hero p {
+    font-size: 12px;
+    max-width: 290px;
+  }
+  .hero-photo {
+    width: 100%;
+    height: 46%;
+    top: auto;
+    bottom: 0;
+    border-radius: 24% 0 0 0;
+    object-position: center 65%;
+  }
+  .hero-features,
+  .hero-nav {
+    display: none;
+  }
+  .hero .btn {
+    padding: 9px 16px;
+  }
+  .categories {
+    margin-bottom: 18px;
+  }
+  .category {
+    min-width: 80px;
+    min-height: 70px;
+  }
+  .section-heading h2 {
+    font-size: 19px;
+  }
+  .delivery {
+    padding: 20px;
+    flex-direction: column;
+    align-items: flex-start;
+    margin-top: 20px;
+  }
+  .delivery-copy h2 {
+    font-size: 19px;
+  }
+  .right-column {
+    display: none;
+  }
+  .mobile-bar {
+    height: 65px;
+  }
+}
+
+.cart-fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 31;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffbf00;
+  color: var(--navy);
+  box-shadow: 0 8px 22px #0b1f3a40;
+  cursor: pointer;
+}
+.cart-fab b {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 22px;
+  padding: 0 5px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: #d82016;
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+}
+@media (max-width: 760px) {
+  /* Just above the fixed .mobile-bar. */
+  .cart-fab {
+    right: 14px;
+    bottom: 78px;
+    width: 54px;
+    height: 54px;
+  }
+}
+/* Equal slots on a phone, equal however long a customer's name is. */
+@media (max-width: 760px) {
+  .mobile-bar button {
+    flex: 1;
+    min-width: 0;
+    padding: 0 2px;
+  }
+  .mobile-bar button span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Signed in: the initial in a filled circle, with a green "online" dot. */
+  .mobile-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #ffbf00;
+    color: var(--navy);
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 900;
+    line-height: 1;
+  }
+  .mobile-avatar::after {
+    content: '';
+    position: absolute;
+    right: -2px;
+    bottom: -1px;
+    width: 7px;
+    height: 7px;
+    border: 1.5px solid #fff;
+    border-radius: 50%;
+    background: #1f9d55;
+  }
+}
+
+/*
+ * ================================================================
+ * Homepage redesign v3 - Modern Minimal premium pass.
+ *
+ * A third cascading layer over v5/v2 above, same convention: appended
+ * rather than rewriting the rules it supersedes, so this stays a
+ * reviewable diff of its own. Scope is intentionally bounded to what
+ * was actually verified in the browser this pass:
+ *   - the brand palette re-grounded on the approved token values below;
+ *   - the one real anti-pattern fix (every price read in alarm red);
+ *   - the editorial "Chả đặc sản" collection and the footer, both new
+ *     markup built straight on the token/spacing scale, not retrofit;
+ *   - the hero's prev/next arrows and dots, which pointed at a second
+ *     and third slide that were never real - one photo, not a carousel.
+ *
+ * Deliberately NOT touched: the many hardcoded hex values still spread
+ * through the v5/v2 blocks above (gradients, category-active gold,
+ * status tints) that `var(--navy)`/`var(--yellow)` do not reach. Pulling
+ * every one of those onto this token set is a real, separate migration -
+ * doing it unverified in the same pass as everything else here would be
+ * exactly the kind of change this project's own review process exists
+ * to catch.
+ * ================================================================
+ */
+:root {
+  --navy: #14243b;
+  --navy-deep: #0b192b;
+  --yellow: #f5b82e;
+  --yellow-2: #ffc83d;
+  --cream: #faf7f0;
+  --ink: #182536;
+  --muted: #64748b;
+  --muted-2: #94a3b8;
+  /* #64748b clears 4.5:1 on white but not on the cream surface below - a
+     real Lighthouse failure, measured, not assumed. This is the darkest
+     step that still reads as secondary text and clears AA on both. */
+  --muted-strong: #4b5566;
+  --line: #e8e9ed;
+  --green: #15803d;
+  --red: #dc2626;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 32px;
+  --sp-8: 40px;
+  --sp-9: 48px;
+  --sp-10: 64px;
+}
+
+/* One photo, not a carousel: these pointed at slides that never existed. */
+.hero-nav,
+.hero-dots {
+  display: none;
+}
+
+/*
+ * The footer: real information only (brand, today's real categories,
+ * copyright). No contact details, hours or social links - none of that is
+ * backed by a real endpoint yet (no public GET /stores/{id}), so inventing
+ * them would be exactly the fabricated-trust-signal the brief rules out.
+ */
+.site-footer {
+  background: var(--navy);
+  color: #fff;
+  padding: var(--sp-9) var(--sp-6) var(--sp-7);
+  margin-top: var(--sp-9);
+  text-align: left;
+  font-size: 14px;
+}
+.site-footer-grid {
+  max-width: 1380px;
+  margin: 0 auto;
+  display: grid;
+  /* The brand column is wider; every other column - contact, categories, or
+     both - shares what is left equally. Flowing by column rather than naming
+     three tracks means a shop with no contact details yet gets the same
+     two-column footer it always had, with no empty track beside it. */
+  grid-template-columns: minmax(0, 1.2fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--sp-9);
+  padding-bottom: var(--sp-7);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+.site-footer-brand p {
+  margin: var(--sp-3) 0 0;
+  color: #b7c0cd;
+  font-size: 13px;
+  max-width: 42ch;
+  line-height: 1.6;
+}
+.site-footer-brand strong {
+  font-size: 18px;
+}
+.site-footer-links h3 {
+  margin: 0 0 var(--sp-4);
+  font-size: 13px;
+  font-weight: 600;
+  color: #b7c0cd;
+}
+.site-footer-links ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.site-footer-links button {
+  border: 0;
+  background: none;
+  color: #fff;
+  font-size: 14px;
+  padding: 0;
+}
+.site-footer-links button:hover {
+  color: var(--yellow);
+}
+/* The shop's own details: phone, email, address, then its social accounts. */
+.site-footer-contact h3 {
+  margin: 0 0 var(--sp-4);
+  font-size: 13px;
+  font-weight: 600;
+  color: #b7c0cd;
+}
+.site-footer-contact ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.site-footer-contact li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  line-height: 1.5;
+}
+.site-footer-contact .storefront-icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--yellow);
+}
+.site-footer-contact a {
+  color: #fff;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.site-footer-contact a:hover {
+  color: var(--yellow);
+}
+.site-footer-contact small {
+  display: block;
+  margin-top: 2px;
+  color: #b7c0cd;
+  font-size: 12px;
+}
+/* Social accounts as a row of pills under the contact lines. */
+.site-footer-contact .site-footer-social {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-4);
+}
+.site-footer-social li {
+  display: block;
+}
+.site-footer-social a {
+  display: inline-block;
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.site-footer-social a:hover {
+  border-color: var(--yellow);
+}
+.site-footer-bottom {
+  max-width: 1380px;
+  margin: 0 auto;
+  padding-top: var(--sp-5);
+  color: #8695a8;
+  font-size: 12px;
+  text-align: center;
+}
+@media (max-width: 640px) {
+  .site-footer-grid {
+    grid-template-columns: 1fr;
+    grid-auto-flow: row;
+    gap: var(--sp-6);
+  }
+  /* Clears the fixed .mobile-bar (65-72px), same reasoning the old single-line
+     footer already had at `padding-bottom: 75px` before this pass. */
+  .site-footer {
+    padding-bottom: calc(var(--sp-9) + var(--sp-7));
+  }
+}
+
+/*
+ * ================================================================
+ * "Đơn hàng của tôi" redesign (delivered package `my-orders-v2`) -
+ * ported the same way as the other two blocks above: the delivered
+ * CSS adapted onto this page's own markup rather than rewritten, with
+ * class names prefixed `orders-` so nothing here collides with the
+ * homepage's `.hero`/`.right-column`/etc. Recorded in
+ * docs/architecture/DESIGN_PORT_NOTES.md, including the one delivered
+ * feature (star ratings) left out - no review/rating module exists on
+ * the backend to persist them to.
+ * ================================================================
+ */
+.orders-layout {
+  min-height: 100vh;
+  background: #faf8f5;
+}
+.orders-top {
+  height: 76px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 0 4%;
+}
+.orders-topnav {
+  gap: 4px;
+}
+.orders-topnav a {
+  display: inline-block;
+  padding: 10px 13px;
+  font-weight: 700;
+  color: var(--navy);
+  border-radius: 25px;
+  text-decoration: none;
+}
+.orders-topnav a:hover {
+  background: #ffe568;
+}
+.orders-page-note {
+  max-width: 480px;
+  margin: 60px auto;
+  text-align: center;
+}
+.orders-body {
+  max-width: 1600px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 28px;
+  padding: 24px 3%;
+}
+.orders-sidebar {
+  background: linear-gradient(150deg, #172c46, #102035);
+  border-radius: 24px;
+  padding: 12px;
+  color: #fff;
+  align-self: start;
+  box-shadow: 0 12px 30px rgba(21, 38, 62, 0.1);
+}
+.orders-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 14px 24px;
+}
+.orders-identity strong,
+.orders-identity small {
+  display: block;
+}
+.orders-identity small {
+  color: #e1e7f1;
+}
+.orders-avatar {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #fff5d9;
+  color: #e4a100;
+  font-size: 18px;
+  font-weight: 900;
+}
+.orders-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.orders-menu span,
+.orders-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 12px;
+  border-radius: 12px;
+  color: #d7deeb;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  background: none;
+  border: 0;
+  width: 100%;
+}
+.orders-menu .active {
+  background: linear-gradient(120deg, #ffda62, #ffc126);
+  color: var(--navy);
+  font-weight: 800;
+}
+.orders-points {
+  margin-left: auto;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffe9ad;
+  border-radius: 20px;
+  padding: 3px 9px;
+  font-size: 11px;
+}
+.orders-logout {
+  margin-top: 10px;
+  padding-top: 16px !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+}
+.orders-logout:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.orders-promo {
+  margin-top: 18px;
+  background: linear-gradient(135deg, #fffdf8, #f8ebd4);
+  border-radius: 18px;
+  padding: 22px 16px;
+  text-align: center;
+  color: var(--navy);
+}
+.orders-promo-badge {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 8px;
+  border-radius: 50%;
+  background: #ffe3b0;
+  color: #9a5d00;
+}
+.orders-promo h2 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.25;
+}
+.orders-promo p {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin: 8px 0 14px;
+}
+.orders-main {
+  min-width: 0;
+}
+.orders-hero {
+  display: flex;
+  align-items: center;
+  min-height: 90px;
+  margin-bottom: 16px;
+  padding: 18px 22px;
+  background: linear-gradient(110deg, transparent 55%, #fff0cf);
+  border-radius: 18px;
+}
+.orders-hero h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 27px;
+  margin: 0;
+  letter-spacing: -0.6px;
+}
+.orders-hero p {
+  margin: 5px 0 0;
+  color: var(--muted);
+}
+.orders-tabs {
+  display: flex;
+  gap: 6px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 5px;
+  overflow-x: auto;
+  margin-bottom: 16px;
+}
+.orders-tabs button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  border: 0;
+  background: transparent;
+  padding: 11px 14px;
+  font-size: 13px;
+}
+.orders-tabs button.active {
+  background: linear-gradient(135deg, #ffda63, #ffc224);
+  font-weight: 800;
+}
+.orders-filters {
+  display: flex;
+  gap: 12px;
+  margin: 0 0 20px;
+  flex-wrap: wrap;
+}
+.orders-search,
+.orders-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 24px;
+  padding: 10px 16px;
+  color: var(--muted);
+}
+.orders-search {
+  flex: 1;
+  min-width: 220px;
+}
+.orders-search input {
+  border: 0;
+  outline: 0;
+  width: 100%;
+  color: var(--navy);
+}
+.orders-select select {
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--navy);
+  font-weight: 600;
+}
+.orders-list {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.order-card {
+  display: grid;
+  grid-template-columns: 112px minmax(170px, 1.2fr) minmax(150px, 1.3fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 4px 12px rgba(24, 43, 66, 0.04);
+  padding: 12px;
+}
+.order-status-tile {
+  min-height: 78px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 12.5px;
+  text-align: center;
+  padding: 8px;
+}
+.order-status-icon {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.65);
+}
+.order-status-tile.tone-pending {
+  background: #fff2d2;
+  color: #925900;
+}
+.order-status-tile.tone-confirmed {
+  background: #e1efff;
+  color: #1454a0;
+}
+.order-status-tile.tone-completed {
+  background: #def5e5;
+  color: #18733b;
+}
+.order-status-tile.tone-cancelled {
+  background: #ffe6e6;
+  color: #a82424;
+}
+.order-info {
+  min-width: 0;
+}
+.order-id {
+  font-weight: 800;
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+.order-info small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+  margin-top: 4px;
+}
+.order-payline {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.badge {
+  display: inline-block;
+  border-radius: 30px;
+  padding: 4px 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.badge.tone-unpaid {
+  background: #fff2d2;
+  color: #925900;
+}
+.badge.tone-processing {
+  background: #e1efff;
+  color: #1454a0;
+}
+.badge.tone-paid {
+  background: #def5e5;
+  color: #18733b;
+}
+.badge.tone-refund-pending {
+  background: #e1efff;
+  color: #1454a0;
+}
+.badge.tone-refunded {
+  background: #edf0f4;
+  color: #59657a;
+}
+.order-product {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  border-left: 1px solid var(--line);
+  padding-left: 14px;
+  font-size: 13px;
+}
+.order-product b {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.order-progress {
+  display: flex;
+  border-left: 1px solid var(--line);
+  padding-left: 14px;
+  gap: 0;
+}
+.order-step {
+  flex: 1;
+  position: relative;
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.order-step:before {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin: 0 auto 5px;
+  border-radius: 50%;
+  background: #e1e5ec;
+}
+.order-step:after {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: calc(50% + 10px);
+  width: calc(100% - 20px);
+  height: 2px;
+  background: #d5dbe3;
+}
+.order-step:last-child:after {
+  display: none;
+}
+.order-step.done {
+  color: var(--navy);
+  font-weight: 700;
+}
+.order-step.done:before {
+  content: '✓';
+  color: #fff;
+  background: #229650;
+  line-height: 20px;
+  font-size: 11px;
+}
+.order-step.done:first-child:after {
+  background: #229650;
+}
+.order-step.current:before {
+  background: #e9a800;
+}
+.order-step small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+.order-total {
+  text-align: right;
+  border-left: 1px solid var(--line);
+  padding-left: 12px;
+  white-space: nowrap;
+}
+.order-total small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.order-total strong {
+  display: block;
+  font-size: 18px;
+  color: var(--red);
+}
+.row-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.row-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 24px;
+  padding: 8px 13px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--navy);
+  white-space: nowrap;
+}
+.row-btn.primary {
+  background: linear-gradient(135deg, #ffda63, #ffc224);
+  border-color: #ffce43;
+}
+.row-btn.danger {
+  color: var(--red);
+  border-color: #f4c7c2;
+}
+.orders-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 18px;
+}
+.orders-pages {
+  display: flex;
+  gap: 5px;
+}
+.orders-pages button {
+  min-width: 36px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 10px;
+  padding: 7px;
+}
+.orders-pages button.primary {
+  background: linear-gradient(135deg, #ffda63, #ffc224);
+  border-color: #ffce43;
+}
+
+@media (max-width: 1350px) {
+  .orders-body {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .order-card {
+    grid-template-columns: 100px minmax(150px, 1fr) minmax(130px, 1fr) auto;
+  }
+  .row-actions {
+    grid-column: 2 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 1000px) {
+  .orders-body {
+    grid-template-columns: 1fr;
+  }
+  .orders-sidebar {
+    display: none;
+  }
+  .order-card {
+    grid-template-columns: 90px 1fr auto;
+  }
+  .order-product,
+  .order-progress {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    border: 0;
+    padding: 0;
+  }
+  .row-actions {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 760px) {
+  .orders-topnav {
+    display: none;
+  }
+  .orders-body {
+    padding: 14px;
+  }
+  .orders-hero h1 {
+    font-size: 21px;
+  }
+  .orders-filters {
+    gap: 8px;
+  }
+  .orders-search {
+    flex-basis: 100%;
+  }
+  .order-card {
+    grid-template-columns: 1fr;
+  }
+  .order-status-tile {
+    flex-direction: row;
+    justify-content: flex-start;
+    min-height: auto;
+  }
+  .order-product,
+  .order-progress,
+  .order-total {
+    grid-column: 1;
+    border: 0;
+    padding: 0;
+  }
+  .order-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .row-actions {
+    grid-column: 1;
+    flex-direction: row;
+  }
+}
+
+/* Only a phone or tablet gets a way back inside the page and dishes on every card. */
+.orders-back,
+.order-card .order-product.is-narrow-only {
+  display: none;
+}
+
+.od-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.od-head strong,
+.od-head small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.od-head small,
+.od-items small,
+.od-facts dt {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.badge.od-status.tone-pending {
+  background: #fff2d2;
+  color: #925900;
+}
+.badge.od-status.tone-confirmed {
+  background: #e1efff;
+  color: #1454a0;
+}
+.badge.od-status.tone-completed {
+  background: #def5e5;
+  color: #18733b;
+}
+.badge.od-status.tone-cancelled {
+  background: #ffe6e6;
+  color: #a82424;
+}
+.od-items {
+  margin: 14px 0;
+  padding: 4px 14px;
+  border-radius: 14px;
+  background: #faf8f5;
+  list-style: none;
+}
+.od-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  font-weight: 700;
+}
+.od-items li + li {
+  border-top: 1px solid var(--line);
+}
+.od-items small {
+  display: block;
+  font-weight: 400;
+}
+/* The note the customer left at checkout, on their own order. Same amber the
+   confirmation screen's .confirm-note uses, so one instruction looks the same
+   wherever it is read back. */
+.od-note {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff6e0;
+  border: 1px solid #ffe08a;
+}
+.od-note strong {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: #8a6400;
+}
+.od-note p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--navy);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.od-facts {
+  margin: 0 0 16px;
+}
+.od-facts div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+.od-facts dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+.od-facts .od-total {
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.od-facts .od-total dd {
+  color: var(--red);
+  font-size: 20px;
+  font-weight: 900;
+}
+.od-close {
+  width: 100%;
+}
+
+/* On a phone or tablet every dialog, and the cart, is a sheet that slides up from the bottom. */
+@media (max-width: 1024px) {
+  .drawer,
+  .modal {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: min(640px, 100%);
+    max-height: 90vh;
+    max-height: 90dvh;
+    margin-inline: auto;
+    border-radius: 22px 22px 0 0;
+    overscroll-behavior: contain;
+    transform: none;
+    animation: sheet-up 0.28s ease-out;
+  }
+}
+/*
+ * iOS Safari zooms the whole page in when a field smaller than 16px takes
+ * focus, and does not zoom back out afterwards. Sizing the fields is the fix
+ * that leaves pinch-zoom alone; locking maximum-scale in the viewport would
+ * take zooming away from the readers who need it. Touch screens of any width,
+ * so a tablet is covered too, and a narrow window for good measure.
+ *
+ * `!important` because a field's own rule is more specific than anything that
+ * can be written here: without it `.search input` (13px, 11px on a phone) and
+ * `.coupon-row input` (12px) still zoomed the page, which is how this was
+ * found. `.drawer .coupon-row input` was patched to 16px by hand for the same
+ * reason; this rule is the one that holds everywhere.
+ */
+@media (pointer: coarse), (max-width: 1024px) {
+  html input:not([type='checkbox'], [type='radio'], [type='range']),
+  html select,
+  html textarea {
+    font-size: 16px !important;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawer,
+  .modal {
+    animation: none;
+  }
+}
+
+/* "Đơn hàng của tôi" on a tablet and a phone. */
+@media (max-width: 1024px) {
+  .orders-top {
+    height: 62px;
+  }
+  .orders-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px 16px 32px;
+  }
+  .orders-sidebar {
+    display: none;
+  }
+  .orders-hero {
+    gap: 12px;
+    min-height: 0;
+    margin-bottom: 6px;
+    padding: 0;
+    background: none;
+  }
+  .orders-back {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: #fff;
+    color: var(--navy);
+  }
+  .orders-back .storefront-icon {
+    transform: rotate(180deg);
+  }
+  .orders-hero h1 {
+    font-size: 21px;
+  }
+  .orders-hero h1 .storefront-icon,
+  .orders-hero p {
+    display: none;
+  }
+  /* The status chips stay in reach down a long history. */
+  .orders-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    gap: 8px;
+    margin: 0 -16px 8px;
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 0;
+    background: #faf8f5;
+    box-shadow: none;
+    scrollbar-width: none;
+  }
+  .orders-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .orders-tabs button {
+    flex: 1 0 auto;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #fff;
+  }
+  .orders-tabs button.active {
+    border-color: #ffce43;
+  }
+  .orders-filters {
+    margin-bottom: 14px;
+  }
+  .orders-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .orders-list > :not(.order-card) {
+    grid-column: 1 / -1;
+  }
+  /* Cards in a row share a height; the spare room goes above the total. */
+  .order-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto auto 1fr auto;
+    grid-template-areas:
+      'id status'
+      'date date'
+      'items items'
+      'progress progress'
+      'pay total'
+      'actions actions';
+    gap: 0 10px;
+    align-items: center;
+    padding: 14px;
+  }
+  .order-card .order-info {
+    display: contents;
+  }
+  .order-card .order-id {
+    grid-area: id;
+  }
+  .order-card .order-info small {
+    grid-area: date;
+    margin-top: 2px;
+  }
+  .order-card .order-status-tile {
+    grid-area: status;
+    flex-direction: row;
+    justify-content: center;
+    min-height: 0;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .order-card .order-status-icon {
+    display: none;
+  }
+  .order-card .order-product,
+  .order-card .order-product.is-narrow-only {
+    display: flex;
+    grid-area: items;
+    margin-top: 10px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 12px;
+    background: #faf8f5;
+  }
+  .order-card .order-product .storefront-icon {
+    flex-shrink: 0;
+  }
+  .order-card .order-product b {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .order-card .order-progress {
+    grid-area: progress;
+    margin-top: 12px;
+    padding: 0;
+    border: 0;
+  }
+  .order-card .order-payline {
+    grid-area: pay;
+    flex-wrap: wrap;
+    align-self: end;
+    margin: 12px 0 0;
+  }
+  .order-card .order-total {
+    display: block;
+    grid-area: total;
+    align-self: end;
+    margin-top: 12px;
+    padding: 0;
+    border: 0;
+  }
+  .order-card .row-actions {
+    grid-area: actions;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .order-card .row-btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+  }
+  .order-card .row-btn.primary {
+    flex-basis: 100%;
+  }
+  .orders-pages button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+@media (max-width: 760px) {
+  .orders-body {
+    padding: 12px 12px 28px;
+  }
+  .orders-tabs {
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+  .orders-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+  .orders-search {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .orders-select {
+    min-width: 0;
+    padding-inline: 12px;
+  }
+  .orders-select select {
+    flex: 1;
+    min-width: 0;
+  }
+  .orders-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .orders-foot {
+    justify-content: center;
+  }
+}
+
+/* In the drawer the code field is a finger target; 16px keeps iOS from zooming in. */
+.drawer .coupon-entry {
+  margin: 12px 0;
+  border-top: 0;
+  padding-top: 0;
+}
+.drawer .coupon-row input {
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+.drawer .coupon-row button {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding-inline: 16px;
+  white-space: nowrap;
+}
+
+/* A dish without a photo: see ProductPlaceholder. */
+.photo-fallback {
+  display: grid;
+  place-items: center;
+  background: #f7f4e9;
+  color: #b08a2e;
+}
+.photo-fallback.is-card {
+  width: 100%;
+  height: 100%;
+}
+.photo-fallback.is-thumb {
+  width: 66px;
+  height: 66px;
+  border-radius: 10px;
+}
+.photo-fallback.is-detail {
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+}
+
+.photo-open:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: -3px;
+}
+/* The dish dialog: photo beside the choices, stacked on a narrow screen. */
+.modal.modal--product {
+  display: grid;
+  grid-template-columns: 315px minmax(0, 1fr);
+  gap: 22px;
+  width: min(800px, calc(100% - 24px));
+  max-height: 92vh;
+  padding: 18px;
+}
+.pd-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+}
+.pd-photo {
+  /*
+   * A fixed height close to what the details beside it take, so neither
+   * column leaves a band of empty dialog under it. 3:4 matches a phone photo.
+   */
+  align-self: start;
+  position: sticky;
+  top: 0;
+  height: min(420px, calc(92vh - 36px));
+  width: 100%;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #f7f4e9;
+}
+.pd-photo img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pd-photo .pd-photo-backdrop {
+  object-fit: cover;
+  filter: blur(22px) brightness(1.05);
+  transform: scale(1.15);
+  opacity: 0.55;
+}
+.pd-photo .pd-photo-main {
+  object-fit: contain;
+}
+.pd-info {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 6px 4px 0;
+}
+.pd-info .pd-promises {
+  margin-top: auto;
+}
+.pd-info h3,
+.pd-info p {
+  margin: 0;
+}
+.pd-tag {
+  align-self: flex-start;
+  margin-right: 48px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #fff3df;
+  color: #9a4a00;
+  font-size: 12px;
+  font-weight: 800;
+}
+.pd-info h3 {
+  padding-right: 48px;
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+.pd-info .pd-price {
+  color: #cf5200;
+  font-size: 32px;
+  font-weight: 900;
+}
+.pd-description {
+  color: #4a586e;
+  line-height: 1.6;
+}
+/* The notice on a dish made to order: how many days, and the first day it can
+   be collected. Said in the dialog, before the dish reaches the cart. */
+.pd-preorder {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  border: 1px solid #c9d6f7;
+  border-radius: 12px;
+  background: #eef3ff;
+  padding: 11px 13px;
+  color: #27418f;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.pd-preorder svg {
+  flex: none;
+  margin-top: 2px;
+}
+.pd-options {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.pd-options legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 10px;
+  font-size: 16px;
+  font-weight: 800;
+}
+.pd-option {
+  display: flex;
+  clear: both;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid #dfe4ec;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.pd-option.is-selected {
+  border-color: #f5b800;
+  background: #fff8e1;
+}
+.pd-option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #b88700;
+}
+.pd-option span {
+  flex: 1;
+  font-weight: 700;
+}
+.pd-option small {
+  color: #4a586e;
+  font-size: 13px;
+}
+.pd-buybar {
+  display: grid;
+  gap: 12px;
+}
+.pd-quantity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pd-info .pd-subtotal {
+  color: #4a586e;
+  font-size: 13px;
+  text-align: right;
+}
+.pd-subtotal strong {
+  display: block;
+  color: var(--navy);
+  font-size: 18px;
+}
+.pd-stepper {
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1.5px solid #dfe4ec;
+  border-radius: 12px;
+}
+.pd-stepper button {
+  width: 48px;
+  height: 44px;
+  border: 0;
+  background: #f1f3f7;
+  font-size: 20px;
+  font-weight: 800;
+}
+.pd-stepper button:disabled {
+  opacity: 0.4;
+}
+.pd-stepper output {
+  min-width: 56px;
+  text-align: center;
+  font-weight: 800;
+}
+.pd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pd-actions button {
+  display: inline-flex;
+  flex: 1 1 160px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 50px;
+  border: 1.5px solid #f5b800;
+  border-radius: 12px;
+  font-weight: 800;
+}
+.pd-add {
+  background: #fff8e1;
+  color: #6b4e00;
+}
+.pd-buy {
+  background: #ffbf00;
+  color: var(--navy);
+}
+.pd-promises {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+.pd-promises li + li {
+  border-left: 1px solid var(--line);
+}
+.pd-promises .storefront-icon {
+  display: block;
+  margin: 0 auto 6px;
+  color: #1f7a45;
+}
+/* Tablet: the same two columns, drawn tighter. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .modal.modal--product {
+    grid-template-columns: 275px minmax(0, 1fr);
+    gap: 18px;
+    width: min(720px, calc(100% - 32px));
+    padding: 14px;
+  }
+  .pd-photo {
+    height: min(366px, calc(92vh - 28px));
+  }
+  .pd-info {
+    gap: 12px;
+  }
+  .pd-info h3 {
+    font-size: 24px;
+  }
+  .pd-info .pd-price {
+    font-size: 27px;
+  }
+}
+
+/*
+ * Phone: a sheet from the bottom edge. The photo runs edge to edge, the
+ * details scroll, and quantity and the two buttons stay under the thumb.
+ */
+@media (max-width: 760px) {
+  .modal.modal--product {
+    display: block;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-height: 92vh;
+    max-height: 92dvh;
+    transform: none;
+    padding: 0;
+    border-radius: 20px 20px 0 0;
+    overscroll-behavior: contain;
+    z-index: 60;
+  }
+  /* Rides at the top of the sheet however far the details are scrolled. */
+  .pd-close {
+    position: sticky;
+    top: 10px;
+    float: right;
+    margin: 10px 10px -50px 0;
+    z-index: 3;
+    background: #fff;
+    box-shadow: 0 2px 10px #14243a33;
+  }
+  .pd-photo {
+    position: relative;
+    height: min(38vh, 340px);
+    border-radius: 0;
+  }
+  .pd-info {
+    gap: 8px;
+    padding: 14px 16px 0;
+  }
+  .pd-tag {
+    margin: 0;
+    padding: 3px 10px;
+    font-size: 11px;
+  }
+  .pd-info h3 {
+    padding: 0;
+    font-size: 21px;
+  }
+  .pd-info .pd-price {
+    font-size: 24px;
+  }
+  .pd-description {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .pd-options {
+    padding-top: 12px;
+  }
+  .pd-promises {
+    order: 1;
+    margin-top: 4px;
+    padding: 10px 0;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .pd-info .pd-promises {
+    margin-top: 4px;
+  }
+  .pd-promises li {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    text-align: left;
+    line-height: 1.25;
+  }
+  .pd-promises .storefront-icon {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+  }
+  .pd-buybar {
+    order: 2;
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    gap: 10px;
+    margin: 0 -16px;
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: #fff;
+    box-shadow: 0 -6px 16px #14243a0f;
+  }
+  .pd-actions {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .pd-actions button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    white-space: nowrap;
+  }
+}
+
+/*
+ * The category tiles are tabs. A tab with one dish would otherwise shorten
+ * the page enough for the browser to pull the scroll position back up, which
+ * looks like the very jump the tabs are meant not to make.
+ */
+#menu {
+  min-height: 70vh;
+}
+
+/*
+ * The category tabs stay under the header while the list scrolls, so changing
+ * category never means scrolling back up to find them.
+ */
+:root {
+  --header-height: 72px;
+}
+.categories {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 19;
+  margin-bottom: 8px;
+  padding: 10px 0;
+  background: #f8fafc;
+}
+/* Where a jump to the list has to stop to clear both stuck bars. */
+#menu {
+  scroll-margin-top: calc(var(--header-height) + 118px);
+  /* Keeps the last row of dishes off the panel below it. */
+  padding-bottom: 24px;
+}
+@media (max-width: 760px) {
+  :root {
+    --header-height: 64px;
+  }
+  #menu {
+    scroll-margin-top: calc(var(--header-height) + 100px);
+  }
+}
+
+/* "Bật thông báo", under a confirmation and at the top of my orders. */
+.push-optin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  background: #fff6e0;
+  border: 1px solid #ffe08a;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: var(--navy);
+}
+.push-optin > span {
+  flex: 1 1 200px;
+}
+.push-optin-error {
+  color: #b3261e;
+}
+
+/*
+ * Per-field validation messages in the checkout dialog. The form used to show
+ * one toast for any invalid field, which left the customer guessing which.
+ */
+.form-error {
+  margin: 6px 0 0;
+  color: var(--red);
+  font-size: 13px;
+  font-weight: 600;
+}
+/* The rule under a field, said before it is broken rather than after. */
+.form-hint-note {
+  margin: 6px 0 0;
+  color: #748096;
+  font-size: 12px;
+  font-weight: 500;
+}
+.form-row input[aria-invalid='true'],
+.form-row select[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+/*
+ * The "Ưu đãi" tab: the discount codes the store advertises, which is what
+ * that tile was always labelled and never did - it used to re-filter the
+ * menu (see OffersSection.tsx).
+ *
+ * Cards rather than the product grid: what matters on each one is a
+ * sentence, not a photo. The gold panel and the dashed rule between the two
+ * halves are what make it read as a voucher rather than a list row.
+ */
+.offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+.offer {
+  display: flex;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 16px;
+  box-shadow: 0 2px 4px #182c4511;
+  overflow: hidden;
+  min-width: 0;
+}
+.offer-value {
+  flex: none;
+  width: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 8px;
+  background: #fff6da;
+  color: var(--navy);
+  text-align: center;
+  border-right: 1px dashed #e0bc63;
+}
+.offer-value strong {
+  font-size: 15px;
+  letter-spacing: -0.3px;
+  line-height: 1.25;
+}
+.offer-body {
+  flex: 1;
+  min-width: 0;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+.offer-code {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--navy);
+}
+.offer-code b {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  overflow-wrap: anywhere;
+}
+.offer-description {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--navy);
+}
+.offer-conditions {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.offer-conditions li {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.offer-body .btn {
+  margin-top: 3px;
+  padding: 8px 16px;
+  font-size: 12px;
+}
+.offers-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 34px 20px;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.offers-empty strong {
+  font-size: 15px;
+  color: var(--navy);
+}
+.offers-empty span {
+  max-width: 44ch;
+  font-size: 12px;
+  line-height: 1.55;
+}
+/* Says a field is optional, and counts it down. Not an error, so it is grey
+   where .form-error above is red, and it holds a place in the layout always
+   rather than appearing only once something is wrong. */
+.form-hint {
+  margin: 6px 0 0;
+  color: #748096;
+  font-size: 12px;
+}
+/* The order note. `resize: vertical` only - a textarea a customer can drag
+   wider than the dialog is a layout bug, not a feature. */
+.form-row textarea {
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.5;
+}
+
+/*
+ * ================================================================
+ * Home list v4 - one block per category, each dish a row.
+ *
+ * A fourth cascading layer, same convention as the three above: appended
+ * rather than rewriting what it supersedes, so this stays a reviewable
+ * diff of its own.
+ *
+ * What changed and why:
+ *   - The tile grid became a list of rows (photo left, everything else
+ *     right). A tile puts the name under a wide photo and gives the
+ *     description nowhere to go; a row reads name, availability, what the
+ *     dish is and its price in one downward sweep beside the photo, which
+ *     is how a food-ordering app is read on a phone.
+ *   - Rows, not one long column, at desktop widths: the main column is
+ *     ~1300px on a wide screen and a single 1300px row is mostly air.
+ *     `auto-fill` decides from the column's real width, so no breakpoint
+ *     has to guess at it.
+ *   - Sold out is now visible. `.sold-out` had been set on the markup
+ *     since the port with no rule anywhere in this file to answer it, so
+ *     a dish that had run out looked exactly like one that had not.
+ *     Dimmed per part rather than by one opacity on the card, so the
+ *     "Hết hàng" stamp over the photo stays legible - the state is said
+ *     in words, never by the dimming alone.
+ * ================================================================
+ */
+
+.dish-list {
+  display: grid;
+  /* `min(100%, …)` so a narrow column shrinks the track instead of
+     overflowing it, which a bare minmax(420px, 1fr) would do. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: var(--sp-3) var(--sp-4);
+}
+
+.dish {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 3px 9px rgba(20, 36, 58, 0.05);
+  min-width: 0;
+  transition: box-shadow 0.15s;
+}
+.dish:hover {
+  box-shadow: 0 6px 16px rgba(20, 36, 58, 0.09);
+}
+
+/* The photo, and the button that opens the dish whole. */
+.dish-media {
+  position: relative;
+  flex: none;
+  width: 104px;
+  height: 104px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #f7f4e9;
+  cursor: zoom-in;
+}
+.dish-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Says the state in words across the foot of the photo. */
+.dish-stamp {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 3px 0;
+  background: rgba(20, 36, 59, 0.82);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.dish-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.dish-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+.dish-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.3;
+  /* Two lines, then an ellipsis: a long dish name must not push the price
+     out of line with its neighbours in the next column. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* The favourite button moves out of the photo's corner, where it covered
+   the food on a thumbnail this small, onto the name's own line. */
+.dish .heart {
+  position: static;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+}
+.dish .heart.liked {
+  border-color: #ffc9c3;
+}
+
+.dish-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) 6px;
+}
+.dish-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f4f9;
+  color: var(--muted-strong);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+/* When the food comes, not a warning about it - the same blue the old
+   `.product-lead` line used. */
+.dish-tag--preorder {
+  background: #e8efff;
+  color: #27418f;
+}
+/* Few portions left: amber, because it is a reason to order now. */
+.dish-tag--few {
+  background: #fff3e0;
+  color: #8a5000;
+}
+
+.dish-description {
+  margin: 0;
+  color: var(--muted-strong);
+  font-size: 12px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Pushed to the bottom, so the price sits on one line across a row of
+   cards whatever length their names and descriptions came out. */
+.dish-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-top: auto;
+  padding-top: 2px;
+}
+/* Navy, carried over from the `.product-price` rule this replaces: a price is
+   information, not a warning - red stays for an actual discount or an error
+   state, never the default (signs.md: "ưu tiên giá bán bằng màu navy... chỉ
+   dùng đỏ khi cần thể hiện giảm giá hoặc cảnh báo"). */
+.dish-price {
+  color: var(--navy);
+  font-weight: 800;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.dish-price.is-muted {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 13px;
+}
+.dish .add {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+}
+
+.dish.is-sold-out {
+  background: #fbfcfd;
+}
+.dish.is-sold-out .dish-media img,
+.dish.is-sold-out .photo-fallback {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.dish.is-sold-out .dish-name,
+.dish.is-sold-out .dish-description,
+.dish.is-sold-out .dish-tags {
+  opacity: 0.62;
+}
+
+@media (max-width: 760px) {
+  .dish-list {
+    gap: 10px;
+  }
+  .dish {
+    gap: 10px;
+    padding: 10px;
+    border-radius: 12px;
+  }
+  .dish-media {
+    width: 92px;
+    height: 92px;
+  }
+  .dish-name {
+    font-size: 14px;
+  }
+  .dish-price {
+    font-size: 14px;
+  }
+}
+@media (max-width: 390px) {
+  .dish-media {
+    width: 80px;
+    height: 80px;
+  }
+  .dish-description {
+    -webkit-line-clamp: 1;
+  }
+}

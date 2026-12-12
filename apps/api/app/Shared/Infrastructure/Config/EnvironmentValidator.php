@@ -81,12 +81,14 @@ final class EnvironmentValidator
     {
         $default = (string) config('database.default');
 
-        if ($default !== 'pgsql') {
-            // PostgreSQL-specific behaviour (row locking, partial indexes,
-            // TIMESTAMPTZ) is load-bearing, so SQLite or MySQL would quietly
-            // change business guarantees.
+        if ($default !== 'mariadb') {
+            // MariaDB-specific behaviour is load-bearing: row locking with
+            // SKIP LOCKED, stored generated columns standing in for the
+            // partial indexes MariaDB lacks, and DATETIME columns holding
+            // UTC. SQLite or plain MySQL would quietly change business
+            // guarantees (CLAUDE.md section 2, decision of 2026-12-03).
             $this->problems[] = sprintf(
-                'DB_CONNECTION must be pgsql, got "%s". PostgreSQL is the source of truth.',
+                'DB_CONNECTION must be mariadb, got "%s". MariaDB is the source of truth.',
                 $default,
             );
         }
@@ -101,7 +103,7 @@ final class EnvironmentValidator
     private function validateRedis(): void
     {
         if ((string) config('database.redis.default.host') === '') {
-            $this->problems[] = 'REDIS_HOST is empty; cache, queues and Horizon all need it';
+            $this->problems[] = 'REDIS_HOST is empty; cache, sessions and the queue all need it';
         }
     }
 

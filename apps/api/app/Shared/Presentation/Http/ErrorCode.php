@@ -25,6 +25,15 @@ enum ErrorCode: string
     // 404
     case ResourceNotFound = 'RESOURCE_NOT_FOUND';
 
+    /**
+     * 419 - the cookie-authenticated flow's CSRF token is missing or stale.
+     *
+     * Its own code rather than a generic 403: the client's recovery is
+     * specific, and knowable only from the code. Fetch /sanctum/csrf-cookie
+     * again and retry; re-authenticating would not help.
+     */
+    case CsrfTokenMismatch = 'CSRF_TOKEN_MISMATCH';
+
     // 405
     case MethodNotAllowed = 'METHOD_NOT_ALLOWED';
 
@@ -38,6 +47,8 @@ enum ErrorCode: string
     case MenuUnavailable = 'MENU_UNAVAILABLE';
     case PaymentAlreadyConfirmed = 'PAYMENT_ALREADY_CONFIRMED';
     case PaymentAmountMismatch = 'PAYMENT_AMOUNT_MISMATCH';
+    /** Unknown, expired, used up, or the order does not qualify. */
+    case CouponNotApplicable = 'COUPON_NOT_APPLICABLE';
 
     // 429
     case RateLimited = 'RATE_LIMITED';
@@ -50,12 +61,14 @@ enum ErrorCode: string
     public function httpStatus(): int
     {
         return match ($this) {
-            self::ValidationFailed => 422,
+            self::ValidationFailed,
+            self::CouponNotApplicable => 422,
             self::InvalidStoreContext => 400,
             self::Unauthenticated => 401,
             self::Forbidden, self::StoreScopeDenied => 403,
             self::ResourceNotFound => 404,
             self::MethodNotAllowed => 405,
+            self::CsrfTokenMismatch => 419,
             self::IdempotencyKeyReused,
             self::RequestInProgress,
             self::InvalidStateTransition,

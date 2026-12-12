@@ -57,14 +57,4 @@ final class PublishOutboxEvent implements ShouldQueue
             ),
         );
     }
-
-    /**
-     * Groups retries and failures by event type in Horizon.
-     *
-     * @return list<string>
-     */
-    public function tags(): array
-    {
-        return ['outbox', $this->eventType];
-    }
 }

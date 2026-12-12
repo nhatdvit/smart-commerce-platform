@@ -80,7 +80,7 @@ tags:
   - name: Meta
     description: Service metadata and the authenticated principal.
   - name: Auth
-    description: Session lifecycle for the first-party web apps.
+    description: Session lifecycle and customer self-registration for the first-party web apps.
   - name: Store
     description: Store identity, opening hours and offered fulfillment.
   - name: Catalog
@@ -95,6 +95,8 @@ tags:
     description: Cash collection and VietQR bank transfer.
   - name: Customer
     description: Profile, saved addresses and own order history.
+  - name: Promotions
+    description: The discount codes a store advertises to its customers.
   - name: Admin - Orders
     description: Operations queue and validated status transitions.
   - name: Admin - Payments
@@ -105,8 +107,19 @@ tags:
     description: Menus, schedules, prices and sold-out state.
   - name: Admin - Inventory
     description: Daily portions and stock limits.
+  - name: Admin - Promotions
+    description: Discount codes a store hands out.
+  - name: Admin - Loyalty
+    description: Points earned on paid orders, spent on rewards.
+  - name: Admin - Finance
+    description: Operating expenses outside the cost of goods.
+  - name: Admin - Reporting
+    description: Profit and loss composed from sales, costs and expenses.
   - name: Admin - Store
     description: Store settings, receiving bank account and payment methods.
+
+  - name: Notification
+    description: Web Push to the devices of customers and staff.
 
 # Cookie session by default. Operations that are public or use a different
 # mechanism override this with their own `security`.
@@ -156,6 +169,34 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
 
+  /session:
+    get:
+      operationId: getSession
+      tags: [Meta]
+      summary: Who is signed in, if anyone
+      description: |
+        Answers for guests too, with `user: null`. The customer app calls this
+        on first load, where being signed out is the normal case and must not
+        surface as a failed request. Callers that require a signed-in principal
+        use `GET /me`.
+      security: []
+      responses:
+        '200':
+          description: The signed-in user, or null for a guest.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    oneOf:
+                      - $ref: '#/components/schemas/CurrentUser'
+                      - type: 'null'
+
   /auth/login:
     post:
       operationId: login
@@ -167,9 +208,14 @@ paths:
         not part of this document — then post credentials with
         `withCredentials`.
 
+        Staff sign in by `email`; a customer who registered through
+        `POST /auth/register` signs in by `phone`. Exactly one of the two is
+        sent.
+
         Rate limited per credential *and* per IP, so neither one account nor one
         host can be brute-forced cheaply. The response never reveals whether the
-        email exists: bad credentials and an unknown address answer alike.
+        email or phone number exists: bad credentials and an unknown identity
+        answer alike.
       security: []
       requestBody:
         required: true
@@ -184,6 +230,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CurrentUser'
+        '419':
+          $ref: '#/components/responses/CsrfTokenMismatch'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -200,6 +248,43 @@ paths:
           description: Session destroyed.
         '401':
           $ref: '#/components/responses/Unauthenticated'
+
+  /auth/register:
+    post:
+      operationId: register
+      tags: [Auth]
+      summary: Customer self-registration
+      description: |
+        Creates a customer account identified by phone number — the same
+        identity Loyalty already keys its ledger on — and signs it straight
+        in, exactly like `POST /auth/login`. Staff accounts are provisioned by
+        an admin instead, so there is no email variant of this endpoint.
+
+        Rate limited per IP: there is no existing credential to key by yet.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Account created and session established; the session cookie is set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '419':
+          $ref: '#/components/responses/CsrfTokenMismatch'
+        '422':
+          description: Invalid phone/password, or the phone number is already registered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/RateLimited'
 
   /stores/{store}:
     get:
@@ -221,6 +306,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Store'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /store:
+    get:
+      operationId: getCurrentStore
+      tags: [Store]
+      summary: This store's public details and contact channels
+      description: |
+        Name, phone, email, address and the social accounts the shop answers
+        on, for the storefront footer. Public: a shop's phone number and
+        address are what it paints on its window.
+
+        The store is resolved from the host (or the single-store default),
+        never from a parameter, so a storefront never learns a store id. Every
+        key is always present, `null` when the owner has not set it. Each
+        `social.*_url` is an absolute http(s) URL or null - enforced by the
+        request validation and by a database CHECK - so a client may use one as
+        an `href`.
+      security: []
+      responses:
+        '200':
+          description: The store's profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreProfile'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -599,6 +711,50 @@ paths:
         '400':
           $ref: '#/components/responses/InvalidStoreContext'
 
+  /coupons:
+    get:
+      operationId: listPublicCoupons
+      tags: [Promotions]
+      summary: Discount codes this store advertises
+      description: |
+        The storefront's "Ưu đãi" tab. Public, because an advertised code is a
+        sign in the window.
+
+        Two filters, both applied by the server, neither of them the client's
+        to re-derive:
+
+        - `is_public` — the operator published this code. A code is private
+          until deliberately published, so one meant for a single customer, a
+          flyer or a partner never reaches this list.
+        - availability — the code works at this moment. A paused, expired,
+          scheduled or exhausted code is left out, because offering a code
+          that refuses itself at checkout is worse than offering nothing.
+
+        Deliberately smaller than the admin `Coupon`: no id, no counters, no
+        status. See `PublicCoupon`.
+
+        Listing a code is not applying one. What a code takes off a particular
+        basket is `POST /orders/quote`, and the order transaction checks it
+        again with the coupon row locked.
+      security: []
+      responses:
+        '200':
+          description: |
+            The advertised, usable codes, newest first. An empty list is an
+            ordinary answer: most stores advertise nothing most of the time.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicCoupon'
+        '400':
+          $ref: '#/components/responses/InvalidStoreContext'
+
   /orders:
     post:
       operationId: createOrder
@@ -618,8 +774,23 @@ paths:
         * **Snapshots.** Every line stores its own name, variant, modifiers,
           unit price and totals. Editing a product tomorrow must never rewrite
           what someone agreed to pay today.
-        * **Stock.** Quantities are taken under a database row lock, so two
-          customers racing for the last portion cannot both win.
+
+        **Today's portions.** A counted item (one whose `available_quantity` is
+        not null) is counted down inside the order's own transaction, under a
+        row lock on the menu item, so two customers cannot both win the last
+        portion: the second is refused with `OUT_OF_STOCK`. The same dish on
+        several lines is added up first. Taking the last portion marks the item
+        sold out. Cancelling the order, by the customer or the shop, or letting
+        it expire, gives exactly the portions it took back, once. An order
+        waiting for a bank transfer holds its portions until it is paid, cancelled
+        or expired; there is no separate timed reservation.
+
+        **Discount codes.** `coupon_code` is checked and priced inside the
+        order's own transaction, holding the code's row, so two checkouts
+        cannot both take its last use. A code that does not apply fails the
+        whole order with `COUPON_NOT_APPLICABLE`. Cancelling or expiring the
+        order gives the use back. A bank transfer for a total of zero is
+        refused; there is nothing to transfer.
 
         A guest order answers with a one-time `guest_order_token`, needed for
         every later read of that order. An order is never addressable by id
@@ -652,6 +823,40 @@ paths:
           $ref: '#/components/responses/InvalidStoreContext'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/CheckoutConflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /orders/quote:
+    post:
+      operationId: quoteOrder
+      tags: [Order]
+      summary: Price a basket with a discount code
+      description: |
+        What the code would take off, priced from the live menu. Reserves
+        nothing and uses nothing up: checkout checks the code again. Rate
+        limited per caller so codes cannot be guessed in bulk.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteOrderRequest'
+      responses:
+        '200':
+          description: The code and the totals it produces.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderQuote'
+        '400':
+          $ref: '#/components/responses/InvalidStoreContext'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -734,6 +939,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 
   /orders/{order}/payment:
     get:
@@ -777,31 +984,195 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
 
+  /orders/{order}/payment/report-transfer:
+    post:
+      operationId: reportCustomerTransfer
+      tags: [Payment]
+      summary: "\"I have transferred\" (notification, not proof)"
+      description: |
+        Records that the customer themselves said they transferred, with an
+        optional receipt photo. Moves `payment.status` from `PENDING` to
+        `PROCESSING` ("chờ xác nhận thanh toán") — never to `PAID` (CLAUDE.md
+        section 6, decision dated 2026-11-24, amended 2026-11-24): only a
+        named staff member confirming the real bank credit can do that. This
+        exists so staff have a real notification and, if one was sent, a
+        receipt photo to look at on the confirm screen — they still type the
+        amount they actually saw land in the bank themselves.
+
+        Refused for a `CASH` payment, or one already settled.
+      security:
+        - sanctumSession: []
+        - guestOrderToken: []
+      parameters:
+        - $ref: '#/components/parameters/OrderPath'
+      requestBody:
+        required: false
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                receipt:
+                  type: string
+                  format: binary
+                  description: Optional JPEG, PNG or WebP photo of the transfer receipt.
+      responses:
+        '200':
+          description: The payment, with method-specific instructions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPayment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: This payment is already settled. Carries `PAYMENT_ALREADY_CONFIRMED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: |
+            Not a bank-transfer payment (`CASH` has nothing to transfer), or
+            the uploaded receipt failed validation. Carries `VALIDATION_FAILED`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /orders/{order}/push-subscription:
+    post:
+      operationId: subscribeToOrderPush
+      tags: [Notification]
+      summary: Be told on this device what happens to one's own order
+      description: |
+        Authorized like reading the order: the owner's session or the guest
+        order token. The device then hears that the shop accepted the order,
+        that it is ready, or that the shop cancelled it. Registering the same
+        device again refreshes it.
+      security:
+        - sanctumSession: []
+        - guestOrderToken: []
+      parameters:
+        - $ref: '#/components/parameters/OrderPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushSubscription'
+      responses:
+        '204':
+          description: Registered.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Malformed keys, or an endpoint outside the browser vendors' push services.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /push/config:
+    get:
+      operationId: getPushConfig
+      tags: [Notification]
+      summary: Whether the server can send Web Push, and its public key
+      security: []
+      responses:
+        '200':
+          description: The VAPID application server key is null while the feature is off.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, public_key]
+                properties:
+                  enabled:
+                    type: boolean
+                  public_key:
+                    type: [string, 'null']
+
+  /push/unsubscribe:
+    post:
+      operationId: unsubscribePush
+      tags: [Notification]
+      summary: Stop sending to one device
+      description: |
+        The endpoint is an unguessable address held only by the device and the
+        server, so presenting it is the authorization. Removes every
+        registration of that device; unknown endpoints answer the same.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              properties:
+                endpoint:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '204':
+          description: Nothing will be sent to that endpoint.
+        '422':
+          description: No endpoint given.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
   /customer/orders:
     get:
       operationId: listOwnOrders
       tags: [Customer]
       summary: Own order history
-      description: Signed-in customers only; guests have a token per order, not a history.
+      description: |
+        Signed-in customers only (`auth:sanctum`); a guest has no durable
+        identity to list by, only the one-time token issued for the single
+        order they just placed (`GET /orders/{order}`).
+
+        Newest first by default - the opposite of the operations queue
+        (`GET /admin/orders`), where the oldest open order is the most
+        urgent one.
+
+        **Not yet built: status filtering.** Every row already belongs to
+        the caller and there are at most a few dozen, so only `cursor` and
+        `limit` are accepted for now.
       parameters:
         - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/Limit'
-        - name: status
+        - name: limit
           in: query
-          description: Repeatable. Restrict to these order statuses.
-          schema:
-            type: array
-            items:
-              $ref: '#/components/schemas/OrderStatus'
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
       responses:
         '200':
           description: A page of the caller's orders, newest first.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OrderSummaryPage'
+                $ref: '#/components/schemas/MyOrderPage'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 
   /customer/profile:
     get:
@@ -842,6 +1213,55 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+
+  /customer/password:
+    put:
+      operationId: changeOwnPassword
+      tags: [Customer]
+      summary: Change own password
+      description: |
+        Requires the current password, not just the session: a session left
+        open on a shared device must not be enough on its own to take over
+        the account's credential.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Password changed.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          description: Invalid new password, or the current password is incorrect.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /customer/loyalty:
+    get:
+      operationId: getOwnLoyaltyStanding
+      tags: [Customer]
+      summary: Own points balance and tier
+      description: |
+        The same ledger Admin - Loyalty reads (identified by phone, since
+        that is still the only identity the points program keys on -
+        CLAUDE.md §15), scoped to the signed-in caller's own phone number and
+        never another phone's. Store-scoped like the rest of Loyalty: the
+        current store comes from `store.resolve`, the same as
+        `GET /menus/today`.
+      responses:
+        '200':
+          description: The caller's standing in the current store's loyalty program.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerLoyaltyStanding'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
 
   /customer/addresses:
     get:
@@ -944,6 +1364,45 @@ paths:
   # parameter. A client asking about a store it does not staff gets 404 or 403,
   # not data. Permission codes are the ones seeded by RolePermissionSeeder.
 
+  /admin/push-subscription:
+    post:
+      operationId: subscribeStaffPush
+      tags: [Notification]
+      summary: Be told on this device about the store's orders
+      description: |
+        Permission `order.read`, scoped to the resolved store, and checked
+        again each time something is sent. The device hears of new orders,
+        reported bank transfers and cancellations by customers.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushSubscription'
+      responses:
+        '204':
+          description: Registered.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: No permission in this store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Malformed keys, or an endpoint outside the browser vendors' push services.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Too many requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
   /admin/orders:
     get:
       operationId: listAdminOrders
@@ -952,10 +1411,13 @@ paths:
       description: |
         Permission `order.read`, scoped to the resolved store.
 
-        The default sort is oldest-first among open orders, because this is a
-        work queue and the oldest unserved order is the most urgent. Filtering
-        by `status` is what turns it into a kitchen list, a pickup list, or a
-        day's history.
+        The default sort is oldest-first, because this is a work queue and the
+        oldest unserved order is the most urgent. Filtering by `status` is what
+        turns it into a kitchen list, a pickup list, or a day's history.
+
+        The response also carries `status_counts` for the whole store, so a
+        queue badge shows the real number of waiting orders rather than the
+        number that happens to be on the first page.
       parameters:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
@@ -966,9 +1428,24 @@ paths:
             type: array
             items:
               $ref: '#/components/schemas/OrderStatus'
+        - name: q
+          in: query
+          description: |
+            Partial, case-insensitive match on the order code, the contact name
+            or phone, or a line's product name — what staff actually type when
+            a customer says "the xôi order for Thảo".
+          schema:
+            type: string
+            maxLength: 120
         - name: payment_status
           in: query
-          description: Repeatable. Useful for finding unpaid cash orders.
+          description: |
+            Repeatable. Useful for finding unpaid cash orders.
+
+            **Not implemented yet, and refused with 422 rather than ignored.**
+            Reading payment state belongs to the payments screen's slice;
+            silently dropping this filter would show a cashier "unpaid orders"
+            that are in fact every order in the shop.
           schema:
             type: array
             items:
@@ -1045,12 +1522,20 @@ paths:
       tags: [Admin - Orders]
       summary: Move an order to the next status
       description: |
-        Permission `order.transition`; `KITCHEN_STAFF` additionally needs
-        `kitchen.operate` for the preparation states.
+        Permission `order.transition`. `kitchen.operate` alone is enough for
+        `PREPARING` and `READY` — what a cook does all morning, which must not
+        need a manager — but not for `COMPLETED` or `CANCELLED`: those touch the
+        money and the customer.
 
         Only transitions the state machine allows are accepted, and every one is
         recorded in `order_status_history` with the actor and the reason. An
-        invalid jump is a 409, never a quiet no-op.
+        invalid jump is a 409, never a quiet no-op. So is re-sending the status
+        the order already holds, which is what a stale screen sends.
+
+        `PENDING_PAYMENT → PLACED` is a legal edge of the machine but is NOT
+        accepted here: an order waiting for a transfer enters the queue when its
+        payment is confirmed against the real bank credit. Allowing it on this
+        endpoint would be a one-click way to serve an unpaid order.
 
         **Completing an order does not collect money.** Moving to `COMPLETED`
         leaves payment exactly as it was; an unpaid cash order stays unpaid
@@ -1087,6 +1572,121 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/orders/status:
+    post:
+      operationId: bulkTransitionAdminOrders
+      tags: [Admin - Orders]
+      summary: Move several orders to the same status
+      description: |
+        The same move as `POST /admin/orders/{order}/status`, for the orders an
+        operator ticked on the list. It exists because of the write rate limit
+        (`commerce-write`): confirming twenty waiting orders one request at a
+        time would be refused after the twentieth write of the minute, where
+        this is one write.
+
+        Permission `order.transition` or `kitchen.operate`, exactly as for one
+        order, and then **checked again for every order**: a cook may move a
+        batch to `PREPARING` but cannot complete or cancel one, alone or in a
+        group.
+
+        Each order is moved in its own transaction, under its own row lock,
+        through the same use case as the single endpoint. There is no batch
+        state machine and no shortcut past a rule: `PENDING_PAYMENT → PLACED`
+        is still refused, while `PENDING_PAYMENT → CONFIRMED` is allowed with
+        no condition on the payment (confirming an order never waits on it).
+
+        The response is **200 even when some orders are refused**. The request
+        is valid; what it asked for happened for some orders and not others,
+        and the answer says which. An order that has moved on since the screen
+        was drawn (a stale screen) is reported under `failed` with
+        `INVALID_STATE_TRANSITION` rather than being dragged somewhere nobody
+        chose, and the other orders in the batch still move. Rolling back the
+        orders that did move would undo work the operator asked for, and that a
+        kitchen may already have started.
+
+        An order of another store is reported as `RESOURCE_NOT_FOUND`, the same
+        answer as for an id that does not exist.
+
+        Only the shape of the request is a 422 and moves nothing: no orders,
+        more than 50, an id that is not a UUID or is repeated, an unknown
+        status, or `CANCELLED` without a `reason`. One reason covers the whole
+        batch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkTransitionOrdersRequest'
+      responses:
+        '200':
+          description: What moved, what did not, and why.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkTransitionOrdersResult'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /admin/customers:
+    get:
+      operationId: listAdminCustomers
+      tags: [Admin - Orders]
+      summary: Guest customers, grouped by phone
+      description: |
+        Permission `order.read` - the same grant as the order queue, since
+        reading this is reading orders, only grouped differently. There is no
+        registered-account module yet (CLAUDE.md section 5 still lists
+        `Customer` as a future module), so a "customer" here is every order
+        placed under one contact phone number - the closest thing to an
+        identity a guest checkout has.
+
+        Deliberately carries no points, tier or membership field. That is
+        Loyalty's data, and needs a real customer identity and a real
+        checkout to earn from before either number means anything (CLAUDE.md
+        delivery stage 4).
+
+        `total_spent` counts only orders whose payment is `PAID` - order
+        status and payment status are separate state machines (section 6),
+        and a cancelled or still-uncollected order was never actually spent.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: q
+          in: query
+          description: Partial, case-insensitive match on the phone or the contact name.
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        '200':
+          description: A page of this store's guest customers, most recent activity first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, has_more]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminCustomer'
+                  next_cursor:
+                    type: [string, 'null']
+                  has_more:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
         '422':
           $ref: '#/components/responses/ValidationFailed'
 
@@ -1164,6 +1764,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminPayment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/payments/{payment}/receipt:
+    get:
+      operationId: getAdminPaymentReceipt
+      tags: [Admin - Payments]
+      summary: The customer's uploaded receipt photo
+      description: |
+        Permission `payment.read`, and the payment must belong to this store -
+        unlike a product photo, a receipt is sensitive and never public
+        (§8). 404 when no receipt is on file (`has_customer_receipt` on
+        `AdminPayment` says whether to call this at all).
+
+        This is a reference for staff to look at, never something the server
+        treats as proof - it has no effect on `POST .../confirm` (§6, decision
+        dated 2026-11-24).
+      parameters:
+        - $ref: '#/components/parameters/PaymentPath'
+      responses:
+        '200':
+          description: The receipt image.
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
@@ -1268,6 +1907,181 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
 
+  /admin/payments/{payment}/regenerate-qr:
+    post:
+      operationId: regenerateAdminPaymentQr
+      tags: [Admin - Payments]
+      summary: Replace the VietQR on a payment still awaiting its transfer
+      description: |
+        Permission `payment.confirm` - the same ability as confirming, since
+        it is the same staff and neither one moves money by itself.
+
+        For an expired window or a lost QR. Generates a fresh transfer
+        reference and a fresh deadline (the store's configured
+        `bank_transfer.expiry_minutes`, counted from now) and attaches them to
+        the payment, the same way the first QR was built. Refuses a payment
+        that is not `BANK_TRANSFER`, or one already settled -
+        `PAYMENT_ALREADY_CONFIRMED` - since there is nothing left to pay
+        against. The replaced reference is audited with the actor and the
+        previous value.
+      parameters:
+        - $ref: '#/components/parameters/PaymentPath'
+      responses:
+        '200':
+          description: The payment, with its new transfer_reference, qr_payload and expires_at.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPayment'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Not a bank-transfer payment, or one already settled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /admin/store:
+    get:
+      operationId: getAdminStoreContext
+      tags: [Admin - Store]
+      summary: Which store this session is scoped to
+      description: |
+        No permission beyond authentication: a store's name and slug are not
+        sensitive, and every admin screen already discloses which store it is
+        scoped to simply by what it shows.
+
+        Exists so the dashboard can build the two endpoints below, which are
+        the one place CLAUDE.md §8's own example puts `{store}` in the path —
+        every other admin route resolves its store silently by host or
+        default, and the client never otherwise needs the id.
+      responses:
+        '200':
+          description: The store this request resolved to.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, slug, timezone]
+                properties:
+                  id:
+                    $ref: '#/components/schemas/Uuid'
+                  name:
+                    type: string
+                  slug:
+                    type: string
+                  timezone:
+                    type: string
+                    examples: ['Asia/Ho_Chi_Minh']
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  /admin/store/profile:
+    get:
+      operationId: getAdminStoreProfile
+      tags: [Admin - Store]
+      summary: The shop's contact details, for the settings form
+      description: |
+        Permission `store.read`. The same fields `GET /store` shows the public,
+        plus `updated_at`.
+      responses:
+        '200':
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreProfile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+    put:
+      operationId: updateAdminStoreProfile
+      tags: [Admin - Store]
+      summary: Replace the shop's contact details
+      description: |
+        Permission `store.update` (owner and super administrator; a manager may
+        read but not change). A whole replacement, not a patch: a field sent as
+        `null` or blank is cleared, and a field left out is cleared too.
+
+        Links must be absolute `http://` or `https://` URLs. Audited as
+        `store.profile.update` with before/after for the fields that actually
+        changed; saving an identical profile writes no audit row.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone: { type: [string, 'null'], maxLength: 20 }
+                email: { type: [string, 'null'], format: email, maxLength: 254 }
+                address: { type: [string, 'null'], maxLength: 500 }
+                address_note: { type: [string, 'null'], maxLength: 500 }
+                facebook_url: { type: [string, 'null'], format: uri, maxLength: 255 }
+                zalo_url: { type: [string, 'null'], format: uri, maxLength: 255 }
+                tiktok_url: { type: [string, 'null'], format: uri, maxLength: 255 }
+                instagram_url: { type: [string, 'null'], format: uri, maxLength: 255 }
+                youtube_url: { type: [string, 'null'], format: uri, maxLength: 255 }
+      responses:
+        '200':
+          description: The saved profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreProfile'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/known-banks:
+    get:
+      operationId: getAdminKnownBanks
+      tags: [Admin - Store]
+      summary: The known VietQR bank directory, for a picker
+      description: |
+        Permission `payment.bank-account.manage` - gated the same as the
+        bank-account form, since it exists only to serve it. An operator
+        chooses a bank by name here rather than typing a BIN: a mistyped
+        digit that happens to be a different real bank's identifier is
+        exactly the mistake CLAUDE.md section 6 warns a typo here can cause.
+
+        Not store-scoped data itself - every store sees the same directory -
+        but still resolved through a store so the permission check has
+        something to check it against.
+      responses:
+        '200':
+          description: Every bank this deployment recognises, sorted by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [bin, name]
+                      properties:
+                        bin:
+                          type: string
+                          pattern: '^[0-9]{6}$'
+                        name:
+                          type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+
   /admin/stores/{store}/bank-account:
     get:
       operationId: getStoreBankAccount
@@ -1339,6 +2153,32 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
 
   /admin/stores/{store}/payment-methods:
+    get:
+      operationId: getStorePaymentMethods
+      tags: [Admin - Store]
+      summary: The current switches, for the toggle form to open against
+      description: |
+        Permission `store.update` — the same reasoning as the write below: a
+        store's own method configuration is not a day-to-day operational read.
+      parameters:
+        - $ref: '#/components/parameters/StorePath'
+      responses:
+        '200':
+          description: The store's methods as they are now.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PaymentMethodOption'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
     put:
       operationId: updateStorePaymentMethods
       tags: [Admin - Store]
@@ -1474,6 +2314,57 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
 
+  /admin/menu-items/daily-portions:
+    put:
+      operationId: setDailyPortions
+      tags: [Admin - Menu]
+      summary: Record the morning prep for the whole menu
+      description: |
+        Permission `menu.manage`, or `kitchen.operate` — writing down what was
+        cooked this morning is kitchen work and must not need a manager.
+
+        `prepared_quantity` sets BOTH of an item's numbers: what was prepared
+        today and what is left. At the start of service those are the same
+        thing, because nothing has been sold yet. Zero marks the dish sold out,
+        which is the honest reading of "we made none of it today".
+
+        Mid-service corrections do not belong here — selling eight bánh mì
+        changes what is left without changing what was prepared, and that is
+        `PUT /admin/menu-items/{menuItem}/availability`.
+
+        The sheet is applied in ONE transaction. A kitchen that wrote down
+        forty bánh mì and thirty xôi meant both; a half-applied sheet would
+        show portions nobody prepared and the shop would take orders it cannot
+        serve. An unknown item fails the whole request, and the error does not
+        say whether that id belongs to another store.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetDailyPortionsRequest'
+      responses:
+        '200':
+          description: The updated menu items, in the order they were sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MenuItem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
   /admin/menu-items/{menuItem}/availability:
     put:
       operationId: updateMenuItemAvailability
@@ -1548,6 +2439,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
     post:
       operationId: createAdminProduct
       tags: [Admin - Catalog]
@@ -1578,6 +2471,110 @@ paths:
           $ref: '#/components/responses/StoreScopeDenied'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+
+  /admin/products/images:
+    post:
+      operationId: uploadProductImage
+      tags: [Admin - Catalog]
+      summary: Upload a product photo
+      description: |
+        Permission `catalog.manage`.
+
+        Separate from the product write because a photo is chosen before the
+        product exists: the form uploads, shows what was stored, and only then
+        saves the product with the returned `image_url`. The same upload can be
+        reused by several products, and a product that is never saved simply
+        leaves an unreferenced file behind.
+
+        The body is `multipart/form-data` with one `file` part. Only real
+        raster images are accepted — JPEG, PNG and WebP — and the type is read
+        from the bytes, not from the filename or the declared type. SVG is
+        refused on purpose: it is a document that can carry script, and it
+        would be served from the same origin as the dashboard.
+
+        **Size.** The gateway and PHP both cap a request body at 2 MB, so a
+        larger file is refused with `413` before any of this runs. Clients are
+        expected to downscale before uploading; the dashboard resizes to at
+        most 1024px and re-encodes, which also drops the EXIF block a phone
+        camera writes - including where the photo was taken.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: The stored image.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadedImage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '413':
+          description: |
+            The body exceeds the 2 MB request cap. Produced by the gateway, so
+            the envelope every other failure uses is not guaranteed here.
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /media/products/{store}/{file}:
+    get:
+      operationId: getProductImage
+      tags: [Catalog]
+      summary: An uploaded product photo
+      description: |
+        Serves the bytes of an uploaded photo. Public, because product
+        photography is what a storefront shows; the file name is a random UUID,
+        so nothing is enumerable.
+
+        The response carries the stored content type and `nosniff`, so a file
+        can only ever be interpreted as the image type it was accepted as.
+
+        It is served by the API because this deployment keeps uploads on its
+        own disk. Once object storage is configured, `image_url` points at the
+        bucket instead and this route is only a fallback - which is why clients
+        must treat `image_url` as opaque rather than building it themselves.
+      security: []
+      parameters:
+        - name: store
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: file
+          in: path
+          required: true
+          description: The stored file name, `<uuid>.<jpg|png|webp>`.
+          schema:
+            type: string
+            pattern: '^[0-9a-f-]{36}\.(jpg|png|webp)$'
+      responses:
+        '200':
+          description: The image.
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /admin/products/{product}:
     put:
@@ -1714,6 +2711,991 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
 
+  # Discount codes. Defining them is one half of a promotion; applying one to a
+  # basket is the other, and it belongs to checkout, which is not built. Until
+  # then a code created here is a definition and nothing redeems it — the admin
+  # screen says so rather than showing a counter that can only ever read zero.
+  /admin/units:
+    get:
+      operationId: listAdminUnits
+      tags: [Admin - Inventory]
+      summary: Units of measure
+      x-provisional: true
+      description: |
+        Permission `inventory.read`. Global reference data, so it is neither
+        paginated nor store-scoped: a kilogram means the same thing in every
+        shop, and every ingredient form needs the whole list at once.
+
+        Conversion *within* a dimension lives here, because one kilogram is a
+        thousand grams everywhere. Conversion *across* dimensions does not:
+        a tray holds thirty eggs and a tin of condensed milk weighs 380 g, but
+        neither is a fact about trays or tins. Those are declared per
+        ingredient instead.
+      responses:
+        '200':
+          description: Every unit, ordered by dimension then code.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Unit'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+
+  /admin/ingredients:
+    get:
+      operationId: listAdminIngredients
+      tags: [Admin - Inventory]
+      summary: Ingredients this store stocks
+      x-provisional: true
+      description: |
+        Permission `inventory.read`, which the kitchen holds: staff need to
+        see what is on the shelf in order to cook.
+
+        Carries no stock figure and no cost. What is on the shelf belongs to
+        the ledger and is read from `/admin/stock/balances`, so this response
+        can never become a second, staler answer to "how much is there?".
+
+        Defaults to ACTIVE. An archived ingredient is kept so old receipts
+        still read correctly, not so it clutters a shopping list.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          description: Repeatable. Restrict to these statuses.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/InventoryStatus'
+        - name: q
+          in: query
+          description: Partial, case-insensitive match on the name or the code.
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        '200':
+          description: A page of ingredients.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngredientPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+    post:
+      operationId: createAdminIngredient
+      tags: [Admin - Inventory]
+      summary: Add an ingredient
+      x-provisional: true
+      description: |
+        Permission `inventory.manage`. The kitchen may read ingredients but
+        not change them.
+
+        The name is normalised and the code upper-cased by the server, and
+        both must be unique among the live ingredients of this store.
+
+        `quantity` and `average_unit_cost` are **prohibited** rather than
+        ignored: a balance with no movement behind it is the one thing the
+        ledger cannot repair, so stock arrives through a goods receipt or a
+        recorded adjustment and never through this form.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngredientRequest'
+      responses:
+        '201':
+          description: The created ingredient.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingredient'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/ingredients/{ingredient}:
+    put:
+      operationId: updateAdminIngredient
+      tags: [Admin - Inventory]
+      summary: Edit an ingredient
+      x-provisional: true
+      description: |
+        Permission `inventory.manage`. An ingredient belonging to another
+        store answers 404, not 403: confirming the id exists elsewhere would
+        be an enumeration oracle.
+      parameters:
+        - name: ingredient
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngredientRequest'
+      responses:
+        '200':
+          description: The updated ingredient.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingredient'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/stock/balances:
+    get:
+      operationId: listAdminStockBalances
+      tags: [Admin - Inventory]
+      summary: What is on the shelf
+      x-provisional: true
+      description: |
+        Permission `inventory.read`.
+
+        `value_amount` and `average_unit_cost` are **absent**, not null, for a
+        viewer without `inventory.cost.read`, which is the kitchen. A null
+        would tell them a figure exists and is being withheld; an absent key
+        is the honest shape for "this is not yours to see".
+
+        Quantities can be negative. Inventory here records rather than blocks:
+        an order is never refused for want of ingredients, so a negative shelf
+        is the signal that a recipe is wrong or a delivery was never entered.
+      responses:
+        '200':
+          description: Every active ingredient and its current level.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockBalance'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+
+  /admin/stock/movements:
+    get:
+      operationId: listAdminStockMovements
+      tags: [Admin - Inventory]
+      summary: The stock ledger
+      x-provisional: true
+      description: |
+        Permission `inventory.read`. Append-only and newest first: a
+        correction is another movement, never an edit, so a shelf can always
+        be explained by replaying the rows that produced it.
+
+        `unit_cost` and `total_cost_amount` are omitted for a viewer without
+        `inventory.cost.read`, exactly as on `/admin/stock/balances`.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - name: ingredient_id
+          in: query
+          description: Restrict the ledger to one ingredient.
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Movements, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockMovement'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+
+  /admin/purchase-receipts:
+    get:
+      operationId: listAdminPurchaseReceipts
+      tags: [Admin - Inventory]
+      summary: Goods receipts
+      x-provisional: true
+      description: |
+        Permission `inventory.cost.read`. A receipt is money the shop spent,
+        so reading one needs cost access rather than merely stock access, and
+        the kitchen is refused here.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          description: Repeatable. Restrict to these statuses.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/ReceiptStatus'
+      responses:
+        '200':
+          description: A page of receipts, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReceiptPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+    post:
+      operationId: createAdminPurchaseReceipt
+      tags: [Admin - Inventory]
+      summary: Record a delivery as a draft
+      x-provisional: true
+      description: |
+        Permission `inventory.manage`. Creating moves no stock and changes no
+        cost; posting does that. The split matches how a shop works: someone
+        types the invoice in, someone checks it against the goods, and only
+        then is it true.
+
+        `subtotal_amount` and `total_amount` are **prohibited**. They are
+        arithmetic over the lines, and accepting a version from the client
+        would let the stored header disagree with the lines that produced it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseReceiptRequest'
+      responses:
+        '201':
+          description: The created draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /admin/purchase-receipts/{receipt}:
+    get:
+      operationId: showAdminPurchaseReceipt
+      tags: [Admin - Inventory]
+      summary: One goods receipt
+      x-provisional: true
+      description: |
+        Permission `inventory.cost.read`. A receipt of another store answers
+        404, not 403.
+      parameters:
+        - name: receipt
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: The receipt and its lines.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/purchase-receipts/{receipt}/post:
+    post:
+      operationId: postAdminPurchaseReceipt
+      tags: [Admin - Inventory]
+      summary: Commit a draft receipt to stock
+      x-provisional: true
+      description: |
+        Permission `inventory.manage`. **This is the moment a purchase becomes
+        stock**: each line is converted into the unit its ingredient is
+        stocked in, freight is spread across the lines in proportion, and the
+        ledger recomputes the weighted average cost, all in one transaction.
+
+        Requires an `Idempotency-Key`, for the same reason confirming a
+        payment does: a retried request must replay its first outcome rather
+        than count a delivery twice. A *different* key on an already posted
+        receipt answers 409 from the state machine rather than posting again.
+
+        A line whose unit cannot be converted into the base unit of its
+        ingredient answers 422 and nothing is posted. The conversion is
+        refused rather than guessed, because a guessed factor would mis-cost
+        every dish that uses that ingredient.
+      parameters:
+        - name: receipt
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 8 to 255 characters of `[A-Za-z0-9._:-]`.
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 255
+      responses:
+        '200':
+          description: The posted receipt, with the resolved figures per line.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/PaymentConflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /admin/coupons:
+    get:
+      operationId: listAdminCoupons
+      tags: [Admin - Promotions]
+      summary: Discount codes of this store
+      x-provisional: true
+      description: |
+        Permission `promotion.read`, scoped to the resolved store. A cashier
+        holds it, to read a code out at the counter; creating one does not
+        belong to them.
+
+        `availability` is computed from the clock on every read rather than
+        stored: a code that ends at 10:00 is expired at 10:00 whether or not a
+        job has run. Clients render the label and never derive the state
+        themselves, or two screens would disagree about what "expired" means.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: status
+          in: query
+          description: Repeatable. Restrict to these operator statuses.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/CouponStatus'
+        - name: q
+          in: query
+          description: Partial, case-insensitive match on the code or the description.
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        '200':
+          description: A page of codes, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CouponPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+    post:
+      operationId: createAdminCoupon
+      tags: [Admin - Promotions]
+      summary: Create a discount code
+      x-provisional: true
+      description: |
+        Permission `promotion.manage` — a discount is money the shop gives
+        away, so it sits with the owner and the manager.
+
+        The code is normalised to upper case and must be unique within the
+        store, archived codes included: reusing a retired code would attach new
+        orders to a campaign that ended.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CouponRequest'
+      responses:
+        '201':
+          description: The created code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Coupon'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/coupons/{coupon}:
+    put:
+      operationId: updateAdminCoupon
+      tags: [Admin - Promotions]
+      summary: Edit a discount code
+      x-provisional: true
+      description: |
+        Permission `promotion.manage`. A code belonging to another store
+        answers 404, not 403.
+
+        **The `code` itself cannot change**, and a request that tries is
+        refused rather than ignored: the code is already on a sign by the door
+        and in customers' messages, and changing it silently would strand
+        everyone holding the old one. Retiring this coupon and creating another
+        says the same thing honestly.
+
+        `redeemed_count` is not accepted either — how many times a code has
+        been used is the system's record. A `usage_limit` below the
+        redemptions already counted is refused rather than clamped.
+      parameters:
+        - name: coupon
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CouponRequest'
+      responses:
+        '200':
+          description: The updated code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Coupon'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  # Points earned on paid orders, spent on rewards. There is no registered-
+  # account module yet, so a member is identified by the phone number an order
+  # was placed under — the same identity the admin customer directory uses,
+  # read fresh from the ledger rather than stored on a customer record.
+  #
+  # Earning has no endpoint: a scheduled job credits every PAID payment a
+  # store has not yet been credited for, because nothing a customer or an
+  # operator does over HTTP should be able to invent points.
+  /admin/loyalty/summary:
+    get:
+      operationId: getAdminLoyaltySummary
+      tags: [Admin - Loyalty]
+      summary: Program totals for the dashboard
+      x-provisional: true
+      description: Permission `loyalty.read`.
+      responses:
+        '200':
+          description: How many members, how many points issued, how much was redeemed this month.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltySummary'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+
+  /admin/loyalty/members:
+    get:
+      operationId: listAdminLoyaltyMembers
+      tags: [Admin - Loyalty]
+      summary: Members of this store, by lifetime points earned
+      x-provisional: true
+      description: |
+        Permission `loyalty.read`. A cashier holds it, to look up a member's
+        balance at the counter.
+
+        `tier` is derived from lifetime points earned, never from the current
+        balance — redeeming a reward does not make a member less loyal.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: q
+          in: query
+          description: Partial, case-insensitive match on the phone or the contact name.
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        '200':
+          description: A page of members, highest lifetime points earned first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltyMemberPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/loyalty/members/{phone}:
+    get:
+      operationId: getAdminLoyaltyMember
+      tags: [Admin - Loyalty]
+      summary: One member's balance and full history
+      x-provisional: true
+      description: Permission `loyalty.read`. A phone with no ledger rows reads as a zero balance, not 404 — there is nothing to look up but a number.
+      parameters:
+        - $ref: '#/components/parameters/LoyaltyPhone'
+      responses:
+        '200':
+          description: The member's standing and every ledger entry, most recent first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltyMemberDetail'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+
+  /admin/loyalty/members/{phone}/redeem:
+    post:
+      operationId: redeemAdminLoyaltyReward
+      tags: [Admin - Loyalty]
+      summary: Spend a member's points on a reward
+      x-provisional: true
+      description: |
+        Permission `loyalty.redeem` — a cashier holds it, the same trust level
+        as collecting cash. There is no customer-facing redemption flow yet, so
+        this is always staff acting at the counter after handing the reward
+        over; the signed-in staff member is recorded as the one who processed
+        it.
+
+        `409 INVALID_STATE_TRANSITION` when the reward has been retired;
+        `422 VALIDATION_FAILED` when the member's balance is below the
+        reward's cost.
+      parameters:
+        - $ref: '#/components/parameters/LoyaltyPhone'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedeemRewardRequest'
+      responses:
+        '201':
+          description: The recorded redemption.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltyLedgerEntry'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The reward is no longer offered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/loyalty/rewards:
+    get:
+      operationId: listAdminLoyaltyRewards
+      tags: [Admin - Loyalty]
+      summary: The redeemable-reward catalogue
+      x-provisional: true
+      description: |
+        Permission `loyalty.read`. Active and inactive, most recently created
+        first — this is the catalogue to manage, not to browse, so there is no
+        pagination.
+      responses:
+        '200':
+          description: Every reward this store has defined.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LoyaltyReward'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+
+    post:
+      operationId: createAdminLoyaltyReward
+      tags: [Admin - Loyalty]
+      summary: Create a reward
+      x-provisional: true
+      description: Permission `loyalty.manage` — deciding the catalogue sits with the owner and the manager, the same split `promotion.manage` draws for discount codes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoyaltyRewardRequest'
+      responses:
+        '201':
+          description: The created reward.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltyReward'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/loyalty/rewards/{reward}:
+    put:
+      operationId: updateAdminLoyaltyReward
+      tags: [Admin - Loyalty]
+      summary: Edit a reward, or retire it
+      x-provisional: true
+      description: |
+        Permission `loyalty.manage`. A reward belonging to another store
+        answers 404, not 403. `redeemed_count` is not accepted — how many
+        times a reward has been redeemed is the system's record.
+      parameters:
+        - name: reward
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoyaltyRewardRequest'
+      responses:
+        '200':
+          description: The updated reward.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltyReward'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/loyalty/settings:
+    get:
+      operationId: getAdminLoyaltySettings
+      tags: [Admin - Loyalty]
+      summary: This store's earning policy
+      x-provisional: true
+      description: Permission `loyalty.read`. A store that never configured one reads the documented default rather than 404.
+      responses:
+        '200':
+          description: How many points a PAID order earns, and the loyal-tier threshold.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltySettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+
+    put:
+      operationId: updateAdminLoyaltySettings
+      tags: [Admin - Loyalty]
+      summary: Change the earning policy
+      x-provisional: true
+      description: Permission `loyalty.manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoyaltySettingsRequest'
+      responses:
+        '200':
+          description: The updated policy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltySettings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/expenses:
+    get:
+      operationId: listExpenses
+      tags: [Admin - Finance]
+      summary: Operating expenses, newest first
+      description: |
+        Permission `finance.read`. `from` and `to` filter on the day the money was paid.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: category_id, in: query, schema: { type: array, items: { $ref: '#/components/schemas/Uuid' } } }
+        - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+      responses:
+        '200':
+          description: A page of expenses.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpensePage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createExpense
+      tags: [Admin - Finance]
+      summary: Record an expense
+      description: |
+        Permission `finance.manage`. Ingredient purchases are goods receipts, not expenses.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseRequest'
+      responses:
+        '201':
+          description: The recorded expense.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Expense'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/expenses/{expense}:
+    parameters:
+      - name: expense
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+    put:
+      operationId: updateExpense
+      tags: [Admin - Finance]
+      summary: Correct an expense
+      description: |
+        Permission `finance.manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseRequest'
+      responses:
+        '200':
+          description: The corrected expense.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Expense'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteExpense
+      tags: [Admin - Finance]
+      summary: Remove an expense
+      description: |
+        Permission `finance.manage`. The removal is audited.
+      responses:
+        '204':
+          description: Removed.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/expense-categories:
+    get:
+      operationId: listExpenseCategories
+      tags: [Admin - Finance]
+      summary: Spending headings
+      description: |
+        Permission `finance.read`. Includes archived headings.
+      responses:
+        '200':
+          description: Every heading of the store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseCategoryList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+    post:
+      operationId: createExpenseCategory
+      tags: [Admin - Finance]
+      summary: Add a spending heading
+      description: |
+        Permission `finance.manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseCategoryRequest'
+      responses:
+        '201':
+          description: The new heading.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseCategory'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/expense-categories/{category}:
+    parameters:
+      - name: category
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+    put:
+      operationId: updateExpenseCategory
+      tags: [Admin - Finance]
+      summary: Rename or archive a heading
+      description: |
+        Permission `finance.manage`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpenseCategoryRequest'
+      responses:
+        '200':
+          description: The heading.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpenseCategory'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /admin/reports/profit:
+    get:
+      operationId: getProfitReport
+      tags: [Admin - Reporting]
+      summary: Profit and loss for one window
+      description: |
+        Permission `report.read`. Orders placed in `[from, to)`; expenses are
+        apportioned to the same days in the store's calendar. Defaults to the
+        store's today. `cogs` counts only cost snapshots; `estimate` also
+        values lines without one at today's cost. Check `cost_coverage`
+        before presenting either as the result.
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfitReport'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
 components:
 
   securitySchemes:
@@ -1786,6 +3768,18 @@ components:
         minimum: 1
         maximum: 100
         default: 20
+    LoyaltyPhone:
+      name: phone
+      in: path
+      required: true
+      description: |
+        The contact phone number an order was placed under — there is no
+        registered-account module yet, so this is what identifies a member.
+      schema:
+        type: string
+        minLength: 6
+        maxLength: 20
+        pattern: '^[0-9+]+$'
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -1910,6 +3904,20 @@ components:
             request_id: 0f8d2c7a4b1e4f9a8c3d2e1f0a9b8c7d
             timestamp: '2026-11-11T02:14:07Z'
             path: /api/v1/carts/0193f0.../items
+    CsrfTokenMismatch:
+      description: |
+        The CSRF token is missing or stale. Any cookie-authenticated write can
+        answer this, not only the operations that list it: a session cookie
+        outliving its token is normal after a long-open tab.
+
+        The recovery is specific, which is why it has its own code rather than a
+        generic 403: fetch `GET /sanctum/csrf-cookie` again and retry the
+        request. Re-authenticating would not help.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+
     RateLimited:
       description: Too many requests. Shed by the gateway or by a named Laravel limiter.
       headers:
@@ -1961,6 +3969,25 @@ components:
             $ref: '#/components/schemas/ErrorEnvelope'
 
   schemas:
+    PushSubscription:
+      type: object
+      description: A browser's `PushSubscription`, as its `toJSON()` gives it.
+      required: [endpoint, keys]
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 1000
+          description: Must be an https address of a browser vendor's push service.
+        keys:
+          type: object
+          required: [p256dh, auth]
+          properties:
+            p256dh:
+              type: string
+            auth:
+              type: string
+
 
     Uuid:
       type: string
@@ -2000,6 +4027,7 @@ components:
         - STORE_SCOPE_DENIED
         - RESOURCE_NOT_FOUND
         - METHOD_NOT_ALLOWED
+        - CSRF_TOKEN_MISMATCH
         - IDEMPOTENCY_KEY_REUSED
         - REQUEST_IN_PROGRESS
         - INVALID_STATE_TRANSITION
@@ -2008,6 +4036,7 @@ components:
         - MENU_UNAVAILABLE
         - PAYMENT_ALREADY_CONFIRMED
         - PAYMENT_AMOUNT_MISMATCH
+        - COUPON_NOT_APPLICABLE
         - RATE_LIMITED
         - INTERNAL_ERROR
         - DEPENDENCY_UNAVAILABLE
@@ -2143,14 +4172,14 @@ components:
         The authenticated principal. `store_memberships` is what the admin app
         uses to decide which stores a user may act in; it is informational, and
         the server re-checks scope on every request regardless.
-      required: [id, name, email, roles, store_memberships]
+      required: [id, name, roles, store_memberships]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
         name:
           type: string
         email:
-          type: string
+          type: [string, 'null']
           format: email
         phone:
           type: [string, 'null']
@@ -2182,13 +4211,16 @@ components:
 
     LoginRequest:
       type: object
-      required: [email, password]
+      description: Exactly one of `email` or `phone` is sent.
       additionalProperties: false
       properties:
         email:
-          type: string
+          type: [string, 'null']
           format: email
           maxLength: 254
+        phone:
+          type: [string, 'null']
+          maxLength: 20
         password:
           type: string
           minLength: 8
@@ -2196,6 +4228,27 @@ components:
         remember:
           type: boolean
           default: false
+      oneOf:
+        - required: [email, password]
+        - required: [phone, password]
+
+    RegisterRequest:
+      type: object
+      required: [full_name, phone, password]
+      additionalProperties: false
+      properties:
+        full_name:
+          type: string
+          minLength: 2
+          maxLength: 150
+        phone:
+          type: string
+          maxLength: 20
+          description: A Vietnamese mobile number. Must not already be registered.
+        password:
+          type: string
+          minLength: 8
+          maxLength: 255
 
     Store:
       type: object
@@ -2243,6 +4296,41 @@ components:
           type: boolean
           description: Server-evaluated, in store-local time. Authoritative.
 
+    StoreProfile:
+      type: object
+      required: [id, name, slug, timezone, phone, email, address, address_note, social]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        slug:
+          type: string
+        timezone:
+          type: string
+        phone:
+          type: [string, 'null']
+        email:
+          type: [string, 'null']
+        address:
+          type: [string, 'null']
+        address_note:
+          type: [string, 'null']
+          description: How to find the place once on the street. Plain text, never a link.
+        social:
+          type: object
+          required: [facebook_url, zalo_url, tiktok_url, instagram_url, youtube_url]
+          properties:
+            facebook_url: { type: [string, 'null'], format: uri }
+            zalo_url: { type: [string, 'null'], format: uri }
+            tiktok_url: { type: [string, 'null'], format: uri }
+            instagram_url: { type: [string, 'null'], format: uri }
+            youtube_url: { type: [string, 'null'], format: uri }
+        updated_at:
+          type: string
+          format: date-time
+          description: Admin read only.
+
     StoreHours:
       type: object
       required: [day_of_week, is_closed]
@@ -2251,7 +4339,7 @@ components:
           type: integer
           minimum: 0
           maximum: 6
-          description: 0 = Sunday, matching PostgreSQL `EXTRACT(DOW)`.
+          description: 0 = Sunday, 6 = Saturday.
         opens_at:
           type: [string, 'null']
           pattern: '^[0-2][0-9]:[0-5][0-9]$'
@@ -2288,6 +4376,20 @@ components:
           type: string
         sort_order:
           type: integer
+
+    CategoryRef:
+      type: object
+      description: |
+        A category as carried by the thing that belongs to it, so a list screen
+        does not have to resolve every `category_id` against a second request.
+      required: [id, name, slug]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        slug:
+          type: string
 
     CategoryPage:
       allOf:
@@ -2374,6 +4476,133 @@ components:
           items:
             $ref: '#/components/schemas/ModifierOption'
 
+    ExpenseRequest:
+      type: object
+      required: [description, total_amount, incurred_on]
+      properties:
+        category_id: { type: [string, 'null'], format: uuid }
+        description: { type: string, maxLength: 200 }
+        total_amount: { type: string, pattern: '^[0-9]+$' }
+        incurred_on: { type: string, format: date }
+        period_start: { type: [string, 'null'], format: date, description: Both period ends or neither. }
+        period_end: { type: [string, 'null'], format: date }
+        note: { type: [string, 'null'], maxLength: 1000 }
+
+    Expense:
+      type: object
+      required: [id, description, total_amount, incurred_on, is_allocated, allocation_days]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        category_id: { type: [string, 'null'], format: uuid }
+        category_name: { type: [string, 'null'] }
+        description: { type: string }
+        total_amount: { $ref: '#/components/schemas/Money' }
+        incurred_on: { type: string, format: date }
+        period_start: { type: [string, 'null'], format: date }
+        period_end: { type: [string, 'null'], format: date }
+        is_allocated: { type: boolean }
+        allocation_days: { type: integer }
+        note: { type: [string, 'null'] }
+        recorded_by_name: { type: [string, 'null'] }
+
+    ExpensePage:
+      type: object
+      required: [items, has_more]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Expense' } }
+        next_cursor: { type: [string, 'null'] }
+        has_more: { type: boolean }
+
+    ExpenseCategoryRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 120 }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+        sort_order: { type: integer, minimum: 0, maximum: 9999 }
+
+    ExpenseCategory:
+      type: object
+      required: [id, name, sort_order, status]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        sort_order: { type: integer }
+        status: { type: string, enum: [ACTIVE, ARCHIVED] }
+
+    ExpenseCategoryList:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ExpenseCategory' } }
+
+    ProfitReport:
+      type: object
+      required: [range, revenue, order_count, cogs, gross_profit, expenses, net_profit, estimate, cost_coverage, products]
+      properties:
+        range:
+          type: object
+          properties:
+            from: { type: string, format: date-time }
+            to: { type: string, format: date-time }
+            first_day: { type: string, format: date }
+            last_day: { type: string, format: date }
+        revenue: { $ref: '#/components/schemas/Money' }
+        order_count: { type: integer }
+        cogs: { $ref: '#/components/schemas/Money' }
+        gross_profit: { $ref: '#/components/schemas/Money' }
+        gross_margin_ratio: { type: [number, 'null'] }
+        expenses:
+          type: object
+          properties:
+            total: { $ref: '#/components/schemas/Money' }
+            uncategorised: { $ref: '#/components/schemas/Money' }
+            record_count: { type: integer }
+            allocated_record_count: { type: integer }
+            by_category:
+              type: array
+              items:
+                type: object
+                properties:
+                  category_id: { $ref: '#/components/schemas/Uuid' }
+                  name: { type: string }
+                  amount: { $ref: '#/components/schemas/Money' }
+        net_profit: { $ref: '#/components/schemas/Money' }
+        net_margin_ratio: { type: [number, 'null'] }
+        is_profitable: { type: [boolean, 'null'] }
+        estimate:
+          type: object
+          properties:
+            cogs: { $ref: '#/components/schemas/Money' }
+            gross_profit: { $ref: '#/components/schemas/Money' }
+            net_profit: { $ref: '#/components/schemas/Money' }
+        cost_coverage:
+          type: object
+          properties:
+            line_count: { type: integer }
+            costed_line_count: { type: integer }
+            uncosted_line_count: { type: integer }
+            unestimable_line_count: { type: integer }
+            ratio: { type: [number, 'null'] }
+            is_complete: { type: boolean }
+            uncosted_product_names: { type: array, items: { type: string } }
+        products:
+          type: array
+          items:
+            type: object
+            properties:
+              variant_id: { type: [string, 'null'], format: uuid }
+              product_name: { type: string }
+              variant_name: { type: string }
+              quantity: { type: integer }
+              revenue: { $ref: '#/components/schemas/Money' }
+              cogs: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+              profit: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
+              margin_ratio: { type: [number, 'null'] }
+              cost_is_complete: { type: boolean }
+              cost_is_estimated: { type: boolean }
+              unknown_quantity: { type: integer }
+
     ProductVariant:
       type: object
       required: [id, name, base_price, status]
@@ -2387,6 +4616,15 @@ components:
         base_price:
           $ref: '#/components/schemas/Money'
           description: Master-data default. Store price lives on the menu item.
+        cost_price:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+          description: Omitted without `inventory.cost.read`; null when not recorded.
+        unit_margin:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
         status:
           $ref: '#/components/schemas/CatalogStatus'
 
@@ -2399,6 +4637,11 @@ components:
         category_id:
           oneOf:
             - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        category:
+          description: The same category, expanded. Null when uncategorised.
+          oneOf:
+            - $ref: '#/components/schemas/CategoryRef'
             - type: 'null'
         name:
           type: string
@@ -2417,6 +4660,15 @@ components:
         image_url:
           type: [string, 'null']
           format: uri
+        icon:
+          type: [string, 'null']
+          maxLength: 40
+          description: |
+            A display key the admin app resolves to a thumbnail, for a catalogue
+            that has no photography yet. Presentation only: it never affects
+            price, availability or what is sellable, and `image_url` supersedes
+            it once a real photo exists.
+          examples: ['banh-mi']
         attributes:
           $ref: '#/components/schemas/ProductAttributes'
         variants:
@@ -2428,6 +4680,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ModifierGroup'
+
+    UploadedImage:
+      type: object
+      description: Where an uploaded photo now lives, ready to be saved on a product.
+      required: [image_url, content_type, byte_size]
+      additionalProperties: false
+      properties:
+        image_url:
+          type: string
+          description: |
+            Opaque to the client: today a path on this API, tomorrow a bucket
+            URL. Store it and send it back unchanged; never construct one.
+          examples: ['/api/v1/media/products/0193f0a2-6f3b-7c21-9a44-2f1c8e7b5d90/0193f0a3-1111-7c21-9a44-2f1c8e7b5d90.webp']
+        content_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+        byte_size:
+          type: integer
+          minimum: 1
 
     ProductPage:
       allOf:
@@ -2446,9 +4717,19 @@ components:
       additionalProperties: false
       properties:
         category_id:
+          description: An existing category. Mutually exclusive with `category_name`.
           oneOf:
             - $ref: '#/components/schemas/Uuid'
             - type: 'null'
+        category_name:
+          type: [string, 'null']
+          maxLength: 120
+          description: |
+            A category named rather than referenced: matched case-insensitively
+            within this store's catalogue and created when it does not exist
+            yet. The menu form lets staff type a category, and making the client
+            create one through a separate write first would be worse. Sending
+            both this and `category_id` is a 422.
         name:
           type: string
           minLength: 1
@@ -2460,13 +4741,37 @@ components:
         description:
           type: [string, 'null']
           maxLength: 2000
+          description: On update, omit to keep the stored one; null clears it.
         status:
           $ref: '#/components/schemas/CatalogStatus'
         inventory_tracking:
           type: boolean
           default: true
+          description: On update, omit to keep the stored value; the default applies on create.
+        image_url:
+          type: [string, 'null']
+          maxLength: 500
+          description: |
+            A photo from `POST /admin/products/images`, sent back unchanged, or
+            null to go back to an icon. Mutually exclusive with `icon`: a
+            product shows one thing, and holding both would leave what a
+            customer sees up to whichever client rendered it. Sending both is a
+            422.
+
+            On update, the URL the product already has is accepted as it is,
+            even one the upload endpoint did not issue (seeded `/assets/...`
+            photos). Any new value must be an uploaded one.
+        icon:
+          type: [string, 'null']
+          maxLength: 40
+          pattern: '^[a-z0-9-]+$'
+          description: A display key, used when there is no photo.
         attributes:
-          $ref: '#/components/schemas/ProductAttributes'
+          description: |
+            On update, omit to keep the stored attributes. A sent object replaces
+            them all, so `{}` clears them.
+          allOf:
+            - $ref: '#/components/schemas/ProductAttributes'
         variants:
           type: array
           minItems: 1
@@ -2483,6 +4788,7 @@ components:
               sku:
                 type: [string, 'null']
                 maxLength: 64
+                description: Omit to keep the stored SKU; null clears it.
               name:
                 type: string
                 maxLength: 160
@@ -2490,6 +4796,10 @@ components:
                 type: string
                 pattern: '^[0-9]+$'
                 description: Whole đồng as a string. Currency is the store's; VND in MVP.
+              cost_price_amount:
+                type: [string, 'null']
+                pattern: '^[0-9]+$'
+                description: Omit to keep the stored cost; null clears it.
               status:
                 $ref: '#/components/schemas/CatalogStatus'
         modifier_group_ids:
@@ -2521,6 +4831,13 @@ components:
             image_url:
               type: [string, 'null']
               format: uri
+            icon:
+              type: [string, 'null']
+              maxLength: 40
+            category:
+              oneOf:
+                - $ref: '#/components/schemas/CategoryRef'
+                - type: 'null'
             attributes:
               $ref: '#/components/schemas/ProductAttributes'
         variant:
@@ -2539,6 +4856,25 @@ components:
         is_available:
           type: boolean
           description: Staff-controlled sold-out switch, independent of quota.
+        sale_mode:
+          type: string
+          enum: [TODAY, PREORDER]
+          default: TODAY
+          description: |
+            How this dish is sold. `TODAY` is off today's tray: counted in
+            portions, collected today. `PREORDER` is made to order, on sale
+            every day, and needs `preorder_lead_days` days of notice — it
+            carries no portion counts, and an order for it must name a
+            `collection_date`.
+        preorder_lead_days:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 30
+          description: |
+            Days of notice a `PREORDER` item needs, counted in the store's own
+            timezone; null for a `TODAY` item. The earliest collection day is
+            this many days after the menu's `service_date`, which is the same
+            arithmetic `POST /orders` applies.
         available_quantity:
           type: [integer, 'null']
           minimum: 0
@@ -2547,6 +4883,14 @@ components:
             Advisory: the authoritative check happens under a row lock at
             checkout, so a client must handle `OUT_OF_STOCK` even when this
             number looked sufficient.
+          x-provisional: true
+        daily_capacity:
+          type: [integer, 'null']
+          minimum: 0
+          description: |
+            Portions prepared for today, the denominator of "8 of 30 left". Null
+            when this item is not counted. It is a plan, not a stock level:
+            `available_quantity` is what is left of it and may never exceed it.
           x-provisional: true
         sort_order:
           type: integer
@@ -2718,6 +5062,32 @@ components:
               is_available:
                 type: boolean
                 default: true
+              sale_mode:
+                type: string
+                enum: [TODAY, PREORDER]
+                description: |
+                  Omitted leaves the item's current mode alone, so a client
+                  that has never heard of preorders cannot turn a "đặt trước 2
+                  ngày" dish back into a tray item by saving a price.
+              preorder_lead_days:
+                type: [integer, 'null']
+                minimum: 1
+                maximum: 30
+                description: |
+                  Required with `sale_mode: PREORDER`; ignored for `TODAY`. A
+                  `PREORDER` item carries no portion counts - both are stored
+                  as null whatever this request sends.
+              available_quantity:
+                type: [integer, 'null']
+                minimum: 0
+                x-provisional: true
+              daily_capacity:
+                type: [integer, 'null']
+                minimum: 0
+                description: |
+                  Omitted leaves today's counts as they are, so a menu edit does
+                  not silently reset a kitchen's portions.
+                x-provisional: true
               sort_order:
                 type: integer
               modifier_price_overrides:
@@ -2747,6 +5117,468 @@ components:
             Today's remaining portions, or null to stop counting this item.
             Rejected when lower than what is already reserved.
           x-provisional: true
+        daily_capacity:
+          type: [integer, 'null']
+          minimum: 0
+          description: |
+            Portions prepared for today. Raised when more are cooked; omitted it
+            stays as it is. `available_quantity` may never exceed it.
+          x-provisional: true
+
+    DiscountType:
+      type: string
+      description: |
+        What the number on a coupon means. Two kinds, because they are the two
+        a shop writes on a sign: "giảm 10%" and "giảm 5.000đ".
+      enum: [PERCENTAGE, FIXED_AMOUNT]
+
+    CouponStatus:
+      type: string
+      description: |
+        What the operator decided. Intent only — whether a code works right
+        now also depends on its dates and its counter, which is
+        `CouponAvailability`.
+      enum: [ACTIVE, PAUSED, ARCHIVED]
+
+    CouponAvailability:
+      type: string
+      description: |
+        Whether the code works right now, and if not, why not. Derived on
+        every read, never stored. The reasons are kept apart because they are
+        different conversations with a customer: "that ended yesterday" is not
+        "we have run out of those".
+      enum: [RUNNING, SCHEDULED, EXPIRED, EXHAUSTED, PAUSED, ARCHIVED]
+
+    Coupon:
+      type: object
+      x-provisional: true
+      required:
+        [
+          id,
+          store_id,
+          code,
+          discount_type,
+          discount_value,
+          min_order_amount,
+          redeemed_count,
+          status,
+          availability,
+        ]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        store_id:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+          description: Upper-case A-Z, 0-9, hyphen or underscore. Unique within the store.
+          examples: ['SANG10']
+        description:
+          type: [string, 'null']
+        discount_type:
+          $ref: '#/components/schemas/DiscountType'
+        discount_value:
+          type: integer
+          description: |
+            Percent (1-100) or whole đồng, according to `discount_type`. One
+            number, because a coupon carries one.
+        max_discount_amount:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+          description: Ceiling for a percentage, so "10% off" cannot take an unbounded amount off a party order.
+        min_order_amount:
+          $ref: '#/components/schemas/Money'
+        usage_limit:
+          type: [integer, 'null']
+          description: Null means unlimited.
+        redeemed_count:
+          type: integer
+          description: |
+            Orders currently using the code. A cancelled or expired order gives
+            its use back.
+        remaining_uses:
+          type: [integer, 'null']
+        starts_at:
+          type: [string, 'null']
+          format: date-time
+        ends_at:
+          type: [string, 'null']
+          format: date-time
+        status:
+          $ref: '#/components/schemas/CouponStatus'
+        is_public:
+          type: boolean
+          description: |
+            The operator published this code to the storefront's offers tab.
+            Intent only, like `status`, and false unless deliberately set — a
+            code meant for one customer, one flyer or one partner must never
+            reach the storefront by a field being forgotten.
+        is_listed:
+          type: boolean
+          description: |
+            Both halves at once: published AND running. What a customer
+            actually sees. Derived on every read, so a screen never has to
+            compute it from `is_public` and `availability` and disagree with
+            the storefront the moment a window closes.
+        availability:
+          $ref: '#/components/schemas/CouponAvailability'
+        created_at:
+          type: string
+          format: date-time
+
+    PublicCoupon:
+      type: object
+      description: |
+        A discount code as a customer sees it on the storefront's offers tab.
+
+        Smaller than `Coupon`, and the omissions are the point. No `id` or
+        `store_id`: a customer addresses a code by typing it. No
+        `usage_limit`, `redeemed_count` or `remaining_uses`: how much of a
+        campaign is left is the shop's business, and publishing it would both
+        invite a rush and leak how the shop is trading. No `status` or
+        `availability`: everything in this list is running by construction.
+      required: [code, discount_type, discount_value, min_order_amount]
+      properties:
+        code:
+          type: string
+          description: Upper-case A-Z, 0-9, hyphen or underscore.
+          examples: ['SANG10']
+        description:
+          type: [string, 'null']
+        discount_type:
+          $ref: '#/components/schemas/DiscountType'
+        discount_value:
+          type: integer
+          description: Percent (1-100) or whole đồng, according to `discount_type`.
+        max_discount_amount:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+        min_order_amount:
+          $ref: '#/components/schemas/Money'
+        ends_at:
+          type: [string, 'null']
+          format: date-time
+          description: |
+            The first instant the code stops working, or null for an
+            open-ended one. The only date here: a listed code has by
+            definition already started.
+
+    CouponPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Coupon'
+
+    CouponRequest:
+      type: object
+      required: [code, discount_type, discount_value, status]
+      additionalProperties: false
+      x-provisional: true
+      description: |
+        The same body creates and edits. On an edit the `code` must match the
+        stored one — it is sent so the client cannot pretend otherwise, and a
+        different value is a 422 rather than a silent rename.
+
+        `redeemed_count` is deliberately absent: it is the system's record.
+      properties:
+        code:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]+$'
+          description: Stored upper-case.
+        description:
+          type: [string, 'null']
+          maxLength: 255
+        discount_type:
+          $ref: '#/components/schemas/DiscountType'
+        discount_value:
+          type: integer
+          minimum: 1
+          description: |
+            A percentage must be 1-100. A fixed amount may not exceed
+            `min_order_amount` when one is set — otherwise the shop pays the
+            customer to order breakfast.
+        max_discount_amount:
+          type: [integer, 'null']
+          minimum: 1
+          description: Whole đồng, and only for a percentage; sending it with a fixed amount is a 422.
+        min_order_amount:
+          type: [integer, 'null']
+          minimum: 0
+          description: Whole đồng. Omitted or null means no minimum.
+        usage_limit:
+          type: [integer, 'null']
+          minimum: 1
+          description: Null means unlimited. Below the redemptions already counted is a 422.
+        starts_at:
+          type: [string, 'null']
+          format: date-time
+        ends_at:
+          type: [string, 'null']
+          format: date-time
+          description: Must be after `starts_at`.
+        status:
+          $ref: '#/components/schemas/CouponStatus'
+        is_public:
+          type: boolean
+          default: false
+          description: |
+            Publish the code to the storefront's offers tab. Absent means
+            false: a client that says nothing about who may see a code has
+            not agreed to advertise it, and upgrading the server must not
+            start publishing codes created before the field existed.
+        usage_limit_per_customer:
+          type: [integer, 'null']
+          description: |
+            Designed, and refused with 422 until it can be enforced: counting
+            per customer needs an identity, and guest checkout has no answer
+            to that yet (CLAUDE.md §15).
+          x-provisional: true
+
+    LoyaltyTier:
+      type: string
+      description: |
+        Derived from lifetime points earned, never from the current balance —
+        redeeming a reward does not make a member less loyal, so nothing here
+        ever demotes one.
+      enum: [MEMBER, LOYAL]
+
+    LoyaltyEntryType:
+      type: string
+      description: What a ledger row records. EARN is always a positive delta, REDEEM always negative.
+      enum: [EARN, REDEEM]
+
+    LoyaltySummary:
+      type: object
+      x-provisional: true
+      required: [members, pointsIssued, redemptionsThisMonth]
+      properties:
+        members:
+          type: integer
+          description: Distinct phones with at least one ledger entry.
+        pointsIssued:
+          type: integer
+          description: Lifetime points ever earned, across every member.
+        redemptionsThisMonth:
+          type: integer
+          description: How many rewards have been redeemed since the first of this calendar month.
+
+    LoyaltyMember:
+      type: object
+      x-provisional: true
+      required: [phone, name, lifetime_earned_points, balance, tier, tier_label]
+      properties:
+        phone:
+          type: string
+          description: Identifies the member — there is no registered-account module yet.
+        name:
+          type: string
+          description: The contact name on this phone's most recent order.
+        lifetime_earned_points:
+          type: integer
+          description: Never counts down on a redemption. What `tier` is derived from.
+        balance:
+          type: integer
+          description: Spendable now — lifetime earned minus whatever has been redeemed.
+        tier:
+          $ref: '#/components/schemas/LoyaltyTier'
+        tier_label:
+          type: string
+          description: Vietnamese display label for `tier`, since this screen has no other language yet.
+
+    LoyaltyMemberPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/LoyaltyMember'
+
+    LoyaltyLedgerEntry:
+      type: object
+      x-provisional: true
+      description: One line of a member's history — never edited after it is written. A correction is a new entry.
+      required: [id, type, points, payment_id, reward_id, reward_name, note, actor_name, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        type:
+          $ref: '#/components/schemas/LoyaltyEntryType'
+        points:
+          type: integer
+          description: Signed — positive for EARN, negative for REDEEM.
+        payment_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+          description: Set only for EARN — the payment that was credited.
+        reward_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+          description: Set only for REDEEM — which reward was given.
+        reward_name:
+          type: [string, 'null']
+          description: Resolved name, kept even if the reward is later retired.
+        note:
+          type: [string, 'null']
+        actor_name:
+          type: [string, 'null']
+          description: Who processed a REDEEM. Always null for EARN, which the sync job writes on nobody's behalf.
+        created_at:
+          type: string
+          format: date-time
+
+    LoyaltyMemberDetail:
+      type: object
+      x-provisional: true
+      required: [phone, lifetime_earned_points, balance, history]
+      properties:
+        phone:
+          type: string
+        lifetime_earned_points:
+          type: integer
+        balance:
+          type: integer
+        history:
+          type: array
+          description: Most recent first.
+          items:
+            $ref: '#/components/schemas/LoyaltyLedgerEntry'
+
+    RedeemRewardRequest:
+      type: object
+      required: [reward_id]
+      additionalProperties: false
+      x-provisional: true
+      properties:
+        reward_id:
+          $ref: '#/components/schemas/Uuid'
+        note:
+          type: [string, 'null']
+          maxLength: 500
+
+    LoyaltyReward:
+      type: object
+      x-provisional: true
+      required: [id, store_id, name, points_cost, icon, is_active, redeemed_count]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        store_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          maxLength: 160
+        points_cost:
+          type: integer
+          description: How many points this reward spends.
+        icon:
+          type: [string, 'null']
+          description: One of the admin UI's known icon names — usually a menu item given away free.
+        is_active:
+          type: boolean
+          description: A retired reward cannot be redeemed again, but past redemptions of it are kept.
+        redeemed_count:
+          type: integer
+          description: How many times this has ever been redeemed. The system's record, never a form field.
+
+    LoyaltyRewardRequest:
+      type: object
+      required: [name, points_cost]
+      additionalProperties: false
+      x-provisional: true
+      description: The same body creates and edits. `redeemed_count` is deliberately absent — it is the system's record.
+      properties:
+        name:
+          type: string
+          maxLength: 160
+        points_cost:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+        icon:
+          type: [string, 'null']
+          maxLength: 40
+          pattern: '^[a-z0-9-]+$'
+        is_active:
+          type: boolean
+          default: true
+
+    LoyaltySettings:
+      type: object
+      x-provisional: true
+      required: [store_id, points_per_currency, loyal_tier_threshold_points]
+      properties:
+        store_id:
+          $ref: '#/components/schemas/Uuid'
+        points_per_currency:
+          type: integer
+          description: Whole đồng a customer spends, on a PAID order, to earn one point.
+        loyal_tier_threshold_points:
+          type: integer
+          description: Lifetime points earned at or above this makes a phone LOYAL rather than MEMBER.
+
+    LoyaltySettingsRequest:
+      type: object
+      required: [points_per_currency, loyal_tier_threshold_points]
+      additionalProperties: false
+      x-provisional: true
+      properties:
+        points_per_currency:
+          type: integer
+          minimum: 1
+          maximum: 10000000
+        loyal_tier_threshold_points:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+
+    SetDailyPortionsRequest:
+      type: object
+      required: [items]
+      additionalProperties: false
+      x-provisional: true
+      description: |
+        Provisional for the same reason as `StockItem`: whether portions are
+        counted per finished dish or per ingredient is open in CLAUDE.md §15.
+        This is the finished-dish model, which is what a breakfast shop writes
+        on the board in the morning.
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            required: [id, prepared_quantity]
+            additionalProperties: false
+            properties:
+              id:
+                $ref: '#/components/schemas/Uuid'
+              prepared_quantity:
+                type: integer
+                minimum: 0
+                maximum: 10000
+                description: |
+                  Portions made today. Sets both what was prepared and what is
+                  left; zero marks the dish sold out.
+          description: |
+            One line per dish. The same dish twice is refused rather than
+            resolved: a sheet saying both forty and sixty has no correct
+            answer, and taking the last one would be a guess about someone's
+            morning.
 
     CreateCartRequest:
       type: object
@@ -2990,17 +5822,28 @@ components:
 
     CreateOrderRequest:
       type: object
-      required: [cart_id, fulfillment_type, payment_method, contact]
+      required: [fulfillment_type, payment_method, contact, items]
       additionalProperties: false
+      description: |
+        **Implemented without `cart_id`.** The designed checkout flow goes
+        through a persisted Cart (`POST /carts` -> `POST /carts/{cart}/items`
+        -> `POST /orders`), but no Cart module exists yet (CLAUDE.md section 5
+        still lists it as planned, not built). This takes `items` directly
+        instead, which is the smallest complete vertical slice that still
+        reuses every other piece of the designed checkout - revalidation,
+        idempotency, snapshots, guest access, VietQR. Add `cart_id` back, and
+        retire `items`, once a Cart module exists.
       properties:
-        cart_id:
-          $ref: '#/components/schemas/Uuid'
         fulfillment_type:
           $ref: '#/components/schemas/FulfillmentType'
         payment_method:
           $ref: '#/components/schemas/PaymentMethod'
         contact:
           $ref: '#/components/schemas/OrderContact'
+        delivery_address_line:
+          type: [string, 'null']
+          maxLength: 255
+          description: Required when `fulfillment_type` is `DELIVERY`.
         delivery:
           $ref: '#/components/schemas/OrderDelivery'
         scheduled_at:
@@ -3010,9 +5853,27 @@ components:
             Requested collection or delivery time, UTC. Must fall inside a
             schedulable window and after any preorder cutoff; both are checked
             server-side.
+        collection_date:
+          type: [string, 'null']
+          format: date
+          description: |
+            The day a preordered order will be collected, `Y-m-d` in the
+            **store's own calendar** - a day rather than an instant, because
+            the store's opening hours decide the hour. Required when any item
+            has `sale_mode: PREORDER`, and refused with `VALIDATION_FAILED`
+            when it is sooner than the largest `preorder_lead_days` in the
+            basket allows. A basket may not mix `PREORDER` items with `TODAY`
+            items: one order has one collection day, and today's portions
+            cannot be promised for a later one.
         note:
           type: [string, 'null']
           maxLength: 500
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/CreateOrderItemRequest'
         expected_total_amount:
           type: [string, 'null']
           pattern: '^[0-9]+$'
@@ -3021,6 +5882,77 @@ components:
             different from the server's total, checkout fails with
             `PRICE_CHANGED` instead of charging a number the customer never
             agreed to. It is a consent check, never an input to pricing.
+        coupon_code:
+          type: [string, 'null']
+          maxLength: 32
+          description: |
+            A discount code, in any case. The server decides whether it applies
+            and what it is worth.
+
+    QuoteOrderRequest:
+      type: object
+      required: [coupon_code, items]
+      additionalProperties: false
+      properties:
+        coupon_code:
+          type: string
+          maxLength: 32
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [menu_item_id, quantity]
+            additionalProperties: false
+            properties:
+              menu_item_id:
+                $ref: '#/components/schemas/Uuid'
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 20
+
+    OrderQuote:
+      type: object
+      required: [coupon, totals]
+      additionalProperties: false
+      properties:
+        coupon:
+          type: object
+          required: [code, description]
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+            description:
+              type: [string, 'null']
+        totals:
+          type: object
+          required: [subtotal, discount, total]
+          additionalProperties: false
+          properties:
+            subtotal:
+              $ref: '#/components/schemas/Money'
+            discount:
+              $ref: '#/components/schemas/Money'
+            total:
+              $ref: '#/components/schemas/Money'
+
+    CreateOrderItemRequest:
+      type: object
+      required: [menu_item_id, quantity]
+      additionalProperties: false
+      properties:
+        menu_item_id:
+          $ref: '#/components/schemas/Uuid'
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 20
+        note:
+          type: [string, 'null']
+          maxLength: 255
 
     OrderItemModifier:
       type: object
@@ -3136,6 +6068,14 @@ components:
           type: [string, 'null']
           format: date-time
           description: When staff confirmed the real money. Not when a QR was shown.
+        customer_reported_at:
+          type: [string, 'null']
+          format: date-time
+          description: |
+            When this customer last clicked "I have transferred" - a
+            notification shown to staff, never proof (§6, decision dated
+            2026-11-24). Only ever populated on the `OrderPayment` read a
+            customer gets back for their own order.
 
     Order:
       type: object
@@ -3183,7 +6123,14 @@ components:
         totals:
           $ref: '#/components/schemas/OrderTotals'
         payment:
-          $ref: '#/components/schemas/PaymentSummary'
+          oneOf:
+            - $ref: '#/components/schemas/PaymentSummary'
+            - type: 'null'
+          description: |
+            Null when the order has no payment row at all — a real anomaly left
+            by a half-finished checkout. Answered as null rather than invented,
+            so a screen can show it as such instead of being told the order is
+            unpaid cash.
         status_history:
           type: array
           items:
@@ -3198,6 +6145,22 @@ components:
           type: string
           format: date-time
 
+    OrderLinePreview:
+      type: object
+      description: |
+        Just enough of a line to recognise the order: "2 bánh mì pate trứng".
+        Names and quantities only — per-line money belongs to the detail
+        response, so a queue read cannot be used to scrape a price list.
+      required: [product_name, variant_name, quantity]
+      properties:
+        product_name:
+          type: string
+        variant_name:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+
     OrderSummary:
       type: object
       description: List projection. Enough for a queue row without loading every line.
@@ -3210,15 +6173,38 @@ components:
         status:
           $ref: '#/components/schemas/OrderStatus'
         payment_status:
-          $ref: '#/components/schemas/PaymentStatus'
+          oneOf:
+            - $ref: '#/components/schemas/PaymentStatus'
+            - type: 'null'
+          description: Null when the order has no payment row; see `Order.payment`.
         payment_method:
-          $ref: '#/components/schemas/PaymentMethod'
+          oneOf:
+            - $ref: '#/components/schemas/PaymentMethod'
+            - type: 'null'
         fulfillment_type:
           $ref: '#/components/schemas/FulfillmentType'
         total:
           $ref: '#/components/schemas/Money'
         item_count:
           type: integer
+          description: Lines on the order.
+        unit_count:
+          type: integer
+          description: Units across every line — what the kitchen actually makes.
+        note:
+          type: [string, 'null']
+          description: |
+            What the customer asked for at checkout ("không rau, ít đường").
+            On the summary and not only the detail because it changes how the
+            dish is made, so the counter reads it on the row it works from.
+        items:
+          type: array
+          description: |
+            A short preview of the lines, because the queue row says what was
+            ordered. Without it every row would need a detail request, which is
+            an N+1 built into the screen.
+          items:
+            $ref: '#/components/schemas/OrderLinePreview'
         contact_name:
           type: [string, 'null']
         scheduled_at:
@@ -3235,10 +6221,47 @@ components:
       allOf:
         - $ref: '#/components/schemas/PageMeta'
         - type: object
+          required: [items, status_counts]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/OrderSummary'
+            status_counts:
+              type: object
+              description: |
+                How many orders the store currently has in each OPEN status —
+                the five a staff member can still act on. Terminal statuses
+                (`COMPLETED`, `CANCELLED`, `EXPIRED`) are deliberately absent:
+                counting every order a store has ever served would grow without
+                bound and answer a question nobody asked.
+
+                It is the STORE's count, not the page's, so a queue badge can
+                show the real number of waiting orders rather than the number
+                that happens to be on the first page.
+              additionalProperties:
+                type: integer
+                minimum: 0
+              examples:
+                - PENDING_PAYMENT: 1
+                  PLACED: 3
+                  CONFIRMED: 0
+                  PREPARING: 2
+                  READY: 1
+
+    MyOrderPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
           required: [items]
           properties:
             items:
               type: array
+              description: |
+                The same `OrderSummary` projection the operations queue uses,
+                newest first by default — no `status_counts`, which is a
+                store-wide operational figure that has no meaning for one
+                customer's own history.
               items:
                 $ref: '#/components/schemas/OrderSummary'
 
@@ -3275,6 +6298,78 @@ components:
           type: [string, 'null']
           maxLength: 255
           description: Recorded in the status history. Required for `CANCELLED`.
+
+    BulkTransitionOrdersRequest:
+      type: object
+      required: [order_ids, to_status]
+      additionalProperties: false
+      properties:
+        order_ids:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          description: |
+            At most one page of the queue. Each id is checked against the
+            store this request resolved to, never one the client names.
+          items:
+            type: string
+            format: uuid
+        to_status:
+          $ref: '#/components/schemas/OrderStatus'
+        reason:
+          type: [string, 'null']
+          maxLength: 255
+          description: |
+            Recorded in every order's status history. Required for
+            `CANCELLED`, once for the whole batch.
+
+    BulkTransitionOrdersResult:
+      type: object
+      required: [moved, failed, status_counts]
+      properties:
+        moved:
+          type: array
+          description: In the order the ids were sent.
+          items:
+            type: object
+            required: [id, order_code, status]
+            properties:
+              id:
+                type: string
+                format: uuid
+              order_code:
+                type: string
+              status:
+                $ref: '#/components/schemas/OrderStatus'
+        failed:
+          type: array
+          description: |
+            Orders that did not move, with the rule that refused each. The
+            others in the batch are unaffected.
+          items:
+            type: object
+            required: [id, order_code, code, message]
+            properties:
+              id:
+                type: string
+                format: uuid
+              order_code:
+                type: [string, 'null']
+                description: Null when the order was not found in this store.
+              code:
+                $ref: '#/components/schemas/ErrorCode'
+              message:
+                type: string
+                description: A sentence for the operator, in Vietnamese.
+        status_counts:
+          type: object
+          description: |
+            The store's open counts after the batch, as on the order list, so a
+            queue badge is right without a second request.
+          additionalProperties:
+            type: integer
+            minimum: 0
 
     BankTransferInstructions:
       type: object
@@ -3372,6 +6467,14 @@ components:
           $ref: '#/components/schemas/Money'
         observed_amount:
           $ref: '#/components/schemas/Money'
+        disposition:
+          description: |
+            What becomes of the excess - set only when type is OVERPAID
+            (§6, decision dated 2026-11-24); null for every other type.
+          oneOf:
+            - type: string
+              enum: [KEEP, REFUND, DEBT]
+            - type: 'null'
         note:
           type: [string, 'null']
         recorded_by:
@@ -3406,7 +6509,7 @@ components:
       description: |
         A payment as staff see it, with the order it belongs to and the trail of
         who did what.
-      required: [id, order_id, order_code, method, status, amount]
+      required: [id, order_id, order_code, customer_name, method, status, amount]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -3414,6 +6517,12 @@ components:
           $ref: '#/components/schemas/Uuid'
         order_code:
           type: string
+        customer_name:
+          type: string
+          description: |
+            A snapshot of the order's contact name, copied at payment creation -
+            never a live join to the order (the same reason order_code is a
+            snapshot too).
         store_id:
           $ref: '#/components/schemas/Uuid'
         method:
@@ -3430,6 +6539,14 @@ components:
           description: What staff recorded as actually received.
         transfer_reference:
           type: [string, 'null']
+        qr_payload:
+          type: [string, 'null']
+          description: |
+            The raw EMVCo/VietQR string, for the admin screen to render its own
+            scannable code from - e.g. to show a customer standing at the
+            counter. Never proof of anything itself; staff read
+            bank_account_masked and transfer_reference, not this, to verify a
+            transfer by hand.
         bank_transaction_reference:
           type: [string, 'null']
           description: The bank's own reference, as typed from a statement.
@@ -3444,6 +6561,18 @@ components:
         expires_at:
           type: [string, 'null']
           format: date-time
+        customer_reported_at:
+          type: [string, 'null']
+          format: date-time
+          description: |
+            When the customer themselves last clicked "I have transferred" -
+            a notification, never proof (§6, decision dated 2026-11-24).
+        has_customer_receipt:
+          type: boolean
+          description: |
+            Whether a receipt photo is attached to that report. The photo
+            itself is never embedded here - fetch it, once authorized for
+            this payment, from `GET /admin/payments/{payment}/receipt`.
         needs_attention:
           type: boolean
         discrepancies:
@@ -3497,6 +6626,14 @@ components:
         note:
           type: [string, 'null']
           maxLength: 500
+        overpayment_disposition:
+          type: [string, 'null']
+          enum: [KEEP, REFUND, DEBT, null]
+          description: |
+            What becomes of the excess, when `amount` exceeds what is owed
+            (§6, decision dated 2026-11-24). Required in that case once
+            `accept_discrepancy` is set; refused with `PAYMENT_AMOUNT_MISMATCH`
+            otherwise. Ignored when `amount` is not an overpayment.
 
     FlagPaymentRequest:
       type: object
@@ -3588,6 +6725,31 @@ components:
               enabled:
                 type: boolean
 
+    AdminCustomer:
+      type: object
+      description: |
+        A guest's order history, grouped by the contact phone number it was
+        placed under - there is no registered-account module yet (CLAUDE.md
+        section 5). Deliberately has no points, tier or membership field; see
+        the path's own description.
+      required: [phone, name, order_count, total_spent]
+      properties:
+        phone:
+          type: string
+        name:
+          type: string
+          description: The contact name on this phone's most recent order.
+        email:
+          type: [string, 'null']
+        order_count:
+          type: integer
+        total_spent:
+          $ref: '#/components/schemas/Money'
+          description: Sums only orders whose payment is PAID.
+        last_order_at:
+          type: [string, 'null']
+          format: date-time
+
     CustomerProfile:
       type: object
       required: [id, name]
@@ -3626,6 +6788,35 @@ components:
           type: [string, 'null']
           format: email
           maxLength: 254
+
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      additionalProperties: false
+      properties:
+        current_password:
+          type: string
+          maxLength: 255
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 255
+
+    CustomerLoyaltyStanding:
+      type: object
+      required: [phone, lifetime_earned_points, balance, tier, tier_label]
+      properties:
+        phone:
+          type: string
+        lifetime_earned_points:
+          type: integer
+        balance:
+          type: integer
+        tier:
+          type: string
+          enum: [MEMBER, LOYAL]
+        tier_label:
+          type: string
 
     CustomerAddress:
       type: object
@@ -3738,3 +6929,426 @@ components:
           type: [string, 'null']
           maxLength: 255
           description: Recorded as a stock movement, so a day's changes are explainable.
+
+    Quantity:
+      type: string
+      pattern: '^-?[0-9]+(\.[0-9]{1,4})?$'
+      description: |
+        An exact amount on a shelf, as a decimal string with up to four
+        places. Never a JSON number: a unit cost of 42857.142857 and a
+        quantity of 0.1 both survive this representation and neither survives
+        a float. Stored as NUMERIC(18,4).
+      examples: ['5000.0000', '-250.5000']
+
+    UnitCost:
+      type: string
+      pattern: '^[0-9]+(\.[0-9]{1,6})?$'
+      description: |
+        Đồng per base unit, to six decimal places. A **ratio, not money**:
+        seven kilos bought for 300.000đ is 42857.142857đ per kilo, a number
+        that does not exist in whole đồng. Rounding happens once, where a
+        ratio becomes an amount somebody is charged. Stored as NUMERIC(18,6).
+      examples: ['42857.142857', '107.000000']
+
+    UnitDimension:
+      type: string
+      enum: [MASS, VOLUME, COUNT]
+      description: |
+        What a unit measures. Each COUNT unit is its own base, because a quả
+        is not a cái and neither is a khay.
+
+    InventoryStatus:
+      type: string
+      enum: [ACTIVE, ARCHIVED]
+      description: |
+        There is no DELETED. An ingredient that has ever moved is part of what
+        a dish cost, so retiring one is a status change.
+
+    IngredientType:
+      type: string
+      enum: [RAW, SEMI_FINISHED, FINISHED, SEASONING, PACKAGING, CONSUMABLE]
+      description: |
+        SEMI_FINISHED matters most: pâté or chả ốc is produced by a recipe
+        from other ingredients, so its cost comes from a production batch
+        rather than from a purchase price.
+
+    ReceiptStatus:
+      type: string
+      enum: [DRAFT, POSTED, CANCELLED]
+      description: |
+        Only POSTED has moved stock. A posted receipt is never edited: its
+        figures are what the shop actually paid and ledger entries derive from
+        them, so a correction is a reversing entry.
+
+    MovementType:
+      type: string
+      enum:
+        [
+          PURCHASE_IN,
+          PRODUCTION_IN,
+          ADJUSTMENT_IN,
+          RETURN_IN,
+          SALE_OUT,
+          WASTE_OUT,
+          PRODUCTION_OUT,
+          ADJUSTMENT_OUT,
+          RETURN_OUT,
+        ]
+      description: |
+        Why stock moved. The sign is part of the meaning and the database
+        enforces the pairing: an `_IN` always carries a positive quantity and
+        an `_OUT` a negative one, so summing the column gives the balance.
+
+    Unit:
+      type: object
+      required: [id, code, name, dimension, factor_to_base, is_base]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+          examples: ['kg']
+        name:
+          type: string
+          examples: ['Kilogram']
+        dimension:
+          $ref: '#/components/schemas/UnitDimension'
+        base_unit_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+          description: Null when this unit is the base of its dimension.
+        factor_to_base:
+          $ref: '#/components/schemas/UnitCost'
+        is_base:
+          type: boolean
+
+    Ingredient:
+      type: object
+      required: [id, store_id, code, name, type, base_unit_id, status]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        store_id:
+          $ref: '#/components/schemas/Uuid'
+        category_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        code:
+          type: string
+          description: Upper-cased by the server. Unique among live ingredients.
+          examples: ['THIT-GA']
+        name:
+          type: string
+          examples: ['Thịt gà']
+        description:
+          type: [string, 'null']
+        type:
+          $ref: '#/components/schemas/IngredientType'
+        base_unit_id:
+          $ref: '#/components/schemas/Uuid'
+        purchase_unit_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+          description: What it is normally bought in, for prefilling a receipt line.
+        min_stock:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
+          description: Null means this ingredient never warns about being low.
+        max_stock:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
+        shelf_life_days:
+          type: [integer, 'null']
+          minimum: 1
+        storage_condition:
+          type: [string, 'null']
+        default_supplier_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        image_url:
+          type: [string, 'null']
+        status:
+          $ref: '#/components/schemas/InventoryStatus'
+
+    IngredientRequest:
+      type: object
+      required: [code, name, type, base_unit_id, status]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 2
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]+$'
+        name:
+          type: string
+          maxLength: 160
+        description:
+          type: [string, 'null']
+          maxLength: 2000
+        type:
+          $ref: '#/components/schemas/IngredientType'
+        base_unit_id:
+          $ref: '#/components/schemas/Uuid'
+        purchase_unit_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        category_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        min_stock:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
+        max_stock:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
+        shelf_life_days:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 3650
+        storage_condition:
+          type: [string, 'null']
+          maxLength: 60
+        default_supplier_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/InventoryStatus'
+
+    IngredientPage:
+      type: object
+      required: [items, next_cursor, has_more]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ingredient'
+        next_cursor:
+          type: [string, 'null']
+        has_more:
+          type: boolean
+
+    StockBalance:
+      type: object
+      required:
+        [ingredient_id, ingredient_name, ingredient_code, base_unit_code, quantity, is_low]
+      description: |
+        `value_amount` and `average_unit_cost` are present only for a viewer
+        holding `inventory.cost.read`, and absent otherwise.
+      properties:
+        ingredient_id:
+          $ref: '#/components/schemas/Uuid'
+        ingredient_name:
+          type: string
+        ingredient_code:
+          type: string
+        base_unit_code:
+          type: string
+          examples: ['g']
+        quantity:
+          $ref: '#/components/schemas/Quantity'
+        min_stock:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
+        is_low:
+          type: boolean
+          description: False when no minimum is set; silence beats a guess.
+        value_amount:
+          type: string
+          pattern: '^-?[0-9]+$'
+          description: Whole đồng. Negative when the shelf is negative.
+        average_unit_cost:
+          $ref: '#/components/schemas/UnitCost'
+
+    StockMovement:
+      type: object
+      required:
+        [
+          id,
+          ingredient_id,
+          ingredient_name,
+          base_unit_code,
+          type,
+          quantity,
+          balance_after,
+          occurred_at,
+        ]
+      description: |
+        `unit_cost` and `total_cost_amount` are present only for a viewer
+        holding `inventory.cost.read`.
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        ingredient_id:
+          $ref: '#/components/schemas/Uuid'
+        ingredient_name:
+          type: string
+        base_unit_code:
+          type: string
+          description: The unit `quantity` and `balance_after` are expressed in.
+          examples: ['g']
+        type:
+          $ref: '#/components/schemas/MovementType'
+        quantity:
+          $ref: '#/components/schemas/Quantity'
+        balance_after:
+          $ref: '#/components/schemas/Quantity'
+        reference_type:
+          type: [string, 'null']
+          examples: ['purchase_receipt']
+        reference_id:
+          type: [string, 'null']
+        actor_name:
+          type: [string, 'null']
+          description: |
+            Who recorded the movement. Null for one the system posted, or when
+            the account has since been removed.
+        note:
+          type: [string, 'null']
+        occurred_at:
+          type: string
+        unit_cost:
+          $ref: '#/components/schemas/UnitCost'
+        total_cost_amount:
+          type: string
+          pattern: '^-?[0-9]+$'
+
+    PurchaseReceiptLine:
+      type: object
+      required: [id, ingredient_id, quantity, unit_id, unit_price, line_total_amount]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        ingredient_id:
+          $ref: '#/components/schemas/Uuid'
+        quantity:
+          $ref: '#/components/schemas/Quantity'
+        unit_id:
+          $ref: '#/components/schemas/Uuid'
+        unit_price:
+          $ref: '#/components/schemas/UnitCost'
+        line_total_amount:
+          $ref: '#/components/schemas/Money'
+        base_quantity:
+          oneOf:
+            - $ref: '#/components/schemas/Quantity'
+            - type: 'null'
+          description: |
+            The same amount in the unit the ingredient is stocked in. Null
+            until the receipt is posted, because the conversion is resolved
+            and frozen then, so a later edit to a conversion cannot rewrite
+            what a past delivery cost.
+        landed_cost_amount:
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+          description: Line total plus its share of freight. Null until posted.
+
+    PurchaseReceipt:
+      type: object
+      required: [id, store_id, code, status, subtotal_amount, total_amount, items]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        store_id:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+          examples: ['PN-20261130-0001']
+        supplier_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/ReceiptStatus'
+        purchased_at:
+          type: [string, 'null']
+        received_at:
+          type: [string, 'null']
+        posted_at:
+          type: [string, 'null']
+        posted_by:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        subtotal_amount:
+          $ref: '#/components/schemas/Money'
+        discount_amount:
+          $ref: '#/components/schemas/Money'
+        shipping_amount:
+          $ref: '#/components/schemas/Money'
+        total_amount:
+          $ref: '#/components/schemas/Money'
+        note:
+          type: [string, 'null']
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseReceiptLine'
+
+    PurchaseReceiptRequest:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        supplier_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        purchased_at:
+          type: [string, 'null']
+        received_at:
+          type: [string, 'null']
+        discount_amount:
+          type: integer
+          minimum: 0
+        shipping_amount:
+          type: integer
+          minimum: 0
+          description: Freight, spread across the lines in proportion when posted.
+        note:
+          type: [string, 'null']
+          maxLength: 2000
+        items:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            required: [ingredient_id, quantity, unit_id, unit_price]
+            additionalProperties: false
+            properties:
+              ingredient_id:
+                $ref: '#/components/schemas/Uuid'
+              quantity:
+                $ref: '#/components/schemas/Quantity'
+              unit_id:
+                $ref: '#/components/schemas/Uuid'
+                description: The unit the invoice used, not necessarily the stocking unit.
+              unit_price:
+                $ref: '#/components/schemas/UnitCost'
+
+    PurchaseReceiptPage:
+      type: object
+      required: [items, next_cursor, has_more]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseReceipt'
+        next_cursor:
+          type: [string, 'null']
+        has_more:
+          type: boolean

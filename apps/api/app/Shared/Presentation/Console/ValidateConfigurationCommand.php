@@ -11,7 +11,7 @@ use RuntimeException;
 /**
  * Explicit configuration check.
  *
- * Run by the container entrypoint before php-fpm or Horizon starts, and by CI,
+ * Run by the deploy script before the new release goes live, and by CI,
  * so a misconfigured deployment fails at startup instead of on the first
  * customer request.
  *

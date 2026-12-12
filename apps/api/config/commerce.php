@@ -63,6 +63,7 @@ return [
     'rate_limits' => [
         'read_per_minute' => (int) env('COMMERCE_RATE_LIMIT_READ', 120),
         'write_per_minute' => (int) env('COMMERCE_RATE_LIMIT_WRITE', 20),
+        'coupon_quote_per_minute' => (int) env('COMMERCE_RATE_LIMIT_COUPON_QUOTE', 60),
     ],
 
     /*
@@ -97,6 +98,30 @@ return [
         // only: some Vietnamese banking apps reject anything else, and the
         // reference is the only reliable way to match a credit to an order.
         'reference_prefix' => env('COMMERCE_TRANSFER_REFERENCE_PREFIX', 'SCP'),
+    ],
+
+    /*
+     |--------------------------------------------------------------------------
+     | Media (product photography)
+     |--------------------------------------------------------------------------
+     |
+     | Uploads live on the configured disk. The default is the API's own
+     | private disk, because the S3 path is not usable in this deployment yet:
+     | the MinIO image cannot be pulled anonymously and no Flysystem S3 adapter
+     | is installed (CLAUDE.md §9 keeps MinIO optional). Point `disk` at s3
+     | once both exist - nothing above this line changes.
+     |
+     | The size cap matches what the gateway (client_max_body_size) and PHP
+     | (upload_max_filesize) already enforce. Three numbers that disagree would
+     | mean a file accepted here and refused one layer out.
+     |
+     | SVG is deliberately absent: it is a document that can carry script, and
+     | it would be served from the dashboard's own origin.
+     */
+    'media' => [
+        'disk' => env('COMMERCE_MEDIA_DISK', 'local'),
+        'max_bytes' => (int) env('COMMERCE_MEDIA_MAX_BYTES', 2 * 1024 * 1024),
+        'image_mime_types' => ['image/jpeg', 'image/png', 'image/webp'],
     ],
 
     /*

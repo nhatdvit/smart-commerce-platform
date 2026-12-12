@@ -2,7 +2,7 @@
 
 **Version:** 1.1  
 **Status:** Proposed for implementation review  
-**Database:** PostgreSQL  
+**Database:** MariaDB 10.6  
 **ORM:** Laravel Eloquent + Laravel migrations  
 **Architecture:** Modular Monolith, multi-store ready, AI-ready  
 **MVP payments:** Cash and bank transfer via dynamic VietQR, manually reconciled
@@ -20,13 +20,13 @@
 
 ## 1. Goals and assumptions
 
-- One PostgreSQL database, with domain-owned tables; no microservice databases in MVP.
+- One MariaDB database, with domain-owned tables; no microservice databases in MVP.
 - Support multiple stores in the data model from day one, even if the initial rollout has one store.
 - Customers may check out as guests; guest access to orders must be protected by a secure token/verification mechanism.
 - Products are reusable catalog entities; menus determine availability, schedule and store-specific selling price.
 - Inventory in MVP tracks sellable portions per store, product variant, service date and optionally service slot. Ingredient-level inventory is deferred.
 - Cash is collected by staff; bank transfers use a unique order-specific reference and a generated VietQR payload. QR generation alone **does not** confirm payment.
-- All monetary values are signed `BIGINT` representing whole VND, constrained nonnegative where applicable. All timestamps use `TIMESTAMPTZ` (UTC); schedules use local time and store timezone.
+- All monetary values are signed `BIGINT` representing whole VND, constrained nonnegative where applicable. All timestamps are `DATETIME` holding UTC (MariaDB has no `TIMESTAMPTZ`, and its `TIMESTAMP` range ends in 2038); schedules use local time and store timezone.
 - Domain and API design should remain compatible with later AI tool calls, but no AI tables are required for MVP.
 
 ## 2. Domain ownership and table inventory
@@ -90,7 +90,7 @@ erDiagram
 
 ## 3.3 Detailed Mermaid ERD — table columns and foreign keys
 
-These diagrams are the **logical database ERD** for implementation. Types use PostgreSQL-oriented shorthand (`uuid`, `varchar`, `bigint`, `timestamptz`, `jsonb`). `PK` and `FK` are explicitly annotated. For composite primary keys and partial unique indexes, see the detailed definitions and migration constraints below. Optional foreign keys are described in the data dictionary. Diagrams are split by bounded context for readability; cross-domain links are represented in the relevant diagram.
+These diagrams are the **logical database ERD** for implementation. Types use shorthand (`uuid`, `varchar`, `bigint`, `datetime`, `json`); `uuid` is `CHAR(36)` on MariaDB. `PK` and `FK` are explicitly annotated. For composite primary keys and the generated columns that carry conditional uniqueness, see the detailed definitions and migration constraints below. Optional foreign keys are described in the data dictionary. Diagrams are split by bounded context for readability; cross-domain links are represented in the relevant diagram.
 
 ### 3.3.1 Identity and Stores
 
@@ -114,16 +114,16 @@ erDiagram
     varchar phone
     text password_hash
     varchar status
-    timestamptz created_at
-    timestamptz updated_at
+    datetime created_at
+    datetime updated_at
   }
   AUTH_SESSIONS {
     uuid id PK
     uuid user_id FK
     text refresh_token_hash
-    jsonb device_info
-    timestamptz expires_at
-    timestamptz revoked_at
+    json device_info
+    datetime expires_at
+    datetime revoked_at
   }
   ROLES {
     uuid id PK
@@ -151,7 +151,7 @@ erDiagram
     varchar slug
     varchar timezone
     varchar status
-    timestamptz created_at
+    datetime created_at
   }
   STORE_MEMBERS {
     uuid id PK
@@ -179,8 +179,8 @@ erDiagram
   STORE_CLOSURES {
     uuid id PK
     uuid store_id FK
-    timestamptz start_at
-    timestamptz end_at
+    datetime start_at
+    datetime end_at
     text reason
   }
 ```
@@ -338,7 +338,7 @@ erDiagram
     uuid order_id FK
     int quantity
     varchar status
-    timestamptz expires_at
+    datetime expires_at
   }
   STOCK_MOVEMENTS {
     uuid id PK
@@ -347,7 +347,7 @@ erDiagram
     uuid order_id FK
     varchar type
     int quantity
-    timestamptz created_at
+    datetime created_at
   }
   CARTS {
     uuid id PK
@@ -355,7 +355,7 @@ erDiagram
     uuid user_id FK
     text guest_token_hash
     varchar status
-    timestamptz expires_at
+    datetime expires_at
   }
   CART_ITEMS {
     uuid id PK
@@ -412,7 +412,7 @@ erDiagram
     varchar guest_phone
     varchar status
     varchar fulfillment_type
-    timestamptz scheduled_at
+    datetime scheduled_at
     bigint subtotal_amount
     bigint discount_amount
     bigint delivery_fee
@@ -446,7 +446,7 @@ erDiagram
     varchar from_status
     varchar to_status
     text reason
-    timestamptz created_at
+    datetime created_at
   }
   FULFILLMENTS {
     uuid id PK
@@ -454,8 +454,8 @@ erDiagram
     uuid address_id FK
     varchar type
     varchar status
-    timestamptz ready_at
-    timestamptz completed_at
+    datetime ready_at
+    datetime completed_at
   }
   CUSTOMER_ADDRESSES {
     uuid id PK
@@ -512,8 +512,8 @@ erDiagram
     bigint amount
     varchar transfer_reference
     text qr_payload
-    timestamptz expires_at
-    timestamptz paid_at
+    datetime expires_at
+    datetime paid_at
   }
   PAYMENT_TRANSACTIONS {
     uuid id PK
@@ -522,8 +522,8 @@ erDiagram
     varchar type
     bigint amount
     varchar status
-    timestamptz observed_at
-    jsonb metadata
+    datetime observed_at
+    json metadata
   }
   PAYMENT_EVENTS {
     uuid id PK
@@ -532,7 +532,7 @@ erDiagram
     varchar from_status
     varchar to_status
     varchar event_type
-    timestamptz created_at
+    datetime created_at
   }
 ```
 
@@ -555,27 +555,27 @@ erDiagram
     varchar action
     varchar entity_type
     uuid entity_id
-    jsonb changes
-    timestamptz created_at
+    json changes
+    datetime created_at
   }
   OUTBOX_EVENTS {
     uuid id PK
     varchar event_type
     varchar aggregate_type
     uuid aggregate_id
-    jsonb payload
+    json payload
     varchar status
-    timestamptz created_at
-    timestamptz published_at
+    datetime created_at
+    datetime published_at
   }
   IDEMPOTENCY_RECORDS {
     uuid id PK
     varchar scope
     varchar key
     varchar request_hash
-    jsonb response_data
+    json response_data
     varchar status
-    timestamptz expires_at
+    datetime expires_at
   }
 ```
 
@@ -585,12 +585,12 @@ erDiagram
 
 ## 4. Detailed table definitions
 
-**Conventions:** `id UUID PRIMARY KEY`, `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`, `updated_at TIMESTAMPTZ NOT NULL` are present on mutable core tables unless noted. FK references use `RESTRICT` for financially significant history; avoid cascading deletes of transactional data. PostgreSQL enums or constrained text are acceptable; keep naming consistent.
+**Conventions:** `id CHAR(36) PRIMARY KEY` holding an application-generated UUIDv7, plus `created_at DATETIME` and `updated_at DATETIME` on mutable core tables unless noted. FK references use `RESTRICT` for financially significant history; avoid cascading deletes of transactional data. MariaDB also refuses a CHECK constraint on a column that an `ON DELETE SET NULL` could blank, so a rule like "a PAID payment names who confirmed it" forces that foreign key to `RESTRICT` — which is what the audit trail wanted anyway. Constrained text with a CHECK is the enum representation; keep naming consistent.
 
 ### 4.1 Identity
 
 - **users**: `id`, `full_name VARCHAR(150)`, `email VARCHAR(255) NULL`, `phone VARCHAR(20) NULL`, `password_hash TEXT NULL`, `status` (`ACTIVE`, `BLOCKED`), timestamps. Unique normalized email/phone where not null; login accounts must have at least one verified credential path. Do not create a user for every guest order.
-- **auth_sessions**: `id`, `user_id FK`, `refresh_token_hash TEXT`, `device_info JSONB NULL`, `expires_at`, `revoked_at NULL`, `created_at`. Never store raw refresh tokens.
+- **auth_sessions**: `id`, `user_id FK`, `refresh_token_hash TEXT`, `device_info JSON NULL`, `expires_at`, `revoked_at NULL`, `created_at`. Never store raw refresh tokens.
 - **roles**: `id`, `code UNIQUE`, `name`, `scope` (`GLOBAL`, `STORE`).
 - **permissions**: `id`, `code UNIQUE`, `description`.
 - **role_permissions**: composite unique `(role_id, permission_id)`.
@@ -653,7 +653,7 @@ For store-specific catalogs, enforce visibility through menu membership. If futu
 - **payment_methods**: `id`, `store_id FK`, `method` (`CASH`, `BANK_TRANSFER`), `enabled BOOLEAN`; unique `(store_id, method)`.
 - **store_bank_accounts**: `id`, `store_id FK`, `bank_bin VARCHAR(12)`, `account_number VARCHAR(50)`, `account_name VARCHAR(200)`, `is_default BOOLEAN`, `is_active BOOLEAN`, timestamps. Partial unique index: max one active default per store. Restrict edit permissions and audit changes.
 - **payments**: `id`, `order_id FK`, `method`, `status` (`PENDING`, `PROCESSING`, `PAID`, `FAILED`, `PARTIALLY_REFUNDED`, `REFUNDED`), `amount BIGINT`, `bank_account_id FK NULL`, `transfer_reference VARCHAR(32) UNIQUE NULL`, `qr_payload TEXT NULL`, `expires_at NULL`, `paid_at NULL`, `confirmed_by FK NULL`, timestamps. Snapshot beneficiary bank details used for the QR so later account edits cannot alter historical payment instructions.
-- **payment_transactions**: `id`, `payment_id FK`, `provider_reference VARCHAR(128) NULL`, `type` (`RECEIPT`, `REFUND`, `ADJUSTMENT`), `amount BIGINT`, `status`, `observed_at`, `created_at`, `metadata JSONB NULL`; deduplicate provider references when supplied.
+- **payment_transactions**: `id`, `payment_id FK`, `provider_reference VARCHAR(128) NULL`, `type` (`RECEIPT`, `REFUND`, `ADJUSTMENT`), `amount BIGINT`, `status`, `observed_at`, `created_at`, `metadata JSON NULL`; deduplicate provider references when supplied.
 - **payment_events**: `id`, `payment_id FK`, `event_type`, `previous_status`, `new_status`, `actor_id FK NULL`, `reason`, `created_at`.
 
 **VietQR workflow:** create order and pending payment; select store bank account; generate unique transfer reference; generate EMV-compatible VietQR content/image from beneficiary bank, account, amount and reference; display to customer; staff verify actual bank receipt; staff confirmation updates payment and order transactionally, with audit and outbox event. Do not mark paid based on a customer click, screenshot or QR creation. Automatic webhook-based bank reconciliation is deferred.
@@ -662,14 +662,14 @@ For store-specific catalogs, enforce visibility through menu membership. If futu
 
 ### 4.9 Fulfillment
 
-- **fulfillments**: `id`, `order_id FK`, `type`, `status` (`PENDING`, `PREPARING`, `READY`, `DISPATCHED`, `DELIVERED`, `CANCELLED`), `scheduled_at NULL`, `ready_at NULL`, `completed_at NULL`, `delivery_address_snapshot JSONB NULL`, timestamps.
+- **fulfillments**: `id`, `order_id FK`, `type`, `status` (`PENDING`, `PREPARING`, `READY`, `DISPATCHED`, `DELIVERED`, `CANCELLED`), `scheduled_at NULL`, `ready_at NULL`, `completed_at NULL`, `delivery_address_snapshot JSON NULL`, timestamps.
 - **customer_addresses**: `id`, `user_id FK`, `recipient_name`, `phone`, `address_text`, `is_default`, timestamps. For guests, snapshot delivery address in order/fulfillment instead.
 
 ### 4.10 Operational infrastructure
 
-- **audit_logs**: `id`, `store_id FK NULL`, `actor_id FK NULL`, `action`, `entity_type`, `entity_id`, `changes JSONB`, `request_id`, `created_at`. Redact passwords, tokens, secrets and unnecessary personal data.
-- **outbox_events**: `id`, `aggregate_type`, `aggregate_id`, `event_type`, `payload JSONB`, `status` (`PENDING`, `PUBLISHED`, `FAILED`), `attempts`, `created_at`, `published_at NULL`. Insert in the same transaction as the domain mutation. Consumer jobs must be idempotent.
-- **idempotency_records**: `id`, `scope`, `key`, `request_hash`, `status`, `response_status`, `response_body JSONB NULL`, `expires_at`, `created_at`; unique `(scope, key)`. Reject reuse of a key with a different request hash.
+- **audit_logs**: `id`, `store_id FK NULL`, `actor_id FK NULL`, `action`, `entity_type`, `entity_id`, `changes JSON`, `request_id`, `created_at`. Redact passwords, tokens, secrets and unnecessary personal data.
+- **outbox_events**: `id`, `aggregate_type`, `aggregate_id`, `event_type`, `payload JSON`, `status` (`PENDING`, `PUBLISHED`, `FAILED`), `attempts`, `created_at`, `published_at NULL`. Insert in the same transaction as the domain mutation. Consumer jobs must be idempotent.
+- **idempotency_records**: `id`, `scope`, `key`, `request_hash`, `status`, `response_status`, `response_body JSON NULL`, `expires_at`, `created_at`; unique `(scope, key)`. Reject reuse of a key with a different request hash.
 
 ## 5. Core business invariants
 
@@ -691,12 +691,22 @@ CREATE INDEX idx_orders_store_created ON orders (store_id, created_at DESC);
 CREATE INDEX idx_orders_store_status ON orders (store_id, status);
 CREATE INDEX idx_menu_items_menu ON menu_items (menu_id);
 CREATE INDEX idx_payments_order_status ON payments (order_id, status);
-CREATE INDEX idx_stock_reservations_expiry ON stock_reservations (expires_at) WHERE status = 'ACTIVE';
-CREATE UNIQUE INDEX uq_active_default_bank_account ON store_bank_accounts (store_id)
-  WHERE is_default = TRUE AND is_active = TRUE;
+
+-- Was a partial index on ACTIVE rows; status now leads the index instead.
+CREATE INDEX idx_stock_reservations_expiry ON stock_reservations (status, expires_at);
+
+-- Was UNIQUE ... WHERE is_default AND is_active. The flag cannot carry
+-- store_id itself, because store_id is under ON DELETE CASCADE.
+ALTER TABLE store_bank_accounts
+  ADD COLUMN default_active_flag TINYINT UNSIGNED
+  GENERATED ALWAYS AS (CASE WHEN is_default = 1 AND is_active = 1 THEN 1 ELSE NULL END) STORED;
+CREATE UNIQUE INDEX uq_active_default_bank_account
+  ON store_bank_accounts (store_id, default_active_flag);
 ```
 
-These are illustrative SQL statements; migration order, enum representation and exact names must match the committed Laravel migrations. Laravel's schema builder cannot express partial indexes or CHECK constraints, so those are written as raw SQL inside a reviewed migration — the justified use of raw SQL the conventions allow. Index foreign keys and high-cardinality store/date filters based on query plans. Add constraints for positive quantities, nonnegative prices and stock invariants.
+These are illustrative SQL statements; migration order, enum representation and exact names must match the committed Laravel migrations. Laravel's schema builder cannot express CHECK constraints or generated columns, so those are written as raw SQL inside a reviewed migration — the justified use of raw SQL the conventions allow. Index foreign keys and high-cardinality store/date filters based on query plans. Add constraints for positive quantities, nonnegative prices and stock invariants.
+
+**MariaDB has no partial index.** Where the filter only bounded a scan, the filtered column leads the index instead. Where it carried uniqueness, a STORED generated column holds `NULL` outside the condition and a UNIQUE index ignores `NULL` rows — the same rule, in the only form MariaDB enforces. Two limits shape how those columns are written, and both were found by running the migrations rather than by reading the manual: a generated column may not be built from a foreign-key column, and a CHECK constraint may not reference a column an `ON DELETE SET NULL` could blank.
 
 ## 7. Transaction boundaries and concurrency
 
@@ -710,28 +720,43 @@ These are illustrative SQL statements; migration order, enum representation and 
 
 ## 8. Eloquent and Laravel migration guidelines
 
-- PostgreSQL `snake_case` tables and columns throughout. Eloquent maps them directly, so no attribute aliasing is needed; where a PHP-side name must differ, use an accessor rather than renaming the column.
-- `$table->timestampsTz()` / `timestampTz()` for timestamps (`timestamptz`, stored in UTC); UUID primary keys defaulted by `gen_random_uuid()` with UUIDv7 generated application-side so keys stay time-ordered; `bigInteger` for VND. Serialize money to an API-safe value according to a single documented contract — **decimal string**, because JSON numbers cannot hold a 64-bit integer safely in every client. Wrap amounts in a `Money` value object so arithmetic stays exact and never touches a float.
+- `snake_case` tables and columns throughout. Eloquent maps them directly, so no attribute aliasing is needed; where a PHP-side name must differ, use an accessor rather than renaming the column.
+- `$table->dateTime()` for timestamps, holding UTC — MariaDB has no `TIMESTAMPTZ`, and `TIMESTAMP` would cap the range at 2038. UUID primary keys are `CHAR(36)` generated application-side as UUIDv7 so keys stay time-ordered; there is no database-side default, because MariaDB has no `gen_random_uuid()` and its `UUID()` returns v1. `bigInteger` for VND. Serialize money to an API-safe value according to a single documented contract — **decimal string**, because JSON numbers cannot hold a 64-bit integer safely in every client. Wrap amounts in a `Money` value object so arithmetic stays exact and never touches a float.
 - Define explicit relations and referential actions in the migration. `restrictOnDelete` for financially significant history, `nullOnDelete` where an audit row must outlive what it refers to; **no cascade deletion of orders or payments**. `cascadeOnDelete` only where the child is meaningless without its parent.
 - Keep Eloquent models in each module's `Infrastructure/Persistence/Model/`. They are persistence mappers, not the domain model: business rules live in `Domain/` and `Application/`, which must not depend on Eloquent (`CLAUDE.md` §3, §16).
 - Migration files are reviewed and applied with `php artisan migrate --force` in a dedicated deployment job, never concurrently on API startup.
 - **Never** `migrate:fresh`, `db:wipe` or `migrate:refresh` in production, or against any shared database — each drops data.
-- Use raw SQL inside a migration (`DB::statement`) for CHECK constraints, partial indexes, functional indexes and other constructs the schema builder cannot express. A database constraint is the only rule that also holds for a seeder, a data fix, or a future service on the same tables.
+- Use raw SQL inside a migration (`DB::statement`) for CHECK constraints, generated columns and other constructs the schema builder cannot express. MariaDB indexes no expression either, so a uniqueness rule on `lower(col)` becomes a stored column as well. A database constraint is the only rule that also holds for a seeder, a data fix, or a future service on the same tables.
 - Prefer Eloquent and the query builder for application code; raw SQL only where justified — atomic conditional updates (`UPDATE ... WHERE available >= :qty`), `lockForUpdate()` row locking, and index or performance work.
 - Use `DB::transaction()` for checkout, stock reservation, order and payment transitions, and outbox writes, so business state and its outbox row commit together or not at all.
 - Seed only reference roles/permissions in production; demo store, catalog/menu and test fixtures are created in non-production environments only, gated on `app()->isProduction()`.
 - Separate migration DB credentials from least-privilege runtime DB credentials: the API and worker need no DDL rights, so a SQL injection in a request handler cannot alter the schema.
-- Factories and `database/factories/` back the integration tests. Tests run against real PostgreSQL — never SQLite — because row locking, partial indexes, CHECK constraints and `timestamptz` behaviour are load-bearing here (`CLAUDE.md` §12).
+- Factories and `database/factories/` back the integration tests. Tests run against real MariaDB — never SQLite — because row locking with `SKIP LOCKED`, the stored generated columns that stand in for partial indexes, and CHECK constraints are load-bearing here (`CLAUDE.md` §12).
 
-## 9. Docker, backup and operational design
+## 9. Hosting, backup and operational design
 
-- PostgreSQL and Redis containers run on private Docker networks; no public database ports.
-- PostgreSQL data uses a persistent volume. Volumes are **not backups**.
-- Scheduled backups must be copied off-host; periodically test full restore and point-in-time recovery if required.
-- API and worker share one PostgreSQL but have distinct processes/containers.
-- Redis holds caches and BullMQ queues; PostgreSQL remains the source of truth.
-- Monitor DB connection count, slow queries, lock waits, disk growth, replication/backup status, failed migrations and outbox lag.
-- Prefer managed PostgreSQL for production if operations budget permits; otherwise document self-hosted restore procedures and patch cadence.
+The deployed environment is an OnePanel / CloudLinux shared hosting account, not
+a Docker host (`CLAUDE.md` §2, decision of 2026-12-03). Docker is a local
+development tool only.
+
+- MariaDB and Redis are the account's own services. MariaDB listens on
+  `localhost` and is reachable only through the panel's user; Redis is a
+  per-account unix socket. Neither has a public port, and neither is something
+  we configure — the panel does.
+- **Volumes and the account's disk are not backups.** `infra/scripts/db-backup.sh --host <ssh-host>`
+  takes a `mariadb-dump` over SSH and writes it off the account, which is the
+  only copy that survives losing it. Test a full restore on a schedule.
+- The API and the cron-driven queue share one database and one PHP runtime.
+  There is no separate process pool for either; the LVE process limit (100 on
+  this account) is shared with every other site on it.
+- Redis holds caches, sessions and the queue. **MariaDB remains the source of
+  truth** for orders, payments and stock.
+- Watch connection count, slow queries, lock waits, disk growth against the
+  10 GB quota, failed migrations and outbox lag. There is no Prometheus and no
+  Grafana here: the signals are the panel's resource page and the log files
+  under `shared/storage/logs`.
+- A managed database would remove the single-disk risk and the shared CPU, and
+  is the first thing to revisit if the account's limits start to bind.
 
 ## 10. Future AI compatibility
 
@@ -741,12 +766,12 @@ AI should access menu, availability, pricing and order operations via authorized
 
 - [ ] Review domain ownership and naming conventions.
 - [ ] Produce Eloquent models and Laravel migrations for all MVP tables and relations.
-- [ ] Generate initial migrations and reviewed SQL constraints/partial indexes.
+- [ ] Generate initial migrations and reviewed SQL constraints, plus the stored generated columns that carry conditional uniqueness.
 - [ ] Seed roles, one store, example menu, variants, modifiers and payment methods.
 - [ ] Integration-test checkout stock race (last portion), idempotent retry, order cancellation, payment confirmation race, late transfer and wrong reference.
 - [ ] Verify store isolation and permissions on all admin queries.
 - [ ] Verify historical order and payment snapshots survive catalog/bank-account changes.
-- [ ] Test migration deploy and backup/restore in Docker staging.
+- [ ] Test the deploy script, a migration and a backup/restore against the hosting account before the first production release.
 - [ ] Publish ERD, data dictionary and migration runbook under `docs/database/`.
 
 ## 12. Open decisions before production

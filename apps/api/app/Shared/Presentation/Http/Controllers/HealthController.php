@@ -35,6 +35,32 @@ final class HealthController extends Controller
         ]);
     }
 
+    /**
+     * Does this PING reply mean the server answered?
+     *
+     * The three clients Laravel can be configured with do not agree on what
+     * PING returns, and the readiness endpoint must not depend on which one is
+     * in use - on the shared hosting account `phpredis` has to be enabled per
+     * PHP version in the panel, and `predis` is the fallback when it cannot be
+     * (CLAUDE.md section 2):
+     *
+     *   phpredis  true, or the string "PONG", depending on version
+     *   predis    a Predis\Response\Status object that stringifies to "PONG"
+     *
+     * A raw protocol reply may also carry the "+" simple-string prefix.
+     */
+    public static function isPongReply(mixed $reply): bool
+    {
+        $text = match (true) {
+            $reply === true => 'PONG',
+            is_string($reply) => $reply,
+            is_object($reply) && method_exists($reply, '__toString') => (string) $reply,
+            default => '',
+        };
+
+        return ltrim($text, '+') === 'PONG';
+    }
+
     public function ready(): JsonResponse
     {
         $checks = [
@@ -42,10 +68,7 @@ final class HealthController extends Controller
                 DB::connection()->select('SELECT 1');
             }),
             'redis' => $this->check(static function (): void {
-                $reply = Redis::connection()->ping();
-
-                // phpredis answers with true or "PONG" depending on version.
-                if ($reply !== true && $reply !== 'PONG' && $reply !== '+PONG') {
+                if (! self::isPongReply(Redis::connection()->ping())) {
                     throw new RuntimeException('Unexpected PING reply');
                 }
             }),

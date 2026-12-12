@@ -16,6 +16,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -75,6 +76,7 @@ final class AppServiceProvider extends ServiceProvider
         }
 
         $this->configureAuthentication();
+        $this->configureResponses();
         $this->configureModels();
         $this->configureFactories();
         $this->configureRateLimiting();
@@ -93,6 +95,16 @@ final class AppServiceProvider extends ServiceProvider
         // produces the documented 401 envelope for every client, whatever
         // headers it sent.
         Authenticate::redirectUsing(static fn (): ?string => null);
+    }
+
+    private function configureResponses(): void
+    {
+        // The designed contract (docs/api/openapi.yaml) has no `data`
+        // envelope: GET /admin/menus/{menu} answers with the Menu object
+        // itself, and every list answers with {items, next_cursor, has_more}.
+        // Laravel wraps API Resources in `data` unless told otherwise, which
+        // would make every documented response wrong by one level.
+        JsonResource::withoutWrapping();
     }
 
     private function configureFactories(): void
@@ -142,12 +154,28 @@ final class AppServiceProvider extends ServiceProvider
             (int) config('commerce.rate_limits.write_per_minute', 20),
         )->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
 
+        // A cart asks again whenever it changes, so this is looser than a
+        // write, and still far too slow to try codes at random.
+        RateLimiter::for('coupon-quote', static fn (Request $request): Limit => Limit::perMinute(
+            (int) config('commerce.rate_limits.coupon_quote_per_minute'),
+        )->by($request->user()?->getAuthIdentifier() ?? $request->ip()));
+
         // Authentication is limited per credential AND per IP, so neither a
-        // single account nor a single host can be brute-forced cheaply.
+        // single account nor a single host can be brute-forced cheaply. The
+        // credential is whichever identity field the attempt sent - a phone
+        // login and an email login never share a bucket.
         RateLimiter::for('login', static fn (Request $request): array => [
-            Limit::perMinute(5)->by('login:'.(string) $request->input('email')),
+            Limit::perMinute(5)->by(
+                'login:'.(string) ($request->input('phone') ?? $request->input('email')),
+            ),
             Limit::perMinute(20)->by('login-ip:'.$request->ip()),
         ]);
+
+        // Self-registration has no existing credential to key by, so it is
+        // limited per IP only - generous enough for a real household, tight
+        // enough that scripting a flood of accounts is not free.
+        RateLimiter::for('register', static fn (Request $request): Limit => Limit::perMinute(5)
+            ->by('register-ip:'.$request->ip()));
     }
 
     private function configureDatabaseGuards(): void

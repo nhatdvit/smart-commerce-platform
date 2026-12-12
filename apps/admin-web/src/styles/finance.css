@@ -1,0 +1,177 @@
+/* Lãi lỗ on the dashboard, and the expense book. Tokens come from admin-shell. */
+
+.profit-top {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-4);
+  align-items: stretch;
+  margin-bottom: var(--sp-4);
+}
+
+.profit-result {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: var(--sp-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+}
+
+.profit-result span {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.profit-result strong {
+  font-size: 28px;
+  letter-spacing: -1px;
+  color: var(--navy);
+  overflow-wrap: anywhere;
+}
+
+.profit-result small {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted-on-bg);
+}
+
+/* The title already says lãi or lỗ in words; the tint only repeats it. */
+.profit-result.is-profit {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.profit-result.is-profit strong {
+  color: #047857;
+}
+
+.profit-result.is-loss {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.profit-result.is-loss strong {
+  color: #b91c1c;
+}
+
+.profit-result.is-unknown {
+  background: var(--yellow2);
+  border-color: var(--yellow);
+}
+
+.profit-statement {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.profit-statement > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  font-size: 12px;
+}
+
+.profit-statement dt {
+  color: var(--muted-strong);
+}
+
+.profit-statement dt em {
+  margin-left: var(--sp-1);
+  font-style: normal;
+  font-size: 11px;
+}
+
+.profit-statement dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--navy);
+  white-space: nowrap;
+}
+
+.profit-statement .is-subtotal,
+.profit-statement .is-total {
+  border-top: 1px solid var(--line);
+}
+
+.profit-statement .is-total {
+  font-size: 14px;
+  border-top-width: 2px;
+}
+
+.profit-expenses h3 {
+  margin: 0 0 var(--sp-2);
+  font-size: 12px;
+  color: var(--navy);
+}
+
+.profit-expenses p,
+.profit-expenses small {
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted-strong);
+}
+
+.profit-expenses ul {
+  margin: 0 0 var(--sp-2);
+  padding: 0;
+  list-style: none;
+}
+
+.profit-expenses li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-1) 0;
+  font-size: 12px;
+}
+
+.profit-panel .dash-warning {
+  margin-bottom: var(--sp-4);
+}
+
+.profit-table td.is-loss {
+  color: #b91c1c;
+}
+
+.expense-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-4);
+}
+
+.expense-toolbar .form-field {
+  margin: 0;
+}
+
+.expense-total {
+  font-size: 12px;
+  color: var(--muted-strong);
+}
+
+.expense-total strong {
+  display: block;
+  font-size: 22px;
+  color: var(--navy);
+}
+
+.expense-check {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+  font-size: 12px;
+}
+
+@media (max-width: 1100px) {
+  .profit-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

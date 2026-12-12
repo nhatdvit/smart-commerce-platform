@@ -1,0 +1,49 @@
+# The API's document root on the shared hosting account.
+#
+# Copy to ~/domains/<api-domain>/public_html/.htaccess, next to index.php
+# (infra/deploy/api-index.php). See infra/deploy/README.md.
+#
+# LiteSpeed reads .htaccess with Apache's syntax, so this is the rewrite block
+# Laravel ships, plus the headers the Nginx gateway used to add before it was
+# retired with the Docker deployment.
+
+<IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
+    RewriteEngine On
+
+    # Force HTTPS: sessions are Secure cookies, so a plain-HTTP request would
+    # arrive without one and look unauthenticated.
+    RewriteCond %{HTTPS} !=on
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # Authorization header, which CGI drops unless it is handed over.
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Send everything that is not a real file to index.php.
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    # The API answers JSON; nothing it returns should ever be framed or run as
+    # a page.
+    Header always set Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+</IfModule>
+
+# Nothing but the two files below should ever be readable here, but say so
+# anyway: this directory is the one place a wrong rule becomes a public file.
+<FilesMatch "^\.|composer\.(json|lock)$|\.env">
+    Require all denied
+</FilesMatch>
+
+# No directory listing, ever.
+Options -Indexes

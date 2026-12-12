@@ -76,7 +76,7 @@ tiền vào tài khoản thật, mới được đánh dấu `PAID`.
 
 ### R2 — Bán quá số lượng khi có đồng thời
 
-§6 yêu cầu chống overselling bằng transaction PostgreSQL với row lock hoặc
+§6 yêu cầu chống overselling bằng transaction MariaDB với row lock hoặc
 conditional update, **không được chỉ dựa vào Redis lock**. Đây là lỗi chỉ xuất
 hiện khi có tải thật, nên phải có test đồng thời ngay từ đầu, không để sau.
 
@@ -127,7 +127,9 @@ Fulfillment → Customer → Notification.
 
 **Phase 03 — Operations**
 
-Kitchen display, realtime (Reverb), promotions, reporting, tinh chỉnh RBAC.
+Kitchen display, promotions, reporting, tinh chỉnh RBAC. Realtime (Reverb) đã
+bị loại khỏi phạm vi: hosting không chạy được tiến trình WebSocket (CLAUDE.md
+§2, quyết định 2026-12-03); client lấy lại trạng thái bằng REST.
 
 **Phase 04 — Nền tảng vận hành**
 
@@ -148,5 +150,5 @@ Trích từ `CLAUDE.md`, nhắc lại vì đây là chỗ dễ sai nhất:
    `COMPLETED` không bao giờ đồng nghĩa `PAID`.
 4. Ghi trạng thái nghiệp vụ và outbox event trong cùng một `DB::transaction()`.
 5. `Domain/` không biết gì về Eloquent, facade hay HTTP — test kiến trúc sẽ chặn.
-6. Test chạy trên PostgreSQL thật, không dùng SQLite.
+6. Test chạy trên MariaDB thật, không dùng SQLite.
 7. Mỗi thay đổi đi kèm test, migration và cập nhật OpenAPI nếu có.
