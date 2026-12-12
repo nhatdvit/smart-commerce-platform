@@ -4755,6 +4755,10 @@ components:
             product shows one thing, and holding both would leave what a
             customer sees up to whichever client rendered it. Sending both is a
             422.
+
+            On update, the URL the product already has is accepted as it is,
+            even one the upload endpoint did not issue (seeded `/assets/...`
+            photos). Any new value must be an uploaded one.
         icon:
           type: [string, 'null']
           maxLength: 40
