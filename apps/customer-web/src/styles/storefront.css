@@ -3931,3 +3931,9 @@ body {
   align-items: center;
   gap: 12px;
 }
+
+/* The install banner is the page grid's first row, across both columns. */
+.page > .install-banner {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
