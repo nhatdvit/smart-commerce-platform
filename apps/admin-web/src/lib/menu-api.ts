@@ -222,6 +222,7 @@ interface ApiProduct {
   readonly name: string;
   readonly category_id: string | null;
   readonly category: ApiCategory | null;
+  readonly description: string | null;
   readonly icon: string | null;
   readonly image_url: string | null;
   readonly status: string;
@@ -259,6 +260,11 @@ export interface MenuProductDraft {
    * it back to "not recorded" - which is not the same as zero.
    */
   readonly costPrice?: number | null;
+  /**
+   * What the customer reads about the dish, shared by all its weights.
+   * Undefined keeps the stored text; null removes it.
+   */
+  readonly description?: string | null;
   /** Topping groups the dish asks, in order. Undefined leaves them alone. */
   readonly modifierGroupIds?: readonly string[];
 }
@@ -347,6 +353,14 @@ export async function loadToppingGroupIds(
 /** The attachment field, only when the form has something to say about it. */
 function toppingFields(draft: MenuProductDraft): { modifier_group_ids?: readonly string[] } {
   return draft.modifierGroupIds === undefined ? {} : { modifier_group_ids: draft.modifierGroupIds };
+}
+
+/**
+ * The dish's description, which the menu does not carry. Throws when it cannot
+ * be read, so a form never mistakes that for "no description" and clears it.
+ */
+export async function loadDescription(productId: string, name: string): Promise<string | null> {
+  return (await loadProduct(productId, name)).description;
 }
 
 function toIcon(value: string | null): FoodIconName {
@@ -510,6 +524,7 @@ export async function createMenuProduct(
     name: draft.name,
     status: 'ACTIVE',
     category_name: draft.cat,
+    description: draft.description ?? null,
     ...imageFields(draft),
     ...toppingFields(draft),
     variants: [
@@ -578,6 +593,9 @@ export async function updateMenuProduct(
     name: draft.name,
     status: 'ACTIVE',
     category_name: draft.cat,
+    // Always sent: when the form could not read it, the text read just now
+    // goes back, so a save never removes what it did not show.
+    description: draft.description === undefined ? stored.description : draft.description,
     ...imageFields(draft),
     ...toppingFields(draft),
     /*
@@ -653,6 +671,7 @@ export async function archiveMenuProduct(
     name: current.name,
     status: 'ARCHIVED',
     category_name: current.cat,
+    description: stored.description,
     ...imageFields(current),
     // Named one by one rather than left to be archived by omission: the same
     // list the server would infer, said out loud.

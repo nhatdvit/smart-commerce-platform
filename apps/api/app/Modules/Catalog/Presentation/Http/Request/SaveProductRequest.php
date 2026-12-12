@@ -6,8 +6,10 @@ namespace App\Modules\Catalog\Presentation\Http\Request;
 
 use App\Modules\Catalog\Application\DTO\ProductInput;
 use App\Modules\Catalog\Application\DTO\VariantInput;
+use App\Modules\Catalog\Domain\Contract\ProductRepository;
 use App\Modules\Catalog\Domain\Enum\CatalogStatus;
 use App\Modules\Catalog\Domain\ValueObject\ProductAttributes;
+use App\Modules\Store\Application\StoreContext;
 use App\Shared\Domain\ValueObject\Money;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -29,9 +31,13 @@ final class SaveProductRequest extends FormRequest
     public const int MAX_PRICE_AMOUNT = 100_000_000;
 
     /**
+     * The dependencies arrive as method arguments, which the container
+     * resolves per request - see AdminProductController on why StoreContext
+     * must not be held any longer than that.
+     *
      * @return array<string, mixed>
      */
-    public function rules(): array
+    public function rules(ProductRepository $products, StoreContext $storeContext): array
     {
         $statuses = array_column(CatalogStatus::cases(), 'value');
 
@@ -42,17 +48,10 @@ final class SaveProductRequest extends FormRequest
             'status' => ['required', 'string', Rule::in($statuses)],
             'inventory_tracking' => ['sometimes', 'boolean'],
             'icon' => ['sometimes', 'nullable', 'string', 'max:40', 'regex:/^[a-z0-9-]+$/'],
-            // A photo from the upload endpoint, echoed back unchanged. Checked
-            // against the shape this API issues so a product cannot be made to
-            // point at someone else's host, which would turn a menu into a
-            // beacon for whoever owns it.
-            'image_url' => [
-                'sometimes',
-                'nullable',
-                'string',
-                'max:500',
-                'regex:#^/api/v1/media/products/[0-9a-f-]{36}/[0-9a-f-]{36}\.(jpg|png|webp)$#',
-            ],
+            // A photo from the upload endpoint, echoed back unchanged. A new
+            // value must have the shape this API issues; the URL the product
+            // already has is accepted as it is.
+            'image_url' => $this->imageUrlRules($products, $storeContext),
 
             // Two ways to say which category, and sending both is a 422 rather
             // than a guess. The pair is checked again in the application layer,
@@ -138,11 +137,18 @@ final class SaveProductRequest extends FormRequest
             categoryId: $this->nullableString($data['category_id'] ?? null),
             categoryName: $this->nullableString($data['category_name'] ?? null),
             description: $this->nullableString($data['description'] ?? null),
-            inventoryTracking: (bool) ($data['inventory_tracking'] ?? true),
+            // The admin form has no input for these, and a PUT that dropped
+            // what it did not mention would erase them on every price change.
+            keepDescription: ! array_key_exists('description', $data),
+            inventoryTracking: array_key_exists('inventory_tracking', $data)
+                ? (bool) $data['inventory_tracking']
+                : null,
             imageUrl: $this->nullableString($data['image_url'] ?? null),
             icon: $this->nullableString($data['icon'] ?? null),
-            attributes: isset($data['attributes']) && is_array($data['attributes'])
-                ? ProductAttributes::fromArray($data['attributes'])
+            // has(), not the validated array: sending `{}` clears every
+            // attribute, and validated() leaves an empty object out entirely.
+            attributes: $this->has('attributes')
+                ? ProductAttributes::fromArray((array) ($data['attributes'] ?? []))
                 : null,
             // array_key_exists, not isset: an explicitly sent empty array
             // means "detach every group" and must reach the use case as [],
@@ -152,6 +158,39 @@ final class SaveProductRequest extends FormRequest
                 ? array_values(array_map(strval(...), (array) $data['modifier_group_ids']))
                 : null,
         );
+    }
+
+    /**
+     * A NEW photo has to be one the upload endpoint issued, so a product cannot
+     * be made to point at someone else's host, which would turn a menu into a
+     * beacon for whoever owns it.
+     *
+     * The URL the product already has passes as it is. The form echoes it back
+     * on every save and archive, and not every stored one came from an upload -
+     * the demo seeder writes `/assets/...` - so holding an unchanged value to
+     * the rule made those dishes impossible to edit at all.
+     *
+     * @return list<string>
+     */
+    private function imageUrlRules(ProductRepository $products, StoreContext $storeContext): array
+    {
+        $rules = ['sometimes', 'nullable', 'string', 'max:500'];
+        $productId = $this->route('product');
+        $sent = $this->input('image_url');
+
+        // Looked up in this store only: another store's product has no stored
+        // URL here.
+        if (
+            is_string($productId)
+            && is_string($sent)
+            && $products->findInStore($storeContext->require()->id, $productId)?->imageUrl === $sent
+        ) {
+            return $rules;
+        }
+
+        $rules[] = 'regex:#^/api/v1/media/products/[0-9a-f-]{36}/[0-9a-f-]{36}\.(jpg|png|webp)$#';
+
+        return $rules;
     }
 
     /**
@@ -175,6 +214,7 @@ final class SaveProductRequest extends FormRequest
                 sortOrder: $index,
                 costPrice: $cost === null ? null : Money::fromString($cost),
                 keepCostPrice: ! array_key_exists('cost_price_amount', $variant),
+                keepSku: ! array_key_exists('sku', $variant),
             );
         }
 
