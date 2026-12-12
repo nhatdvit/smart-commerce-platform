@@ -28,6 +28,44 @@ function withSource(address: string): string | null {
   }
 }
 
+const FILE_NAME = 'ma-qr-cua-hang.png';
+
+/**
+ * Saves the PNG. A `download` link on a data: URL is ignored by iPhone Safari
+ * and by in-app browsers, so the image goes through a Blob instead: the share
+ * sheet on a touch device (which offers "Lưu hình ảnh"), a plain download
+ * elsewhere.
+ */
+async function saveQrImage(dataUrl: string): Promise<void> {
+  const blob = await (await fetch(dataUrl)).blob();
+  const file = new File([blob], FILE_NAME, { type: 'image/png' });
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+
+  if (touch && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+    } catch (error) {
+      // Closing the sheet is not a failure.
+      if (!(error instanceof DOMException && error.name === 'AbortError')) {
+        throw error;
+      }
+    }
+
+    return;
+  }
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+
+  link.href = url;
+  link.download = FILE_NAME;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // After the browser has started the download.
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 /**
  * The shop's QR code: scanning it opens the storefront, where the page then
  * offers to add itself to the home screen. The code only holds a link.
@@ -35,6 +73,7 @@ function withSource(address: string): string | null {
 export function QrCodeScreen() {
   const [address, setAddress] = useState('');
   const [dataUrl, setDataUrl] = useState<string | null>(null);
+  const [downloadFailed, setDownloadFailed] = useState(false);
 
   // The storefront lives at the origin's root, the dashboard under a path.
   useEffect(() => {
@@ -116,19 +155,19 @@ export function QrCodeScreen() {
         </div>
 
         <div className="qr-actions">
-          <a
+          <button
+            type="button"
             className="btn btn-primary"
-            href={dataUrl ?? undefined}
-            download="ma-qr-cua-hang.png"
-            aria-disabled={dataUrl === null}
-            onClick={(event) => {
-              if (dataUrl === null) {
-                event.preventDefault();
+            disabled={dataUrl === null}
+            onClick={() => {
+              if (dataUrl !== null) {
+                setDownloadFailed(false);
+                saveQrImage(dataUrl).catch(() => setDownloadFailed(true));
               }
             }}
           >
             Tải ảnh PNG
-          </a>
+          </button>
           <button
             type="button"
             className="btn"
@@ -138,6 +177,12 @@ export function QrCodeScreen() {
             In
           </button>
         </div>
+
+        {downloadFailed ? (
+          <p className="field-error" role="alert">
+            Chưa tải được. Hãy nhấn giữ (hoặc chuột phải) vào ảnh QR rồi chọn Lưu ảnh.
+          </p>
+        ) : null}
 
         <ul className="qr-notes">
           <li>
