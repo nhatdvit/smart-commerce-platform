@@ -21,6 +21,7 @@ import {
   isPreorder,
   isSoldToday,
   loadCostPrice,
+  loadDescription,
   variantLabel,
   type PreparedPortions,
 } from '@/lib/menu-api';
@@ -56,6 +57,7 @@ import {
   EMPTY_PRODUCT_FORM,
   FOOD_ICON_CHOICES,
   MAX_CATEGORY_LENGTH,
+  MAX_DESCRIPTION_LENGTH,
   MAX_LEAD_DAYS,
   MAX_NAME_LENGTH,
   MAX_PORTIONS,
@@ -641,6 +643,11 @@ function ProductFormModal({ itemId }: { readonly itemId?: string }) {
   const [costState, setCostState] = useState<'loading' | 'ready' | 'unavailable'>(
     itemId === undefined ? 'ready' : 'loading',
   );
+  // The same for the description, which is read on its own: an account that
+  // may not see costs can still edit what customers read.
+  const [descriptionState, setDescriptionState] = useState<'loading' | 'ready' | 'unavailable'>(
+    itemId === undefined ? 'ready' : 'loading',
+  );
   const editingName = useRef(editing?.name ?? '');
   // The catalogue ids behind this row, read once: the cost belongs to the
   // variant, not to the row, and the row may vanish while the dialog is open.
@@ -664,6 +671,19 @@ function ProductFormModal({ itemId }: { readonly itemId?: string }) {
       .catch(() => {
         if (active) {
           setCostState('unavailable');
+        }
+      });
+
+    loadDescription(editingProductId.current, editingName.current)
+      .then((description) => {
+        if (active) {
+          setValues((current) => ({ ...current, description: description ?? '' }));
+          setDescriptionState('ready');
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setDescriptionState('unavailable');
         }
       });
 
@@ -702,8 +722,12 @@ function ProductFormModal({ itemId }: { readonly itemId?: string }) {
 
       return;
     }
-    // Until the stored cost has been read, the save says nothing about it.
-    const draft = costState === 'ready' ? result.draft : { ...result.draft, costPrice: undefined };
+    // Until a stored value has been read, the save says nothing about it.
+    const draft = {
+      ...result.draft,
+      ...(costState === 'ready' ? {} : { costPrice: undefined }),
+      ...(descriptionState === 'ready' ? {} : { description: undefined }),
+    };
 
     if (itemId === undefined) {
       createProduct(draft);
@@ -752,6 +776,28 @@ function ProductFormModal({ itemId }: { readonly itemId?: string }) {
           <option key={name} value={name} />
         ))}
       </datalist>
+
+      <Field
+        label="Mô tả (không bắt buộc)"
+        error={errors.description}
+        hint={
+          descriptionState === 'unavailable'
+            ? 'Không tải được mô tả; lưu món sẽ giữ nguyên mô tả đang có.'
+            : 'Khách đọc khi xem món ở trang đặt hàng.'
+        }
+      >
+        <textarea
+          rows={3}
+          maxLength={MAX_DESCRIPTION_LENGTH}
+          placeholder={
+            descriptionState === 'loading' ? 'Đang tải…' : 'VD: Pate nhà làm, trứng ốp la, rau thơm'
+          }
+          disabled={descriptionState !== 'ready'}
+          aria-invalid={errors.description !== undefined}
+          value={values.description}
+          onChange={(event) => set('description', event.target.value)}
+        />
+      </Field>
 
       <ProductImageField values={values} errors={errors} set={set} />
 
