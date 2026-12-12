@@ -679,8 +679,12 @@ interface ModalLayerProps {
   /** The store's own today (`Y-m-d`), for a dish dialog's preorder note. */
   readonly serviceDate: string;
   readonly onClose: () => void;
-  readonly onAddMenuItem: (menuItemId: string, quantity: number) => void;
-  readonly onBuyNow: (menuItemId: string, quantity: number) => void;
+  readonly onAddMenuItem: (
+    menuItemId: string,
+    quantity: number,
+    optionIds: readonly string[],
+  ) => void;
+  readonly onBuyNow: (menuItemId: string, quantity: number, optionIds: readonly string[]) => void;
   readonly onPlaceOrder: (draft: CheckoutDraft) => void;
   readonly onInvalidCheckout: (message: string) => void;
   readonly onLogin: (phone: string, password: string) => void;

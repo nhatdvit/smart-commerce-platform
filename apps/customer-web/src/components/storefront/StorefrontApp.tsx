@@ -267,8 +267,8 @@ export function StorefrontApp() {
           earliestCollection={store.earliestCollection}
           serviceDate={store.serviceDate}
           onClose={store.closeLayers}
-          onAddMenuItem={(menuItemId, quantity) => {
-            store.addMenuItem(menuItemId, quantity);
+          onAddMenuItem={(menuItemId, quantity, optionIds) => {
+            store.addMenuItem(menuItemId, quantity, optionIds);
             store.closeLayers();
           }}
           onBuyNow={store.buyNow}

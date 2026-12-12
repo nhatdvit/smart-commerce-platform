@@ -45,6 +45,11 @@ final class CreateOrderRequest extends FormRequest
             'items.*.menu_item_id' => ['required', 'uuid'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:20'],
             'items.*.note' => ['nullable', 'string', 'max:255'],
+            // Ids only. Which dish offers them, what they are called, what
+            // they add and whether they may be chosen at all is read from
+            // the server's own menu - see PriceOrderLines.
+            'items.*.modifier_option_ids' => ['sometimes', 'array', 'max:30'],
+            'items.*.modifier_option_ids.*' => ['uuid'],
             // A decimal string, matching Money's own transport format - never
             // an input to pricing, only a consent check against it.
             'expected_total_amount' => ['nullable', 'regex:/^\d+$/'],
@@ -74,7 +79,7 @@ final class CreateOrderRequest extends FormRequest
     {
         $validated = $this->validated();
 
-        /** @var list<array{menu_item_id: string, quantity: int, note?: string|null}> $items */
+        /** @var list<array{menu_item_id: string, quantity: int, note?: string|null, modifier_option_ids?: list<string>}> $items */
         $items = $validated['items'];
 
         return new CreateOrderInput(
@@ -96,6 +101,10 @@ final class CreateOrderRequest extends FormRequest
                     menuItemId: (string) $item['menu_item_id'],
                     quantity: (int) $item['quantity'],
                     note: $item['note'] ?? null,
+                    modifierOptionIds: array_values(array_map(
+                        strval(...),
+                        $item['modifier_option_ids'] ?? [],
+                    )),
                 ),
                 $items,
             )),

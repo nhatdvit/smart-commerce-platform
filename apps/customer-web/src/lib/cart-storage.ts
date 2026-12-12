@@ -9,6 +9,24 @@ export type CartState = Readonly<Record<string, number>>;
 
 const CART_KEY = 'pq-v5-cart';
 
+/**
+ * A cart line's key: the menu item, plus its toppings when it has any. The
+ * same dish with two different selections is two lines. A dish without
+ * toppings keys on the bare id, so carts stored before toppings still load.
+ */
+export function cartKey(menuItemId: string, optionIds: readonly string[] = []): string {
+  return optionIds.length === 0 ? menuItemId : `${menuItemId}|${[...optionIds].sort().join(',')}`;
+}
+
+export function parseCartKey(key: string): {
+  readonly menuItemId: string;
+  readonly optionIds: readonly string[];
+} {
+  const [menuItemId = '', options = ''] = key.split('|');
+
+  return { menuItemId, optionIds: options === '' ? [] : options.split(',') };
+}
+
 function readStored(): unknown {
   try {
     const raw = window.localStorage.getItem(CART_KEY);
@@ -47,10 +65,15 @@ export function writeCart(cart: CartState): void {
   }
 }
 
-/** Adds `quantity` of one menu item on top of whatever is already in the stored cart, and returns the result. */
-export function addToStoredCart(menuItemId: string, quantity: number): CartState {
+/** Adds `quantity` of one line on top of whatever is already in the stored cart, and returns the result. */
+export function addToStoredCart(
+  menuItemId: string,
+  quantity: number,
+  optionIds: readonly string[] = [],
+): CartState {
   const current = readCart();
-  const next = { ...current, [menuItemId]: (current[menuItemId] ?? 0) + quantity };
+  const key = cartKey(menuItemId, optionIds);
+  const next = { ...current, [key]: (current[key] ?? 0) + quantity };
   writeCart(next);
 
   return next;

@@ -107,6 +107,8 @@ export interface OrderLinePreview {
   readonly name: string;
   readonly variant: string;
   readonly quantity: number;
+  /** "Thêm trứng, Thêm pate", or '' when nothing was added. */
+  readonly toppings: string;
 }
 
 /** One row of the queue. */
@@ -214,6 +216,8 @@ interface ApiLinePreview {
   readonly product_name: string;
   readonly variant_name: string;
   readonly quantity: number;
+  /** Names only; the queue carries no per-line money. */
+  readonly modifiers?: readonly string[];
 }
 
 interface ApiOrderSummary {
@@ -234,8 +238,10 @@ interface ApiOrderSummary {
   readonly created_at: string | null;
 }
 
-interface ApiOrderItem extends ApiLinePreview {
+interface ApiOrderItem extends Omit<ApiLinePreview, 'modifiers'> {
   readonly id: string;
+  readonly modifiers?: readonly { readonly option_name: string }[];
+  readonly modifiers_total?: Money;
   readonly note: string | null;
   readonly unit_price: Money;
   readonly line_total: Money;
@@ -325,7 +331,17 @@ function toFulfillment(value: string): FulfillmentType {
 }
 
 function toLinePreview(line: ApiLinePreview): OrderLinePreview {
-  return { name: line.product_name, variant: line.variant_name, quantity: line.quantity };
+  return {
+    name: line.product_name,
+    variant: line.variant_name,
+    quantity: line.quantity,
+    toppings: (line.modifiers ?? []).join(', '),
+  };
+}
+
+/** The detail's lines name their toppings inside objects; the queue's do not. */
+function toppingNames(item: ApiOrderItem): readonly string[] {
+  return (item.modifiers ?? []).map((modifier) => modifier.option_name);
 }
 
 function toOrder(summary: ApiOrderSummary): AdminOrder {
@@ -368,13 +384,17 @@ function toDetail(order: ApiOrder): AdminOrderDetail {
     tax: toAmount(order.totals.tax),
     lineCount: order.items.length,
     unitCount: order.items.reduce((units, item) => units + item.quantity, 0),
-    items: order.items.map(toLinePreview),
+    items: order.items.map((item) => toLinePreview({ ...item, modifiers: toppingNames(item) })),
     lines: order.items.map((item) => ({
       id: item.id,
       name: item.product_name,
       variant: item.variant_name,
       quantity: item.quantity,
-      unitPrice: toAmount(item.unit_price),
+      toppings: toppingNames(item).join(', '),
+      // Per portion with toppings, so price x quantity matches the line total.
+      unitPrice:
+        toAmount(item.unit_price) +
+        (item.modifiers_total === undefined ? 0 : toAmount(item.modifiers_total)),
       lineTotal: toAmount(item.line_total),
       note: item.note,
     })),
@@ -689,5 +709,10 @@ export function itemsSummary(items: readonly OrderLinePreview[]): string {
     return 'Không có món nào';
   }
 
-  return items.map((item) => `${item.quantity} ${item.name}`).join(', ');
+  return items
+    .map(
+      (item) =>
+        `${item.quantity} ${item.name}${item.toppings === '' ? '' : ` (+ ${item.toppings})`}`,
+    )
+    .join(', ');
 }

@@ -229,6 +229,7 @@ function QueueDetail({ orderId }: { readonly orderId: string }) {
             <tr key={line.id}>
               <td>
                 {line.quantity} × {line.name}
+                {line.toppings === '' ? null : <strong> + {line.toppings}</strong>}
                 {line.note === null ? null : <em> ({line.note})</em>}
               </td>
               <td>{money(line.lineTotal)}</td>

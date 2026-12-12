@@ -12,6 +12,8 @@ export interface CreateOrderLine {
   readonly menuItemId: string;
   readonly quantity: number;
   readonly note?: string;
+  /** Ids only: the server names and prices them. */
+  readonly modifierOptionIds?: readonly string[];
 }
 
 export interface CreateOrderInput {
@@ -54,6 +56,7 @@ interface ApiOrderItem {
   readonly quantity: number;
   readonly unit_price: ApiMoney;
   readonly line_total: ApiMoney;
+  readonly modifiers?: readonly { readonly option_name: string }[];
 }
 
 interface ApiOrder {
@@ -114,6 +117,7 @@ export interface OrderLine {
   readonly quantity: number;
   readonly unitPrice: number;
   readonly lineTotal: number;
+  readonly modifierNames: readonly string[];
 }
 
 export interface BankTransferInstructions {
@@ -192,6 +196,7 @@ function toConfirmation(data: ApiOrderCreated): OrderConfirmation {
       quantity: item.quantity,
       unitPrice: toAmount(item.unit_price),
       lineTotal: toAmount(item.line_total),
+      modifierNames: (item.modifiers ?? []).map((modifier) => modifier.option_name),
     })),
     total: toAmount(order.totals.total),
     ...toOrderPayment(data.payment),
@@ -234,7 +239,13 @@ export async function quoteOrder(
 ): Promise<CouponQuote> {
   const data = await api.post<ApiOrderQuote>('/orders/quote', {
     coupon_code: couponCode,
-    items: items.map((line) => ({ menu_item_id: line.menuItemId, quantity: line.quantity })),
+    items: items.map((line) => ({
+      menu_item_id: line.menuItemId,
+      quantity: line.quantity,
+      ...(line.modifierOptionIds === undefined
+        ? {}
+        : { modifier_option_ids: line.modifierOptionIds }),
+    })),
   });
 
   return { code: data.coupon.code, discount: toAmount(data.totals.discount) };
@@ -264,6 +275,9 @@ export async function createOrder(
       menu_item_id: line.menuItemId,
       quantity: line.quantity,
       ...(line.note === undefined ? {} : { note: line.note }),
+      ...(line.modifierOptionIds === undefined
+        ? {}
+        : { modifier_option_ids: line.modifierOptionIds }),
     })),
     expected_total_amount: String(input.expectedTotalAmount),
     ...(input.couponCode === undefined ? {} : { coupon_code: input.couponCode }),
@@ -280,6 +294,7 @@ interface ApiOrderLinePreview {
   readonly product_name: string;
   readonly variant_name: string;
   readonly quantity: number;
+  readonly modifiers?: readonly string[];
 }
 
 interface ApiOrderSummary {
@@ -308,6 +323,7 @@ export interface OrderLinePreview {
   readonly productName: string;
   readonly variantName: string;
   readonly quantity: number;
+  readonly modifierNames: readonly string[];
 }
 
 export interface MyOrderSummary {
@@ -350,6 +366,7 @@ export async function listMyOrders(cursor?: string): Promise<MyOrdersPage> {
         productName: item.product_name,
         variantName: item.variant_name,
         quantity: item.quantity,
+        modifierNames: item.modifiers ?? [],
       })),
       placedAt: order.placed_at,
       createdAt: order.created_at,
@@ -365,6 +382,7 @@ interface ApiOrderDetailItem {
   readonly product_name: string;
   readonly variant_name: string;
   readonly quantity: number;
+  readonly modifiers?: readonly { readonly option_id: string | null }[];
 }
 
 interface ApiOrderDetail {
@@ -380,6 +398,7 @@ export interface OrderDetailLine {
   readonly productName: string;
   readonly variantName: string;
   readonly quantity: number;
+  readonly modifierOptionIds: readonly string[];
 }
 
 export interface OrderDetail {
@@ -403,6 +422,9 @@ export async function getOrder(orderId: string): Promise<OrderDetail> {
       productName: item.product_name,
       variantName: item.variant_name,
       quantity: item.quantity,
+      modifierOptionIds: (item.modifiers ?? []).flatMap((modifier) =>
+        modifier.option_id === null ? [] : [modifier.option_id],
+      ),
     })),
   };
 }

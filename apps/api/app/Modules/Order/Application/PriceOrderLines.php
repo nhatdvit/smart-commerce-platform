@@ -4,19 +4,31 @@ declare(strict_types=1);
 
 namespace App\Modules\Order\Application;
 
+use App\Modules\Catalog\Application\Contract\ProvidesModifierOptionCosts;
 use App\Modules\Catalog\Application\Contract\ProvidesVariantCosts;
+use App\Modules\Catalog\Application\DTO\ModifierGroupSnapshot;
 use App\Modules\Menu\Application\ComposeTodayMenu;
 use App\Modules\Menu\Application\DTO\MenuItemView;
 use App\Modules\Order\Application\DTO\CreateOrderLineInput;
 use App\Modules\Order\Application\DTO\PricedCart;
 use App\Modules\Order\Domain\Entity\OrderItem as OrderItemEntity;
+use App\Modules\Order\Domain\ValueObject\OrderItemModifier;
 use App\Shared\Domain\Exception\BusinessRuleViolation;
+use App\Shared\Domain\ValueObject\Money;
 use App\Shared\Presentation\Http\ErrorCode;
 
 /**
  * Requested lines, repriced against the live menu and never trusted from the
  * client (CLAUDE.md section 6). Checkout and the coupon quote share it, so the
  * discount a customer is shown is worked out on the price they will pay.
+ *
+ * Toppings go through the same mill. The client sends option IDS and nothing
+ * else: what each is called, what it adds and whether it may be chosen at all
+ * are read from Catalog's exported read model, through the very menu view the
+ * storefront rendered from. A selection that breaks the group's rule - a
+ * required question left unanswered, more picks than it allows, an option
+ * belonging to another dish or one the kitchen has run out of - fails the
+ * whole line rather than being quietly trimmed.
  *
  * It also decides whether the basket can be collected today at all: a dish
  * sold to order carries a notice in days, and the two kinds of dish cannot
@@ -27,6 +39,7 @@ final readonly class PriceOrderLines
     public function __construct(
         private ComposeTodayMenu $todayMenu,
         private ProvidesVariantCosts $variantCosts,
+        private ProvidesModifierOptionCosts $modifierCosts,
     ) {}
 
     /**
@@ -89,6 +102,11 @@ final readonly class PriceOrderLines
             $views,
         )));
 
+        // The same for the toppings, in one call for the whole cart. Without
+        // these a line holding an extra egg would report the egg's revenue
+        // as pure profit.
+        $optionCosts = $this->modifierCosts->forStore($storeId, $this->chosenOptionIds($requested));
+
         $lines = [];
 
         foreach ($requested as $sortOrder => $line) {
@@ -102,8 +120,9 @@ final readonly class PriceOrderLines
                 variantName: $view->variant->variantName,
                 quantity: $line->quantity,
                 unitPrice: $view->item->price,
-                sortOrder: $sortOrder,
+                modifiers: $this->priceModifiers($line, $view, $sortOrder, $optionCosts),
                 note: $line->note,
+                sortOrder: $sortOrder,
                 unitCost: $costs[$view->variant->variantId] ?? null,
             );
         }
@@ -115,6 +134,120 @@ final readonly class PriceOrderLines
         }
 
         return new PricedCart($lines, $noticeDays);
+    }
+
+    /**
+     * Every option id the cart names, deduplicated, for one cost lookup.
+     *
+     * @param  list<CreateOrderLineInput>  $requested
+     * @return list<string>
+     */
+    private function chosenOptionIds(array $requested): array
+    {
+        $ids = [];
+
+        foreach ($requested as $line) {
+            foreach ($line->modifierOptionIds as $optionId) {
+                $ids[] = $optionId;
+            }
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * The line's chosen toppings, checked against the dish and priced.
+     *
+     * Four rules, in the order a customer would hit them:
+     *
+     *  1. An option the dish does not offer is refused. That is what stops a
+     *     basket naming a cheap topping from another dish, or from another
+     *     store - the menu view only ever carries this store's groups.
+     *  2. Every group the dish asks is then checked, including the ones the
+     *     basket said nothing about: that is how a required question left
+     *     unanswered is caught rather than silently skipped.
+     *  3. An option that has run out is refused, not dropped - a customer
+     *     who asked for an extra egg and is quietly given none finds out at
+     *     the counter.
+     *  4. What is left is priced from the server's own figures.
+     *
+     * Duplicates are collapsed first. There is no quantity on a modifier, so
+     * the same topping twice can only be a client sending its checkbox state
+     * carelessly; charging for it twice would be the worse reading.
+     *
+     * @param  array<string, Money>  $optionCosts
+     * @return list<OrderItemModifier>
+     */
+    private function priceModifiers(
+        CreateOrderLineInput $line,
+        MenuItemView $view,
+        int $sortOrder,
+        array $optionCosts,
+    ): array {
+        $field = sprintf('items.%d.modifier_option_ids', $sortOrder);
+        $chosen = array_values(array_unique($line->modifierOptionIds));
+
+        /** @var array<string, list<string>> $byGroup */
+        $byGroup = [];
+
+        foreach ($chosen as $optionId) {
+            $group = $this->groupOffering($view, $optionId);
+
+            if ($group === null) {
+                throw new BusinessRuleViolation(
+                    ErrorCode::ValidationFailed,
+                    'A chosen modifier option is not offered by this dish',
+                    [[
+                        'field' => $field,
+                        'message' => sprintf('"%s" không có tuỳ chọn này.', $view->variant->productName),
+                    ]],
+                );
+            }
+
+            $byGroup[$group->groupId][] = $optionId;
+        }
+
+        $modifiers = [];
+        $position = 0;
+
+        // Every group the dish asks, in its own order - not only the ones the
+        // basket answered, or a required group nobody answered would pass.
+        foreach ($view->modifierGroups as $group) {
+            $picked = $byGroup[$group->groupId] ?? [];
+
+            $group->assertSelection($picked, $field);
+
+            foreach ($group->options as $option) {
+                if (! in_array($option->optionId, $picked, true)) {
+                    continue;
+                }
+
+                $modifiers[] = OrderItemModifier::create(
+                    id: null,
+                    groupId: $group->groupId,
+                    optionId: $option->optionId,
+                    groupName: $group->name,
+                    optionName: $option->name,
+                    unitPrice: $option->priceDelta,
+                    unitCost: $optionCosts[$option->optionId] ?? null,
+                    sortOrder: $position++,
+                );
+            }
+        }
+
+        return $modifiers;
+    }
+
+    /** Which of the dish's groups offers this option, or null if none does. */
+    private function groupOffering(MenuItemView $view, string $optionId): ?ModifierGroupSnapshot
+    {
+        foreach ($view->modifierGroups as $group) {
+            if ($group->option($optionId) !== null) {
+                return $group;
+            }
+        }
+
+        return null;
     }
 
     /**

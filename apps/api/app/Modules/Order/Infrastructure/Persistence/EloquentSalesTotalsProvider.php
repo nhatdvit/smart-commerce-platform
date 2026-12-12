@@ -45,8 +45,24 @@ final class EloquentSalesTotalsProvider implements ProvidesSalesTotals
             ->selectRaw('COUNT(*) AS order_count, COALESCE(SUM(total_amount), 0) AS revenue')
             ->first();
 
+        // The toppings' cost, rolled up to one row per line before the join
+        // so a line with three toppings is not counted three times.
+        $toppings = DB::table('order_item_modifiers')
+            ->where('store_id', $storeId)
+            ->groupBy('order_item_id')
+            ->selectRaw('
+                order_item_id,
+                COALESCE(SUM(unit_cost_amount), 0) AS topping_cost,
+                SUM(CASE WHEN unit_cost_amount IS NULL THEN 1 ELSE 0 END) AS unknown_toppings
+            ');
+
+        // A line is costed only when the dish AND every topping on it are,
+        // matching OrderItem::lineCost().
+        $costed = '(oi.unit_cost_amount IS NOT NULL AND COALESCE(m.unknown_toppings, 0) = 0)';
+
         $rows = DB::table('order_items as oi')
             ->join('orders as o', 'o.id', '=', 'oi.order_id')
+            ->leftJoinSub($toppings, 'm', 'm.order_item_id', '=', 'oi.id')
             ->where('o.store_id', $storeId)
             ->whereIn('o.status', $statuses)
             ->where('o.placed_at', '>=', $from)
@@ -59,17 +75,17 @@ final class EloquentSalesTotalsProvider implements ProvidesSalesTotals
              * merge two different dishes that happen to share one.
              */
             ->groupBy('oi.product_variant_id', 'oi.product_name', 'oi.variant_name')
-            ->selectRaw('
+            ->selectRaw("
                 oi.product_variant_id,
                 oi.product_name,
                 oi.variant_name,
                 COALESCE(SUM(oi.quantity), 0) AS quantity,
                 COALESCE(SUM(oi.line_total_amount), 0) AS revenue,
-                COALESCE(SUM(CASE WHEN oi.unit_cost_amount IS NOT NULL THEN oi.unit_cost_amount * oi.quantity END), 0) AS costed_cogs,
-                COALESCE(SUM(CASE WHEN oi.unit_cost_amount IS NULL THEN oi.quantity END), 0) AS uncosted_quantity,
-                SUM(CASE WHEN oi.unit_cost_amount IS NOT NULL THEN 1 ELSE 0 END) AS costed_lines,
-                SUM(CASE WHEN oi.unit_cost_amount IS NULL THEN 1 ELSE 0 END) AS uncosted_lines
-            ')
+                COALESCE(SUM(CASE WHEN {$costed} THEN (oi.unit_cost_amount + COALESCE(m.topping_cost, 0)) * oi.quantity END), 0) AS costed_cogs,
+                COALESCE(SUM(CASE WHEN {$costed} THEN 0 ELSE oi.quantity END), 0) AS uncosted_quantity,
+                SUM(CASE WHEN {$costed} THEN 1 ELSE 0 END) AS costed_lines,
+                SUM(CASE WHEN {$costed} THEN 0 ELSE 1 END) AS uncosted_lines
+            ")
             ->orderByDesc('revenue')
             ->get();
 

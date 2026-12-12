@@ -706,3 +706,40 @@
     transition: none;
   }
 }
+
+/* Topping groups: the dialog's option rows, and the picker on the dish form. */
+.topping-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 13px;
+}
+.topping-rows {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 0;
+  border: 0;
+}
+.topping-rows legend {
+  margin-bottom: 6px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.topping-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.topping-row > input {
+  flex: 1 1 90px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #dfe4ec;
+  border-radius: 8px;
+}
+.topping-row > input:first-child {
+  flex-basis: 160px;
+}

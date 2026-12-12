@@ -6,6 +6,7 @@ import {
   IconDashboard,
   IconDownload,
   IconMenuBook,
+  IconPlus,
   IconReceipt,
   IconStar,
   IconStorefront,
@@ -70,6 +71,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     title: 'THỰC ĐƠN & KHO',
     items: [
       { href: '/menu', Icon: IconMenuBook, label: 'Thực đơn & món ăn' },
+      { href: '/toppings', Icon: IconPlus, label: 'Topping' },
       { href: '/inventory', Icon: IconBoxes, label: 'Số suất bán hôm nay' },
       { href: '/stock', Icon: IconDownload, label: 'Kho nguyên liệu' },
     ],

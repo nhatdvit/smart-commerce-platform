@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Menu\Presentation\Http\Resource;
 
+use App\Modules\Catalog\Application\DTO\ModifierGroupSnapshot;
+use App\Modules\Catalog\Application\DTO\ModifierOptionSnapshot;
 use App\Modules\Menu\Application\DTO\MenuItemView;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -54,8 +56,42 @@ final class MenuItemResource extends JsonResource
             'available_quantity' => $item->availableQuantity,
             'daily_capacity' => $item->dailyCapacity,
             'sort_order' => $item->sortOrder,
-            // Modifiers are designed but not built in this milestone.
-            'modifier_groups' => [],
+            /*
+             * The questions this dish asks before it can be made.
+             *
+             * A product-level fact, so every variant of a dish answers the
+             * same list. No menu-specific price override is applied, and
+             * none is accepted: `ReplaceMenuRequest` still prohibits
+             * `modifier_price_overrides`. A topping costs the same wherever
+             * the dish appears, which is the simplest honest reading until
+             * a shop asks for otherwise.
+             *
+             * `is_available` is the option's own: archived options are not
+             * here at all, while one the kitchen has run out of IS, so a
+             * storefront can grey it rather than pretend it never existed.
+             */
+            'modifier_groups' => array_map(
+                static fn (ModifierGroupSnapshot $group): array => [
+                    'id' => $group->groupId,
+                    'name' => $group->name,
+                    'help_text' => $group->helpText,
+                    'min_select' => $group->minSelect,
+                    'max_select' => $group->maxSelect,
+                    'required' => $group->isRequired(),
+                    'sort_order' => $group->sortOrder,
+                    'options' => array_map(
+                        static fn (ModifierOptionSnapshot $option): array => [
+                            'id' => $option->optionId,
+                            'name' => $option->name,
+                            'price_delta' => $option->priceDelta->jsonSerialize(),
+                            'is_available' => $option->isSelectable,
+                            'sort_order' => $option->sortOrder,
+                        ],
+                        $group->options,
+                    ),
+                ],
+                $this->resource->modifierGroups,
+            ),
         ];
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Catalog\Presentation\Http\Resource;
 
+use App\Modules\Catalog\Application\DTO\ModifierGroupSnapshot;
+use App\Modules\Catalog\Application\DTO\ModifierOptionSnapshot;
 use App\Modules\Catalog\Domain\Entity\Product;
 use App\Modules\Catalog\Domain\Entity\ProductVariant;
 use Illuminate\Http\Request;
@@ -25,8 +27,16 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 final class ProductResource extends JsonResource
 {
-    public function __construct(mixed $resource, private readonly bool $canSeeCost = false)
-    {
+    /**
+     * @param  list<ModifierGroupSnapshot>  $modifierGroups  the groups this
+     *                                                       product asks, in attachment order, as Catalog's exported read
+     *                                                       model reports them
+     */
+    public function __construct(
+        mixed $resource,
+        private readonly bool $canSeeCost = false,
+        private readonly array $modifierGroups = [],
+    ) {
         parent::__construct($resource);
     }
 
@@ -77,9 +87,37 @@ final class ProductResource extends JsonResource
                 },
                 $product->variants,
             ),
-            // Designed, not built in this milestone. An empty array is the
-            // truthful answer: this product carries no modifier groups.
-            'modifier_groups' => [],
+            // Every attachment, drafts included - what the admin form ticks.
+            'modifier_group_ids' => $product->modifierGroupIds,
+            /*
+             * The questions a customer is asked, in order: ACTIVE groups only.
+             *
+             * No cost figures here whatever the viewer may see: this comes
+             * from the customer-facing read model, and the admin modifier
+             * screen is where a topping's cost is read and written.
+             */
+            'modifier_groups' => array_map(
+                static fn (ModifierGroupSnapshot $group): array => [
+                    'id' => $group->groupId,
+                    'name' => $group->name,
+                    'help_text' => $group->helpText,
+                    'min_select' => $group->minSelect,
+                    'max_select' => $group->maxSelect,
+                    'required' => $group->isRequired(),
+                    'sort_order' => $group->sortOrder,
+                    'options' => array_map(
+                        static fn (ModifierOptionSnapshot $option): array => [
+                            'id' => $option->optionId,
+                            'name' => $option->name,
+                            'price_delta' => $option->priceDelta->jsonSerialize(),
+                            'is_available' => $option->isSelectable,
+                            'sort_order' => $option->sortOrder,
+                        ],
+                        $group->options,
+                    ),
+                ],
+                $this->modifierGroups,
+            ),
         ];
     }
 }

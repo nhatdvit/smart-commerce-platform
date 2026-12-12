@@ -6,6 +6,7 @@ namespace App\Modules\Order\Presentation\Http\Resource;
 
 use App\Modules\Order\Application\DTO\OrderView;
 use App\Modules\Order\Domain\Entity\OrderItem;
+use App\Modules\Order\Domain\ValueObject\OrderItemModifier;
 use App\Shared\Presentation\Http\IsoTimestamp;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -18,8 +19,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * an order at a glance. The alternative, a detail request per row, would be an
  * N+1 built into the screen.
  *
- * The preview is names and quantities only. Per-line money belongs to the
- * detail response, so a queue read cannot be used to scrape a price list.
+ * The preview is names and quantities only, toppings included - an extra egg
+ * changes what is made, so it belongs on the row the counter works from.
+ * Per-line money belongs to the detail response, so a queue read cannot be
+ * used to scrape a price list.
  *
  * `note` is the exception to "the detail response carries the rest": what the
  * customer asked for changes how the dish is MADE, so the counter has to see
@@ -54,6 +57,10 @@ final class OrderSummaryResource extends JsonResource
                     'product_name' => $item->productName,
                     'variant_name' => $item->variantName,
                     'quantity' => $item->quantity,
+                    'modifiers' => array_map(
+                        static fn (OrderItemModifier $modifier): string => $modifier->optionName,
+                        $item->modifiers,
+                    ),
                 ],
                 $order->items,
             )),

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 /**
@@ -72,6 +73,16 @@ final class OrderItem extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /**
+     * The toppings sold on this line, as they were sold.
+     *
+     * @return HasMany<OrderItemModifier, $this>
+     */
+    public function modifiers(): HasMany
+    {
+        return $this->hasMany(OrderItemModifier::class, 'order_item_id');
     }
 
     /** @return array<string, string> */

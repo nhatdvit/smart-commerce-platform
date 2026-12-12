@@ -73,6 +73,8 @@ export type ProductDraft = Omit<MenuProduct, 'id' | 'productId' | 'variantName' 
   readonly costPrice?: number | null;
   /** Undefined leaves the stored description alone; null removes it. */
   readonly description?: string | null;
+  /** Undefined leaves the dish's topping groups as they are. */
+  readonly modifierGroupIds?: readonly string[];
 };
 
 export type ProductFieldErrors = Partial<Record<keyof ProductFormValues, string>>;

@@ -45,6 +45,21 @@ interface ApiMenuItem {
   readonly available_quantity: number | null;
   readonly daily_capacity: number | null;
   readonly sort_order: number;
+  readonly modifier_groups?: readonly ApiModifierGroup[];
+}
+
+interface ApiModifierGroup {
+  readonly id: string;
+  readonly name: string;
+  readonly help_text: string | null;
+  readonly min_select: number;
+  readonly max_select: number | null;
+  readonly options: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly price_delta: ApiMoney;
+    readonly is_available: boolean;
+  }[];
 }
 
 interface ApiTodayMenu {
@@ -66,6 +81,53 @@ interface ApiTodayMenu {
  * so does whether checkout asks for a collection date.
  */
 export type SaleMode = 'TODAY' | 'PREORDER';
+
+/** One topping a customer may add. `priceDelta` is integer đồng, per portion. */
+export interface ModifierOption {
+  readonly id: string;
+  readonly name: string;
+  readonly priceDelta: number;
+  /** False when the kitchen has run out: shown greyed, not hidden. */
+  readonly isAvailable: boolean;
+}
+
+/** A question a dish asks. Required when `minSelect` is at least one. */
+export interface ModifierGroup {
+  readonly id: string;
+  readonly name: string;
+  readonly helpText: string | null;
+  readonly minSelect: number;
+  /** Null means no ceiling. */
+  readonly maxSelect: number | null;
+  readonly options: readonly ModifierOption[];
+}
+
+/**
+ * The chosen options that exist on this dish, or null when the choice no
+ * longer satisfies the dish's groups - an option was retired, or a question
+ * became required after the line went into the cart. Sold-out options are
+ * kept: checkout names the one that ran out, which beats a line vanishing.
+ */
+export function resolveSelection(
+  groups: readonly ModifierGroup[],
+  optionIds: readonly string[],
+): readonly ModifierOption[] | null {
+  const chosen: ModifierOption[] = [];
+
+  for (const group of groups) {
+    const picked = group.options.filter((option) => optionIds.includes(option.id));
+
+    if (
+      picked.length < group.minSelect ||
+      (group.maxSelect !== null && picked.length > group.maxSelect)
+    ) {
+      return null;
+    }
+    chosen.push(...picked);
+  }
+
+  return chosen.length === new Set(optionIds).size ? chosen : null;
+}
 
 /** One sellable variant of a dish, exactly as a cart line will reference it. */
 export interface MenuItem {
@@ -94,6 +156,8 @@ export interface MenuItem {
   readonly saleMode: SaleMode;
   /** Days of notice this dish needs; null when it is sold off today's tray. */
   readonly preorderLeadDays: number | null;
+  /** The toppings this dish offers; empty for most dishes. */
+  readonly modifierGroups: readonly ModifierGroup[];
 }
 
 export interface TodayMenu {
@@ -129,6 +193,19 @@ function toMenuItem(item: ApiMenuItem): MenuItem {
     isAvailable: item.is_available,
     availableQuantity: item.available_quantity,
     sortOrder: item.sort_order,
+    modifierGroups: (item.modifier_groups ?? []).map((group) => ({
+      id: group.id,
+      name: group.name,
+      helpText: group.help_text,
+      minSelect: group.min_select,
+      maxSelect: group.max_select,
+      options: group.options.map((option) => ({
+        id: option.id,
+        name: option.name,
+        priceDelta: toAmount(option.price_delta),
+        isAvailable: option.is_available,
+      })),
+    })),
   };
 }
 
@@ -201,6 +278,8 @@ export interface MenuProductCard {
    * rather than picking one of the two numbers to show.
    */
   readonly remainingPortions: number | null;
+  /** A product-level fact too: every variant asks the same questions. */
+  readonly modifierGroups: readonly ModifierGroup[];
 }
 
 /**
@@ -252,6 +331,7 @@ export function groupIntoCards(items: readonly MenuItem[]): readonly MenuProduct
       saleMode: first.saleMode,
       preorderLeadDays: first.preorderLeadDays,
       remainingPortions: onlyOption?.availableQuantity ?? null,
+      modifierGroups: first.modifierGroups,
     });
   }
 

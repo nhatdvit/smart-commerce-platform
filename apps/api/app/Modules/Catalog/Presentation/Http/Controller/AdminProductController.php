@@ -6,6 +6,7 @@ namespace App\Modules\Catalog\Presentation\Http\Controller;
 
 use App\Modules\Catalog\Application\Action\CreateProduct;
 use App\Modules\Catalog\Application\Action\UpdateProduct;
+use App\Modules\Catalog\Application\Contract\ProvidesProductModifiers;
 use App\Modules\Catalog\Domain\Contract\ProductRepository;
 use App\Modules\Catalog\Domain\Entity\Product;
 use App\Modules\Catalog\Presentation\Http\Request\ListProductsRequest;
@@ -41,7 +42,10 @@ final class AdminProductController extends Controller
      * wrong store. It arrives as a method argument instead, which the
      * dispatcher resolves per call.
      */
-    public function __construct(private readonly ProductRepository $products) {}
+    public function __construct(
+        private readonly ProductRepository $products,
+        private readonly ProvidesProductModifiers $modifiers,
+    ) {}
 
     /** Master-data products, including drafts and archived ones. */
     public function index(ListProductsRequest $request, StoreContext $storeContext): JsonResponse
@@ -57,13 +61,18 @@ final class AdminProductController extends Controller
         );
 
         $canSeeCost = Gate::allows('viewCost', Product::class);
+        $modifiers = $this->modifierGroupsFor($storeContext->require()->id, $page['items']);
 
         return new JsonResponse([
             // Mapped rather than `collection()` because the cost figure is
             // gated per viewer, and a resource collection has no way to pass
             // that decision down to each item.
             'items' => array_map(
-                static fn (Product $product): array => (new ProductResource($product, $canSeeCost))->resolve(),
+                static fn (Product $product): array => (new ProductResource(
+                    $product,
+                    $canSeeCost,
+                    $modifiers[$product->id ?? ''] ?? [],
+                ))->resolve(),
                 $page['items'],
             ),
             'next_cursor' => $page['next_cursor'],
@@ -78,12 +87,14 @@ final class AdminProductController extends Controller
     ): JsonResponse {
         Gate::authorize('create', Product::class);
 
-        $product = $createProduct->handle(
-            $storeContext->require()->id,
-            $request->toInput(),
-        );
+        $storeId = $storeContext->require()->id;
+        $product = $createProduct->handle($storeId, $request->toInput());
 
-        return (new ProductResource($product, Gate::allows('viewCost', Product::class)))
+        return (new ProductResource(
+            $product,
+            Gate::allows('viewCost', Product::class),
+            $this->modifierGroupsFor($storeId, [$product])[$product->id ?? ''] ?? [],
+        ))
             ->response()
             ->setStatusCode(201);
     }
@@ -106,9 +117,36 @@ final class AdminProductController extends Controller
 
         Gate::authorize('update', $existing);
 
+        $updated = $updateProduct->handle($storeId, $product, $request->toInput());
+
         return (new ProductResource(
-            $updateProduct->handle($storeId, $product, $request->toInput()),
+            $updated,
             Gate::allows('viewCost', Product::class),
+            $this->modifierGroupsFor($storeId, [$updated])[$updated->id ?? ''] ?? [],
         ))->response();
+    }
+
+    /**
+     * The modifier groups for a page of products, in one call.
+     *
+     * Through the exported read model rather than by joining
+     * `product_modifier_groups` here: the resource renders what a dish asks,
+     * and only Catalog's own infrastructure is allowed to know how that is
+     * stored (CLAUDE.md section 3). One query for the page, not one per row.
+     *
+     * @param  list<Product>  $products
+     * @return array<string, list<\App\Modules\Catalog\Application\DTO\ModifierGroupSnapshot>>
+     */
+    private function modifierGroupsFor(string $storeId, array $products): array
+    {
+        $ids = [];
+
+        foreach ($products as $product) {
+            if ($product->id !== null) {
+                $ids[] = $product->id;
+            }
+        }
+
+        return $this->modifiers->forStore($storeId, $ids);
     }
 }

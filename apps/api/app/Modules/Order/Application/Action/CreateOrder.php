@@ -13,6 +13,7 @@ use App\Modules\Order\Domain\ValueObject\OrderContact;
 use App\Modules\Order\Domain\ValueObject\OrderTotals;
 use App\Modules\Order\Infrastructure\Persistence\Model\Order as OrderModel;
 use App\Modules\Order\Infrastructure\Persistence\Model\OrderItem as OrderItemModel;
+use App\Modules\Order\Infrastructure\Persistence\Model\OrderItemModifier as OrderItemModifierModel;
 use App\Modules\Order\Infrastructure\Persistence\Model\OrderStatusChange as OrderStatusChangeModel;
 use App\Modules\Payment\Application\Action\GenerateBankTransferInstructions;
 use App\Modules\Payment\Application\Action\InitiatePayment;
@@ -152,7 +153,8 @@ final readonly class CreateOrder
             }
 
             foreach ($lines as $sortOrder => $line) {
-                OrderItemModel::query()->create([
+                /** @var OrderItemModel $item */
+                $item = OrderItemModel::query()->create([
                     'store_id' => $storeId,
                     'order_id' => $order->id,
                     'product_id' => $line->productId,
@@ -174,6 +176,31 @@ final readonly class CreateOrder
                     'note' => $line->note,
                     'sort_order' => $sortOrder,
                 ]);
+
+                /*
+                 * The toppings, snapshotted beside the line that sold them.
+                 *
+                 * Written here rather than left to a relation save, because
+                 * the names and amounts are the ones `PriceOrderLines` read
+                 * from the server's own data a moment ago - not whatever the
+                 * catalogue says by the time anybody reads this order back.
+                 */
+                foreach ($line->modifiers as $modifier) {
+                    OrderItemModifierModel::query()->create([
+                        'store_id' => $storeId,
+                        'order_item_id' => $item->id,
+                        'modifier_group_id' => $modifier->groupId,
+                        'modifier_option_id' => $modifier->optionId,
+                        'group_name' => $modifier->groupName,
+                        'option_name' => $modifier->optionName,
+                        'unit_price_amount' => $modifier->unitPrice->amount,
+                        // Null stays null: an unknown cost written as zero
+                        // would report this topping as pure profit.
+                        'unit_cost_amount' => $modifier->unitCost?->amount,
+                        'currency' => 'VND',
+                        'sort_order' => $modifier->sortOrder,
+                    ]);
+                }
             }
 
             if ($coupon !== null) {

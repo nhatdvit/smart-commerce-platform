@@ -43,11 +43,24 @@ final class Product
          * screen does not have to resolve every id against a second request.
          */
         public readonly ?Category $category = null,
+        /**
+         * Which modifier groups this dish asks, in the order it asks them.
+         *
+         * Ids rather than the groups themselves, because that is all a write
+         * carries and all persistence needs: a group is master data of its
+         * own, configured once and reused across dishes. What a customer sees
+         * is assembled from Catalog's exported read model instead - see
+         * {@see \App\Modules\Catalog\Application\Contract\ProvidesProductModifiers}.
+         *
+         * @var list<string>
+         */
+        public readonly array $modifierGroupIds = [],
     ) {}
 
     /**
      * @param  string|null  $id  null for a product that does not exist yet
      * @param  list<ProductVariant>  $variants
+     * @param  list<string>  $modifierGroupIds
      */
     public static function create(
         ?string $id,
@@ -63,6 +76,7 @@ final class Product
         ProductAttributes $attributes,
         array $variants,
         ?Category $category = null,
+        array $modifierGroupIds = [],
     ): self {
         $name = self::normaliseName($name);
 
@@ -100,6 +114,12 @@ final class Product
             $attributes,
             array_values($variants),
             $category,
+            // Deduplicated rather than refused: attaching the same group
+            // twice is a client sending a list carelessly, not a shop
+            // meaning anything by it, and the unique index would turn it
+            // into a 500. Asking the question twice is the only outcome
+            // worth preventing, and this prevents it.
+            array_values(array_unique($modifierGroupIds)),
         );
     }
 

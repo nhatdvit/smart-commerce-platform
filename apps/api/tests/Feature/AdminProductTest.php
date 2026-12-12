@@ -459,7 +459,7 @@ it('refuses an unauthenticated caller before touching the catalog', function ():
         ->assertJsonPath('code', 'UNAUTHENTICATED');
 });
 
-it('refuses modifier groups, which are designed but not built', function (): void {
+it('refuses a modifier group id this store does not have', function (): void {
     [, $manager] = storeWithStaff();
 
     $this->actingAs($manager, 'sanctum')

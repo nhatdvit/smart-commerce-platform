@@ -12,9 +12,11 @@ use App\Modules\Order\Domain\Entity\OrderItem;
 use App\Modules\Order\Domain\Entity\OrderStatusChange;
 use App\Modules\Order\Domain\Enum\OrderStatus;
 use App\Modules\Order\Domain\ValueObject\OrderContact;
+use App\Modules\Order\Domain\ValueObject\OrderItemModifier;
 use App\Modules\Order\Domain\ValueObject\OrderTotals;
 use App\Modules\Order\Infrastructure\Persistence\Model\Order as OrderModel;
 use App\Modules\Order\Infrastructure\Persistence\Model\OrderItem as OrderItemModel;
+use App\Modules\Order\Infrastructure\Persistence\Model\OrderItemModifier as OrderItemModifierModel;
 use App\Modules\Order\Infrastructure\Persistence\Model\OrderStatusChange as OrderStatusChangeModel;
 use App\Shared\Domain\ValueObject\Money;
 use Illuminate\Database\Eloquent\Builder;
@@ -230,7 +232,13 @@ final class EloquentOrderRepository implements OrderRepository
     {
         return OrderModel::query()
             ->where('store_id', $storeId)
-            ->with(['items' => static fn ($query) => $query->orderBy('sort_order')->orderBy('id')]);
+            ->with(['items' => static fn ($query) => $query
+                // The toppings come with the line, always: strict mode turns
+                // a lazy load into an exception, and a receipt that renders
+                // its lines without what was added to them is not a receipt.
+                ->with(['modifiers' => static fn ($modifiers) => $modifiers->orderBy('sort_order')->orderBy('id')])
+                ->orderBy('sort_order')
+                ->orderBy('id')]);
     }
 
     /**
@@ -289,6 +297,18 @@ final class EloquentOrderRepository implements OrderRepository
                 $item->note,
                 $item->sort_order,
                 $item->unit_cost_amount === null ? null : Money::vnd($item->unit_cost_amount),
+                array_values($item->modifiers
+                    ->map(static fn (OrderItemModifierModel $modifier): OrderItemModifier => OrderItemModifier::create(
+                        $modifier->id,
+                        $modifier->modifier_group_id,
+                        $modifier->modifier_option_id,
+                        $modifier->group_name,
+                        $modifier->option_name,
+                        Money::vnd($modifier->unit_price_amount),
+                        $modifier->unit_cost_amount === null ? null : Money::vnd($modifier->unit_cost_amount),
+                        $modifier->sort_order,
+                    ))
+                    ->all()),
             ))->all()),
             // The stored totals, trusted: a receipt records what was agreed
             // and is not a formula to re-evaluate under today rules.
