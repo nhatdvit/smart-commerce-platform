@@ -7,6 +7,7 @@ import {
   IconDownload,
   IconMenuBook,
   IconPlus,
+  IconQr,
   IconReceipt,
   IconStar,
   IconStorefront,
@@ -86,7 +87,10 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   },
   {
     title: 'HỆ THỐNG',
-    items: [{ href: '/settings', Icon: IconStorefront, label: 'Thông tin cửa hàng' }],
+    items: [
+      { href: '/settings', Icon: IconStorefront, label: 'Thông tin cửa hàng' },
+      { href: '/qr', Icon: IconQr, label: 'Mã QR cửa hàng' },
+    ],
   },
 ];
 

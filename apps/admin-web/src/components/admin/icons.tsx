@@ -412,3 +412,14 @@ export function FoodIcon({ name, size = 25 }: { readonly name: FoodIconName } & 
       return <IconGift size={size} />;
   }
 }
+
+export function IconQr({ size }: IconProps) {
+  return (
+    <Icon size={size}>
+      <rect x="4" y="4" width="6" height="6" rx="1" />
+      <rect x="14" y="4" width="6" height="6" rx="1" />
+      <rect x="4" y="14" width="6" height="6" rx="1" />
+      <path d="M14 14h2.5v2.5H14zM19 14v.01M14 19.5v.01M17.5 19.5H20V17" />
+    </Icon>
+  );
+}

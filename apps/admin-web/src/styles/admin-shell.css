@@ -2997,3 +2997,47 @@ main {
     grid-template-columns: 1fr;
   }
 }
+
+/* Mã QR cửa hàng: the preview, and nothing else when printed. */
+.qr-panel {
+  display: grid;
+  gap: 16px;
+  max-width: 520px;
+}
+.qr-preview {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  background: #fff;
+  border-radius: 12px;
+}
+.qr-actions {
+  display: flex;
+  gap: 10px;
+}
+.qr-notes {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--muted, #5b6b80);
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .qr-preview,
+  .qr-preview * {
+    visibility: visible;
+  }
+  .qr-preview {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: fit-content;
+    height: fit-content;
+  }
+  .qr-preview img {
+    width: 12cm;
+    height: 12cm;
+  }
+}
