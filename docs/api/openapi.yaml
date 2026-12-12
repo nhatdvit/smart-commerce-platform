@@ -4741,11 +4741,13 @@ components:
         description:
           type: [string, 'null']
           maxLength: 2000
+          description: On update, omit to keep the stored one; null clears it.
         status:
           $ref: '#/components/schemas/CatalogStatus'
         inventory_tracking:
           type: boolean
           default: true
+          description: On update, omit to keep the stored value; the default applies on create.
         image_url:
           type: [string, 'null']
           maxLength: 500
@@ -4761,7 +4763,11 @@ components:
           pattern: '^[a-z0-9-]+$'
           description: A display key, used when there is no photo.
         attributes:
-          $ref: '#/components/schemas/ProductAttributes'
+          description: |
+            On update, omit to keep the stored attributes. A sent object replaces
+            them all, so `{}` clears them.
+          allOf:
+            - $ref: '#/components/schemas/ProductAttributes'
         variants:
           type: array
           minItems: 1
@@ -4778,6 +4784,7 @@ components:
               sku:
                 type: [string, 'null']
                 maxLength: 64
+                description: Omit to keep the stored SKU; null clears it.
               name:
                 type: string
                 maxLength: 160

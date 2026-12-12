@@ -30,9 +30,17 @@ final readonly class ProductInput
         /** Resolved against this store's categories, created when it is new. */
         public ?string $categoryName = null,
         public ?string $description = null,
-        public bool $inventoryTracking = true,
+        /** Null keeps what is stored; a new product is tracked. */
+        public ?bool $inventoryTracking = null,
         public ?string $imageUrl = null,
         public ?string $icon = null,
+        /** Null keeps what is stored. */
         public ?ProductAttributes $attributes = null,
+        /**
+         * True when the write did not mention the description, so the stored
+         * one survives. Distinct from sending null, which clears it - the
+         * same distinction as {@see VariantInput}'s `keepCostPrice`.
+         */
+        public bool $keepDescription = false,
     ) {}
 }
