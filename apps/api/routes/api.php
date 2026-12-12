@@ -636,6 +636,11 @@ Route::middleware(['auth:sanctum', 'store.resolve'])
             ->where('phone', '[0-9+]{6,20}')
             ->name('loyalty.members.redeem');
 
+        Route::post('/loyalty/members/{phone}/adjust', [AdminLoyaltyController::class, 'adjust'])
+            ->middleware(['store.can:loyalty.manage', 'throttle:commerce-write'])
+            ->where('phone', '[0-9+]{6,20}')
+            ->name('loyalty.members.adjust');
+
         Route::get('/loyalty/rewards', [AdminRewardController::class, 'index'])
             ->middleware('store.can:loyalty.read')
             ->name('loyalty.rewards.index');

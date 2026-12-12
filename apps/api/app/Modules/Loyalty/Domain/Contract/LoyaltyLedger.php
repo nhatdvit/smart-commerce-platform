@@ -45,6 +45,21 @@ interface LoyaltyLedger
      */
     public function recordEarn(string $storeId, string $phone, string $paymentId, int $points): void;
 
+    /**
+     * A staff member crediting points by hand (a goodwill gift, a correction).
+     * Always positive; the caller has already authorized it and checked the phone.
+     */
+    public function recordAdjustment(
+        string $storeId,
+        string $phone,
+        int $points,
+        string $actorId,
+        string $note,
+    ): LedgerEntry;
+
+    /** Whether this phone has ever ordered from, or earned points at, this store. */
+    public function knowsPhone(string $storeId, string $phone): bool;
+
     /** Spends points on a reward. The caller has already checked the balance covers it. */
     public function recordRedeem(
         string $storeId,

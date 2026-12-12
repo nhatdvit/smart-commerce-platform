@@ -1701,7 +1701,18 @@ function LoyaltyMemberModal({ phone, name }: { readonly phone: string; readonly 
     loyaltyMemberDetailBusy,
     loadLoyaltyMemberDetail,
     redeemLoyaltyReward,
+    adjustLoyaltyPoints,
   } = useAdminData();
+  const [bonusPoints, setBonusPoints] = useState('');
+  const [bonusReason, setBonusReason] = useState('');
+  const [bonusBusy, setBonusBusy] = useState(false);
+  const bonusAmount = Number(bonusPoints);
+  const canAddBonus =
+    !bonusBusy &&
+    Number.isInteger(bonusAmount) &&
+    bonusAmount >= 1 &&
+    bonusAmount <= 100000 &&
+    bonusReason.trim().length >= 3;
   const activeRewards = loyaltyRewards.filter((reward) => reward.isActive);
   const [rewardId, setRewardId] = useState(activeRewards[0]?.id ?? '');
   const [note, setNote] = useState('');
@@ -1797,6 +1808,52 @@ function LoyaltyMemberModal({ phone, name }: { readonly phone: string; readonly 
           )}
 
           <div className="panel-title">
+            <h3>Cộng điểm thủ công</h3>
+          </div>
+          <div className="form-row">
+            <Field label="Số điểm">
+              <input
+                type="number"
+                min={1}
+                max={100000}
+                step={1}
+                inputMode="numeric"
+                placeholder="VD: 20"
+                value={bonusPoints}
+                onChange={(event) => setBonusPoints(event.target.value)}
+              />
+            </Field>
+            <Field label="Lý do">
+              <input
+                maxLength={500}
+                placeholder="VD: Tặng sinh nhật"
+                value={bonusReason}
+                onChange={(event) => setBonusReason(event.target.value)}
+              />
+            </Field>
+          </div>
+          <div className="modal-actions" style={{ justifyContent: 'flex-start', paddingTop: 0 }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!canAddBonus}
+              onClick={() => {
+                setBonusBusy(true);
+                void adjustLoyaltyPoints(phone, bonusAmount, bonusReason.trim())
+                  .then((done) => {
+                    if (done) {
+                      setBonusPoints('');
+                      setBonusReason('');
+                    }
+                  })
+                  .finally(() => setBonusBusy(false));
+              }}
+            >
+              Cộng điểm
+            </button>
+          </div>
+
+          <div className="panel-title">
             <h3>Lịch sử điểm</h3>
           </div>
           {loyaltyMemberDetail.history.length === 0 ? (
@@ -1817,17 +1874,25 @@ function LoyaltyMemberModal({ phone, name }: { readonly phone: string; readonly 
                     <tr key={entry.id}>
                       <td>{new Date(entry.createdAt).toLocaleString('vi-VN')}</td>
                       <td>
-                        <span className={`status ${entry.type === 'EARN' ? 'ready' : 'preparing'}`}>
-                          {entry.type === 'EARN' ? 'Tích điểm' : 'Đổi quà'}
+                        <span
+                          className={`status ${entry.type === 'REDEEM' ? 'preparing' : 'ready'}`}
+                        >
+                          {entry.type === 'EARN'
+                            ? 'Tích điểm'
+                            : entry.type === 'ADJUST'
+                              ? 'Cộng thủ công'
+                              : 'Đổi quà'}
                         </span>
                       </td>
                       <td>{entry.points > 0 ? `+${entry.points}` : entry.points}</td>
                       <td>
                         {entry.type === 'EARN'
                           ? 'Đơn đã thanh toán'
-                          : `${entry.rewardName ?? 'Quà đã xóa'}${
-                              entry.actorName === null ? '' : ` · ${entry.actorName}`
-                            }${entry.note === null ? '' : ` · ${entry.note}`}`}
+                          : entry.type === 'ADJUST'
+                            ? `${entry.note ?? ''}${entry.actorName === null ? '' : ` · ${entry.actorName}`}`
+                            : `${entry.rewardName ?? 'Quà đã xóa'}${
+                                entry.actorName === null ? '' : ` · ${entry.actorName}`
+                              }${entry.note === null ? '' : ` · ${entry.note}`}`}
                       </td>
                     </tr>
                   ))}

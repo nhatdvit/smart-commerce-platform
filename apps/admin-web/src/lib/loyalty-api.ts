@@ -8,8 +8,9 @@
  * not make a member less loyal, and deriving it here would risk disagreeing
  * with the server the moment a threshold changes.
  *
- * Earning has no endpoint here on purpose: a scheduled job credits every PAID
- * payment, so nothing a screen does can invent points.
+ * Earning from orders has no endpoint here on purpose: a scheduled job credits every PAID
+ * payment. The one way a screen adds points is `adjustLoyaltyPoints`: a manager
+ * crediting a member by hand, with a reason, recorded under their name.
  */
 
 import { api } from './api-client';
@@ -18,7 +19,7 @@ export const LOYALTY_TIERS = ['MEMBER', 'LOYAL'] as const;
 
 export type LoyaltyTier = (typeof LOYALTY_TIERS)[number];
 
-export const LOYALTY_ENTRY_TYPES = ['EARN', 'REDEEM'] as const;
+export const LOYALTY_ENTRY_TYPES = ['EARN', 'REDEEM', 'ADJUST'] as const;
 
 export type LoyaltyEntryType = (typeof LOYALTY_ENTRY_TYPES)[number];
 
@@ -40,7 +41,7 @@ export interface LoyaltyMember {
 export interface LoyaltyLedgerEntry {
   readonly id: string;
   readonly type: LoyaltyEntryType;
-  /** Signed: positive for EARN, negative for REDEEM. */
+  /** Signed: positive for EARN and ADJUST, negative for REDEEM. */
   readonly points: number;
   readonly rewardName: string | null;
   readonly note: string | null;
@@ -283,4 +284,18 @@ export async function updateLoyaltySettings(settings: LoyaltySettings): Promise<
       loyal_tier_threshold_points: settings.loyalTierThresholdPoints,
     }),
   );
+}
+
+/** Credits points by hand (owner/manager only). A reason is required; the server records who did it. */
+export async function adjustLoyaltyPoints(
+  phone: string,
+  points: number,
+  note: string,
+): Promise<LoyaltyLedgerEntry> {
+  const entry = await api.post<ApiLoyaltyLedgerEntry>(
+    `/admin/loyalty/members/${encodeURIComponent(phone)}/adjust`,
+    { points, note },
+  );
+
+  return toLedgerEntry(entry);
 }

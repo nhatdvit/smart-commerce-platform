@@ -60,7 +60,7 @@ final class EloquentLoyaltyLedger implements LoyaltyLedger
 
         if ($after !== null) {
             $query->havingRaw(
-                'sum(case when l.type = \'EARN\' then l.points else 0 end) < ? or (sum(case when l.type = \'EARN\' then l.points else 0 end) = ? and l.phone < ?)',
+                'sum(case when l.type in (\'EARN\', \'ADJUST\') then l.points else 0 end) < ? or (sum(case when l.type in (\'EARN\', \'ADJUST\') then l.points else 0 end) = ? and l.phone < ?)',
                 [$after['lifetimeEarned'], $after['lifetimeEarned'], $after['phone']],
             );
         }
@@ -94,7 +94,7 @@ final class EloquentLoyaltyLedger implements LoyaltyLedger
         $row = DB::table('loyalty_ledger_entries')
             ->where('store_id', $storeId)
             ->where('phone', $phone)
-            ->selectRaw("coalesce(sum(case when type = 'EARN' then points else 0 end), 0) as lifetime_earned")
+            ->selectRaw("coalesce(sum(case when type in ('EARN', 'ADJUST') then points else 0 end), 0) as lifetime_earned")
             ->selectRaw('coalesce(sum(points), 0) as balance')
             ->first();
 
@@ -177,6 +177,43 @@ final class EloquentLoyaltyLedger implements LoyaltyLedger
         }
     }
 
+    public function recordAdjustment(
+        string $storeId,
+        string $phone,
+        int $points,
+        string $actorId,
+        string $note,
+    ): LedgerEntry {
+        $row = LedgerEntryModel::query()->create([
+            'store_id' => $storeId,
+            'phone' => $phone,
+            'type' => EntryType::Adjust->value,
+            'points' => $points,
+            'actor_id' => $actorId,
+            'note' => $note,
+        ]);
+
+        $names = $this->staff->namesByIds([$actorId]);
+
+        return new LedgerEntry(
+            $row->id,
+            $row->type,
+            $row->points,
+            null,
+            null,
+            null,
+            $row->note,
+            $names[$actorId] ?? null,
+            $row->created_at,
+        );
+    }
+
+    public function knowsPhone(string $storeId, string $phone): bool
+    {
+        return DB::table('loyalty_ledger_entries')->where('store_id', $storeId)->where('phone', $phone)->exists()
+            || DB::table('orders')->where('store_id', $storeId)->where('contact_phone', $phone)->exists();
+    }
+
     public function recordRedeem(
         string $storeId,
         string $phone,
@@ -220,7 +257,7 @@ final class EloquentLoyaltyLedger implements LoyaltyLedger
 
         $pointsIssued = (int) (DB::table('loyalty_ledger_entries')
             ->where('store_id', $storeId)
-            ->where('type', EntryType::Earn->value)
+            ->whereIn('type', [EntryType::Earn->value, EntryType::Adjust->value])
             ->sum('points'));
 
         $redemptionsThisMonth = (int) (DB::table('loyalty_ledger_entries')
@@ -251,7 +288,7 @@ final class EloquentLoyaltyLedger implements LoyaltyLedger
                 .'and o.store_id = ? order by o.created_at desc limit 1) as name',
                 [$storeId],
             )
-            ->selectRaw("sum(case when l.type = 'EARN' then l.points else 0 end) as lifetime_earned")
+            ->selectRaw("sum(case when l.type in ('EARN', 'ADJUST') then l.points else 0 end) as lifetime_earned")
             ->selectRaw('sum(l.points) as balance');
     }
 
