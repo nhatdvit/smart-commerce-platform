@@ -12,4 +12,7 @@ enum EntryType: string
 {
     case Earn = 'EARN';
     case Redeem = 'REDEEM';
+
+    /** Points credited by hand by a staff member; positive, counts toward lifetime points like EARN. */
+    case Adjust = 'ADJUST';
 }

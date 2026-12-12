@@ -1124,6 +1124,56 @@
                 }
             }
         },
+        "/admin/loyalty/members/{phone}/adjust": {
+            "post": {
+                "operationId": "admin.loyalty.members.adjust",
+                "summary": "Credits points by hand. Owner/manager only (`loyalty.manage`): it creates points no order earned",
+                "tags": [
+                    "AdminLoyalty"
+                ],
+                "parameters": [
+                    {
+                        "name": "phone",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AdjustPointsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "`LedgerEntryResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LedgerEntryResource"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
         "/admin/loyalty/settings": {
             "get": {
                 "operationId": "admin.loyalty.settings.show",
@@ -4441,6 +4491,27 @@
     },
     "components": {
         "schemas": {
+            "AdjustPointsRequest": {
+                "type": "object",
+                "description": "Credits points to a member by hand; the reason is required.",
+                "properties": {
+                    "points": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100000
+                    },
+                    "note": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 500
+                    }
+                },
+                "required": [
+                    "points",
+                    "note"
+                ],
+                "title": "AdjustPointsRequest"
+            },
             "AdminPaymentResource": {
                 "type": "object",
                 "properties": {
@@ -5389,7 +5460,8 @@
                         "type": "string",
                         "enum": [
                             "EARN",
-                            "REDEEM"
+                            "REDEEM",
+                            "ADJUST"
                         ]
                     },
                     "points": {

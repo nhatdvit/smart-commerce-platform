@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\Loyalty\Presentation\Http\Controller;
 
+use App\Modules\Loyalty\Application\Action\AdjustPoints;
 use App\Modules\Loyalty\Application\Action\RedeemReward;
 use App\Modules\Loyalty\Application\Action\UpdateLoyaltySettings;
 use App\Modules\Loyalty\Domain\Contract\LoyaltyLedger;
 use App\Modules\Loyalty\Domain\Contract\LoyaltySettingsRepository;
 use App\Modules\Loyalty\Domain\Entity\Reward;
+use App\Modules\Loyalty\Presentation\Http\Request\AdjustPointsRequest;
 use App\Modules\Loyalty\Presentation\Http\Request\ListMembersRequest;
 use App\Modules\Loyalty\Presentation\Http\Request\RedeemRewardRequest;
 use App\Modules\Loyalty\Presentation\Http\Request\UpdateLoyaltySettingsRequest;
@@ -90,6 +92,26 @@ final class AdminLoyaltyController extends Controller
             $request->rewardId(),
             $this->actorId($request),
             $request->note(),
+        );
+
+        return (new LedgerEntryResource($entry))->response()->setStatusCode(201);
+    }
+
+    /** Credits points by hand. Owner/manager only (`loyalty.manage`): it creates points no order earned. */
+    public function adjust(
+        AdjustPointsRequest $request,
+        string $phone,
+        StoreContext $storeContext,
+        AdjustPoints $adjustPoints,
+    ): JsonResponse {
+        Gate::authorize('manageSettings', Reward::class);
+
+        $entry = $adjustPoints->handle(
+            $storeContext->require()->id,
+            $phone,
+            $request->points(),
+            $request->note(),
+            $this->actorId($request),
         );
 
         return (new LedgerEntryResource($entry))->response()->setStatusCode(201);

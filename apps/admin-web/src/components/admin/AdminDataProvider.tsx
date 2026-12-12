@@ -29,6 +29,7 @@ import {
   loadLoyaltySettings as loadLoyaltySettingsRequest,
   loadLoyaltySummary as loadLoyaltySummaryRequest,
   loyaltyMemberQueryKey,
+  adjustLoyaltyPoints as adjustLoyaltyPointsRequest,
   redeemLoyaltyReward as redeemLoyaltyRewardRequest,
   updateLoyaltyReward as updateLoyaltyRewardRequest,
   updateLoyaltySettings as updateLoyaltySettingsRequest,
@@ -221,6 +222,8 @@ interface AdminContextValue {
   readonly loadMoreLoyaltyMembers: () => void;
   readonly loadLoyaltyMemberDetail: (phone: string) => void;
   readonly redeemLoyaltyReward: (phone: string, rewardId: string, note: string | null) => void;
+  /** Resolves true once the server has recorded the credit, so the form can clear itself. */
+  readonly adjustLoyaltyPoints: (phone: string, points: number, note: string) => Promise<boolean>;
   readonly loadLoyaltyRewards: () => void;
   readonly createLoyaltyReward: (draft: LoyaltyRewardDraft) => void;
   readonly updateLoyaltyReward: (rewardId: string, draft: LoyaltyRewardDraft) => void;
@@ -1164,6 +1167,33 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
     [notify, runLoyaltyMemberLoad, loadLoyaltySummary],
   );
 
+  const adjustLoyaltyPoints = useCallback(
+    async (phone: string, points: number, note: string): Promise<boolean> => {
+      try {
+        await adjustLoyaltyPointsRequest(phone, points, note);
+        notify(`Đã cộng ${points} điểm cho khách`);
+        setLoyaltyMemberDetail(await loadLoyaltyMemberRequest(phone));
+        shownLoyaltyMemberQuery.current = null;
+        void runLoyaltyMemberLoad(loyaltyMemberQuery.current);
+        loyaltySummaryLoaded.current = false;
+        loadLoyaltySummary();
+
+        return true;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          setSession('signed-out');
+          notify('Phiên đăng nhập đã hết, vui lòng đăng nhập lại.');
+
+          return false;
+        }
+        notify(error instanceof Error ? error.message : 'Không cộng được điểm.');
+
+        return false;
+      }
+    },
+    [notify, runLoyaltyMemberLoad, loadLoyaltySummary],
+  );
+
   const refreshLoyaltyRewards = useCallback(async (): Promise<void> => {
     setLoyaltyRewardsBusy(true);
 
@@ -1665,6 +1695,7 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       loadMoreLoyaltyMembers,
       loadLoyaltyMemberDetail,
       redeemLoyaltyReward,
+      adjustLoyaltyPoints,
       loadLoyaltyRewards,
       createLoyaltyReward,
       updateLoyaltyReward,
@@ -1755,6 +1786,7 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       loadMoreLoyaltyMembers,
       loadLoyaltyMemberDetail,
       redeemLoyaltyReward,
+      adjustLoyaltyPoints,
       loadLoyaltyRewards,
       createLoyaltyReward,
       updateLoyaltyReward,

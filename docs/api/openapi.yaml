@@ -3439,6 +3439,46 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
 
+  /admin/loyalty/members/{phone}/adjust:
+    post:
+      operationId: adjustAdminLoyaltyPoints
+      tags: [Admin - Loyalty]
+      summary: Credit a member with points by hand
+      x-provisional: true
+      description: |
+        Permission `loyalty.manage` — owner and manager only, because it
+        creates points no order earned. Add-only: there is no way to deduct.
+        A reason is required and the signed-in staff member is recorded, and
+        an audit entry is written. The credit counts toward the member's
+        lifetime points (and so their tier), like points earned from orders.
+
+        `404` when the store has never seen this phone (no order, no ledger
+        row), so a typo cannot create a member. `422` when `points` is not a
+        whole number from 1 to 100000 or `note` is missing.
+      parameters:
+        - $ref: '#/components/parameters/LoyaltyPhone'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdjustPointsRequest'
+      responses:
+        '201':
+          description: The recorded credit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoyaltyLedgerEntry'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/StoreScopeDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
   /admin/loyalty/rewards:
     get:
       operationId: listAdminLoyaltyRewards
@@ -5521,8 +5561,8 @@ components:
 
     LoyaltyEntryType:
       type: string
-      description: What a ledger row records. EARN is always a positive delta, REDEEM always negative.
-      enum: [EARN, REDEEM]
+      description: What a ledger row records. EARN and ADJUST (points a staff member credited by hand) are always positive deltas, REDEEM always negative.
+      enum: [EARN, REDEEM, ADJUST]
 
     LoyaltySummary:
       type: object
@@ -5585,7 +5625,7 @@ components:
           $ref: '#/components/schemas/LoyaltyEntryType'
         points:
           type: integer
-          description: Signed — positive for EARN, negative for REDEEM.
+          description: Signed — positive for EARN and ADJUST, negative for REDEEM.
         payment_id:
           oneOf:
             - $ref: '#/components/schemas/Uuid'
@@ -5636,6 +5676,22 @@ components:
         note:
           type: [string, 'null']
           maxLength: 500
+
+    AdjustPointsRequest:
+      type: object
+      required: [points, note]
+      additionalProperties: false
+      x-provisional: true
+      properties:
+        points:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        note:
+          type: string
+          minLength: 3
+          maxLength: 500
+          description: Why the points are being credited.
 
     LoyaltyReward:
       type: object
