@@ -97,10 +97,11 @@ export function StorefrontApp() {
       />
 
       <main className="page" id="top">
+        {/* Above the hero, which is tall enough on a phone to push this off the first screen. */}
+        <InstallBanner />
         <HeroSection />
 
         <div className="main-column">
-          <InstallBanner />
           <CategoryBar
             categories={store.categories}
             active={store.categoryFilter}
