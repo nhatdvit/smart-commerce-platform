@@ -353,13 +353,6 @@ select:focus-visible {
   letter-spacing: -0.7px;
   margin: 0;
 }
-.see-all {
-  background: none;
-  border: 0;
-  color: #0451d5;
-  font-weight: 800;
-  white-space: nowrap;
-}
 /* How many dishes this block holds - the count the "see all" link used to sit
    in, now that each block already shows all of its own kind. */
 .section-count {
@@ -367,40 +360,6 @@ select:focus-visible {
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
-}
-/* "Đặt trước 2 ngày · nhận từ 09/12" on a card. Blue, because it is a fact
-   about when the food comes rather than a warning about it. */
-.product-lead {
-  display: block;
-  margin-bottom: 2px;
-  color: #27418f;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.35;
-}
-.product-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
-}
-.product {
-  background: white;
-  border: 1px solid #e6eaf0;
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 2px 4px #182c4511;
-  min-width: 0;
-}
-.product-photo {
-  position: relative;
-  height: 124px;
-  background: #f7f4e9;
-  overflow: hidden;
-}
-.product-photo img {
-  height: 100%;
-  width: 100%;
-  object-fit: cover;
 }
 .heart {
   position: absolute;
@@ -417,36 +376,6 @@ select:focus-visible {
 }
 .heart.liked {
   background: #ffe1de;
-}
-.product-content {
-  padding: 9px 10px 10px;
-}
-.product-name {
-  font-size: 13px;
-  font-weight: 800;
-  min-height: 37px;
-  line-height: 1.3;
-  overflow-wrap: break-word;
-}
-.product-sub {
-  color: var(--muted);
-  font-size: 10px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.product-bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 3px;
-  margin-top: 6px;
-}
-.product-price {
-  color: var(--red);
-  font-weight: 850;
-  font-size: 14px;
-  white-space: nowrap;
 }
 .add {
   width: 29px;
@@ -1253,12 +1182,6 @@ footer {
     gap: 15px;
     padding: 16px;
   }
-  .product-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .product-photo {
-    height: 150px;
-  }
   .categories {
     grid-template-columns: repeat(4, 1fr);
   }
@@ -1291,12 +1214,6 @@ footer {
   }
   .hero-features {
     gap: 9px;
-  }
-  .product-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .product-photo {
-    height: 160px;
   }
   .section-heading h2 {
     font-size: 20px;
@@ -1386,27 +1303,8 @@ footer {
   .category b {
     font-size: 11px;
   }
-  .product-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .product-photo {
-    height: clamp(100px, 28vw, 170px);
-  }
-  .product-content {
-    padding: 8px;
-  }
-  .product-name {
-    font-size: 12px;
-  }
-  .product-price {
-    font-size: 12px;
-  }
   .section-heading h2 {
     font-size: 18px;
-  }
-  .see-all {
-    font-size: 11px;
   }
   .why {
     padding: 10px;
@@ -1464,9 +1362,6 @@ footer {
   }
   .section-heading h2 {
     font-size: 16px;
-  }
-  .product-price {
-    font-size: 11px;
   }
   .add {
     width: 26px;
@@ -1712,35 +1607,6 @@ body {
 .category.active {
   background: #ffda53;
 }
-.product-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
-.product-photo {
-  height: auto;
-  aspect-ratio: 1.55;
-}
-.product {
-  border-radius: 14px;
-  box-shadow: 0 3px 9px rgba(20, 36, 58, 0.05);
-  transition: transform 0.15s;
-}
-.product:hover {
-  transform: translateY(-3px);
-}
-.product-content {
-  padding: 12px;
-}
-.product-name {
-  min-height: 34px;
-  font-size: 14px;
-}
-.product-sub {
-  font-size: 11px;
-}
-.product-price {
-  font-size: 15px;
-}
 .add {
   width: 34px;
   height: 34px;
@@ -1748,10 +1614,6 @@ body {
 }
 .section-heading h2 {
   font-size: 23px;
-}
-.see-all {
-  color: var(--navy);
-  font-size: 12px;
 }
 .product-section {
   margin-bottom: 30px;
@@ -1849,9 +1711,6 @@ body {
   .page {
     grid-template-columns: minmax(0, 1fr) 280px;
   }
-  .product-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   .hero-copy {
     width: 53%;
   }
@@ -1860,9 +1719,6 @@ body {
   }
 }
 @media (max-width: 900px) {
-  .product-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .hero-copy {
     padding: 24px;
   }
@@ -1930,15 +1786,6 @@ body {
     min-width: 80px;
     min-height: 70px;
   }
-  .product-grid {
-    gap: 12px;
-  }
-  .product-name {
-    font-size: 13px;
-  }
-  .product-price {
-    font-size: 13px;
-  }
   .section-heading h2 {
     font-size: 19px;
   }
@@ -1956,9 +1803,6 @@ body {
   }
   .mobile-bar {
     height: 65px;
-  }
-  .product-content {
-    padding: 10px;
   }
 }
 
@@ -2000,16 +1844,6 @@ body {
     height: 54px;
   }
 }
-
-/* The full-bleed band must bleed by the page padding exactly: any more and the
-   whole page scrolls sideways. Two classes, to outrank the later breakpoints. */
-@media (max-width: 760px) {
-  .page .product-section--editorial {
-    margin-inline: -12px;
-    padding-inline: 12px;
-  }
-}
-
 /* Equal slots on a phone, equal however long a customer's name is. */
 @media (max-width: 760px) {
   .mobile-bar button {
@@ -2104,36 +1938,10 @@ body {
   --sp-10: 64px;
 }
 
-/* A price is information, not a warning - red stays for an actual discount
-   or an error state, never the default (signs.md: "ưu tiên giá bán bằng
-   màu navy... chỉ dùng đỏ khi cần thể hiện giảm giá hoặc cảnh báo"). */
-.product-price {
-  color: var(--navy);
-  font-weight: 700;
-}
-
 /* One photo, not a carousel: these pointed at slides that never existed. */
 .hero-nav,
 .hero-dots {
   display: none;
-}
-
-/*
- * The specialty collection reads as its own moment, not four more tiles in
- * the everyday grid: a warm surface and an intro line set it apart, same
- * product-card markup underneath so nothing about ordering changes.
- */
-.product-section--editorial {
-  background: var(--cream);
-  border-radius: var(--sp-5);
-  padding: var(--sp-6);
-  margin-inline: calc(var(--sp-6) * -1);
-}
-.product-section-intro {
-  margin: calc(var(--sp-2) * -1) 0 var(--sp-5);
-  color: var(--muted-strong);
-  font-size: 14px;
-  max-width: 52ch;
 }
 
 /*
@@ -2273,10 +2081,6 @@ body {
     grid-template-columns: 1fr;
     grid-auto-flow: row;
     gap: var(--sp-6);
-  }
-  .product-section--editorial {
-    margin-inline: calc(var(--sp-4) * -1);
-    padding: var(--sp-5) var(--sp-4);
   }
   /* Clears the fixed .mobile-bar (65-72px), same reasoning the old single-line
      footer already had at `padding-bottom: 75px` before this pass. */
@@ -3258,16 +3062,6 @@ body {
   min-height: 240px;
 }
 
-/* Tapping a dish's photo opens it whole. */
-.photo-open {
-  display: block;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: zoom-in;
-}
 .photo-open:focus-visible {
   outline: 3px solid var(--navy);
   outline-offset: -3px;
@@ -3839,4 +3633,244 @@ body {
   resize: vertical;
   min-height: 72px;
   line-height: 1.5;
+}
+
+/*
+ * ================================================================
+ * Home list v4 - one block per category, each dish a row.
+ *
+ * A fourth cascading layer, same convention as the three above: appended
+ * rather than rewriting what it supersedes, so this stays a reviewable
+ * diff of its own.
+ *
+ * What changed and why:
+ *   - The tile grid became a list of rows (photo left, everything else
+ *     right). A tile puts the name under a wide photo and gives the
+ *     description nowhere to go; a row reads name, availability, what the
+ *     dish is and its price in one downward sweep beside the photo, which
+ *     is how a food-ordering app is read on a phone.
+ *   - Rows, not one long column, at desktop widths: the main column is
+ *     ~1300px on a wide screen and a single 1300px row is mostly air.
+ *     `auto-fill` decides from the column's real width, so no breakpoint
+ *     has to guess at it.
+ *   - Sold out is now visible. `.sold-out` had been set on the markup
+ *     since the port with no rule anywhere in this file to answer it, so
+ *     a dish that had run out looked exactly like one that had not.
+ *     Dimmed per part rather than by one opacity on the card, so the
+ *     "Hết hàng" stamp over the photo stays legible - the state is said
+ *     in words, never by the dimming alone.
+ * ================================================================
+ */
+
+.dish-list {
+  display: grid;
+  /* `min(100%, …)` so a narrow column shrinks the track instead of
+     overflowing it, which a bare minmax(420px, 1fr) would do. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: var(--sp-3) var(--sp-4);
+}
+
+.dish {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 3px 9px rgba(20, 36, 58, 0.05);
+  min-width: 0;
+  transition: box-shadow 0.15s;
+}
+.dish:hover {
+  box-shadow: 0 6px 16px rgba(20, 36, 58, 0.09);
+}
+
+/* The photo, and the button that opens the dish whole. */
+.dish-media {
+  position: relative;
+  flex: none;
+  width: 104px;
+  height: 104px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #f7f4e9;
+  cursor: zoom-in;
+}
+.dish-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Says the state in words across the foot of the photo. */
+.dish-stamp {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 3px 0;
+  background: rgba(20, 36, 59, 0.82);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.dish-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.dish-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+.dish-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.3;
+  /* Two lines, then an ellipsis: a long dish name must not push the price
+     out of line with its neighbours in the next column. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* The favourite button moves out of the photo's corner, where it covered
+   the food on a thumbnail this small, onto the name's own line. */
+.dish .heart {
+  position: static;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+}
+.dish .heart.liked {
+  border-color: #ffc9c3;
+}
+
+.dish-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) 6px;
+}
+.dish-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f4f9;
+  color: var(--muted-strong);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+/* When the food comes, not a warning about it - the same blue the old
+   `.product-lead` line used. */
+.dish-tag--preorder {
+  background: #e8efff;
+  color: #27418f;
+}
+/* Few portions left: amber, because it is a reason to order now. */
+.dish-tag--few {
+  background: #fff3e0;
+  color: #8a5000;
+}
+
+.dish-description {
+  margin: 0;
+  color: var(--muted-strong);
+  font-size: 12px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Pushed to the bottom, so the price sits on one line across a row of
+   cards whatever length their names and descriptions came out. */
+.dish-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-top: auto;
+  padding-top: 2px;
+}
+/* Navy, carried over from the `.product-price` rule this replaces: a price is
+   information, not a warning - red stays for an actual discount or an error
+   state, never the default (signs.md: "ưu tiên giá bán bằng màu navy... chỉ
+   dùng đỏ khi cần thể hiện giảm giá hoặc cảnh báo"). */
+.dish-price {
+  color: var(--navy);
+  font-weight: 800;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.dish-price.is-muted {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 13px;
+}
+.dish .add {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+}
+
+.dish.is-sold-out {
+  background: #fbfcfd;
+}
+.dish.is-sold-out .dish-media img,
+.dish.is-sold-out .photo-fallback {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.dish.is-sold-out .dish-name,
+.dish.is-sold-out .dish-description,
+.dish.is-sold-out .dish-tags {
+  opacity: 0.62;
+}
+
+@media (max-width: 760px) {
+  .dish-list {
+    gap: 10px;
+  }
+  .dish {
+    gap: 10px;
+    padding: 10px;
+    border-radius: 12px;
+  }
+  .dish-media {
+    width: 92px;
+    height: 92px;
+  }
+  .dish-name {
+    font-size: 14px;
+  }
+  .dish-price {
+    font-size: 14px;
+  }
+}
+@media (max-width: 390px) {
+  .dish-media {
+    width: 80px;
+    height: 80px;
+  }
+  .dish-description {
+    -webkit-line-clamp: 1;
+  }
 }

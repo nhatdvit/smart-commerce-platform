@@ -1,15 +1,28 @@
 'use client';
 
-import type { ReactNode } from 'react';
-
-import { earliestCollectionDate, formatCollectionDate, type MenuProductCard } from '@/lib/menu-api';
+import {
+  earliestCollectionDate,
+  formatCollectionDate,
+  groupIntoCategorySections,
+  type MenuCategorySection,
+  type MenuProductCard,
+} from '@/lib/menu-api';
 import { money } from '@/lib/money';
 
-import { IconCalendar, IconFlame } from './icons';
+import { CategoryIcon, IconCalendar } from './icons';
 import { ProductPlaceholder } from './ProductPlaceholder';
 
-/** Matches the 24px heading type the design sets on `.section-heading h2`. */
+/** Matches the heading type the design sets on `.section-heading h2`. */
 const HEADING_ICON = 22;
+
+/**
+ * Below this many portions left, the card says so.
+ *
+ * "Còn 12 suất" at opening time is noise; "còn 2 suất" is the reason someone
+ * orders now rather than later. The number itself is the server's, never an
+ * estimate - see `MenuProductCard.remainingPortions`.
+ */
+const FEW_PORTIONS_LEFT = 5;
 
 interface ProductCardProps {
   readonly card: MenuProductCard;
@@ -27,8 +40,8 @@ interface ProductCardProps {
  * The design used the text characters ♡ / ♥ (U+2661 / U+2665). Neither is in
  * the body font, so every platform resolves them through its own symbol or
  * emoji fallback: on Windows they come back oversized and off-centre inside
- * the 27px button. An inline SVG draws the same shape identically everywhere
- * and takes its colour from the button's `color`, so the design's red and the
+ * the button. An inline SVG draws the same shape identically everywhere and
+ * takes its colour from the button's `color`, so the design's red and the
  * `liked` background still apply.
  */
 function HeartIcon({ filled }: { filled: boolean }) {
@@ -52,10 +65,12 @@ function HeartIcon({ filled }: { filled: boolean }) {
 /**
  * What a card says about when the dish can be had.
  *
- * Nothing at all for today's food - "hôm nay" is already the section it sits
- * in. For a dish made to order, the number of days and the first day it can
- * be collected, counted from the store's own today so it agrees with what
- * checkout will accept.
+ * Nothing at all for today's food - that it is on today's tray is the normal
+ * case and needs no label. For a dish made to order, the number of days and
+ * the first day it can be collected, counted from the store's own today so it
+ * agrees with what checkout will accept. This is the whole of what tells the
+ * two apart now that both sit under their own category heading rather than in
+ * separate blocks; the dish dialog adds that a preorder is its own order.
  */
 function collectionNote(card: MenuProductCard, serviceDate: string): string | null {
   const leadDays = card.preorderLeadDays;
@@ -73,6 +88,17 @@ function collectionNote(card: MenuProductCard, serviceDate: string): string | nu
   )}`;
 }
 
+/**
+ * One dish: photo on the left, everything else on the right.
+ *
+ * A row rather than a tile, so the name, the note about when it can be had,
+ * the description and the price are all read in one downward sweep beside the
+ * photo instead of being squeezed under a wide picture.
+ *
+ * A sold-out dish is dimmed and loses its add button - the photo stays
+ * openable, because reading about a dish that comes back tomorrow is still
+ * worth doing.
+ */
 function ProductCard({
   card,
   liked,
@@ -82,64 +108,85 @@ function ProductCard({
   onViewProduct,
 }: ProductCardProps) {
   const note = collectionNote(card, serviceDate);
-  const subtitle = card.options.length <= 1 ? null : 'Nhiều quy cách đóng gói';
+  const left = card.remainingPortions;
+  const fewLeft = !card.isSoldOut && left !== null && left > 0 && left <= FEW_PORTIONS_LEFT;
   const cheapest = card.options.reduce<number | null>(
     (min, option) => (min === null || option.price < min ? option.price : min),
     null,
   );
-  const price =
-    cheapest === null
-      ? 'Hết hàng'
-      : card.options.length > 1
-        ? `Từ ${money(cheapest)}`
-        : money(cheapest);
 
   return (
-    <article className={card.isSoldOut ? 'product sold-out' : 'product'}>
-      <div className="product-photo">
-        <button
-          type="button"
-          className="photo-open"
-          aria-label={`Xem chi tiết ${card.name}`}
-          onClick={() => onViewProduct(card.productId)}
-        >
-          {card.imageUrl === null ? (
-            <ProductPlaceholder
-              icon={card.icon}
-              categorySlug={card.category?.slug ?? null}
-              size={52}
-              variant="card"
-            />
-          ) : (
-            <img src={card.imageUrl} alt={card.name} loading="lazy" />
-          )}
-        </button>
-        <button
-          type="button"
-          className={liked ? 'heart liked' : 'heart'}
-          aria-label={`Yêu thích ${card.name}`}
-          onClick={() => onToggleFavorite(card.productId)}
-        >
-          <HeartIcon filled={liked} />
-        </button>
-      </div>
-      <div className="product-content">
-        <div className="product-name">{card.name}</div>
-        {note === null ? null : <div className="product-lead">{note}</div>}
-        {subtitle === null ? null : <div className="product-sub">{subtitle}</div>}
-        <div className="product-bottom">
-          <span className="product-price">{price}</span>
+    <article className={card.isSoldOut ? 'dish is-sold-out' : 'dish'}>
+      <button
+        type="button"
+        className="dish-media"
+        aria-label={`Xem chi tiết ${card.name}`}
+        onClick={() => onViewProduct(card.productId)}
+      >
+        {card.imageUrl === null ? (
+          <ProductPlaceholder
+            icon={card.icon}
+            categorySlug={card.category?.slug ?? null}
+            size={44}
+            variant="card"
+          />
+        ) : (
+          <img src={card.imageUrl} alt={card.name} loading="lazy" />
+        )}
+        {card.isSoldOut ? <span className="dish-stamp">Hết hàng</span> : null}
+      </button>
+
+      <div className="dish-body">
+        <div className="dish-head">
+          <h3 className="dish-name">{card.name}</h3>
           <button
             type="button"
-            className="add"
-            aria-label={
-              card.saleMode === 'PREORDER' ? `Đặt trước ${card.name}` : `Thêm ${card.name}`
-            }
-            disabled={card.isSoldOut}
-            onClick={() => onAdd(card)}
+            className={liked ? 'heart liked' : 'heart'}
+            aria-label={`Yêu thích ${card.name}`}
+            onClick={() => onToggleFavorite(card.productId)}
           >
-            {card.isSoldOut ? '✕' : '+'}
+            <HeartIcon filled={liked} />
           </button>
+        </div>
+
+        {note === null && !fewLeft && card.options.length <= 1 ? null : (
+          <div className="dish-tags">
+            {note === null ? null : (
+              <span className="dish-tag dish-tag--preorder">
+                <IconCalendar size={13} /> {note}
+              </span>
+            )}
+            {fewLeft ? <span className="dish-tag dish-tag--few">Còn {left} suất</span> : null}
+            {card.options.length > 1 ? (
+              <span className="dish-tag">{card.options.length} quy cách</span>
+            ) : null}
+          </div>
+        )}
+
+        {card.description === null || card.description === '' ? null : (
+          <p className="dish-description">{card.description}</p>
+        )}
+
+        <div className="dish-foot">
+          {cheapest === null ? (
+            <span className="dish-price is-muted">Hết hàng</span>
+          ) : (
+            <span className="dish-price">
+              {card.options.length > 1 ? `Từ ${money(cheapest)}` : money(cheapest)}
+            </span>
+          )}
+          {card.isSoldOut ? null : (
+            <button
+              type="button"
+              className="add"
+              aria-label={
+                card.saleMode === 'PREORDER' ? `Đặt trước ${card.name}` : `Thêm ${card.name}`
+              }
+              onClick={() => onAdd(card)}
+            >
+              +
+            </button>
+          )}
         </div>
       </div>
     </article>
@@ -155,37 +202,40 @@ interface ProductSectionsProps {
   readonly onViewProduct: (productId: string) => void;
 }
 
-interface SectionProps extends ProductSectionsProps {
-  readonly id: string;
-  readonly heading: string;
-  readonly icon: ReactNode;
-  readonly intro: string | null;
+interface SectionProps {
+  readonly section: MenuCategorySection;
+  readonly favorites: readonly string[];
+  readonly serviceDate: string;
+  readonly onAdd: (card: MenuProductCard) => void;
+  readonly onToggleFavorite: (productId: string) => void;
+  readonly onViewProduct: (productId: string) => void;
 }
 
-/** One block of the menu: a heading, an optional line of explanation, a grid. */
+/** One category: its heading, how much of it is left, and its dishes. */
 function Section({
-  id,
-  heading,
-  icon,
-  intro,
-  cards,
+  section,
   favorites,
   serviceDate,
   onAdd,
   onToggleFavorite,
   onViewProduct,
 }: SectionProps) {
+  const headingId = `menu-cat-${section.key === '' ? 'other' : section.key}`;
+  const soldOut = section.cards.length - section.availableCount;
+
   return (
-    <section className={intro === null ? 'product-section' : 'product-section--editorial'}>
+    <section className="product-section" aria-labelledby={headingId}>
       <div className="section-heading">
-        <h2 id={id}>
-          {icon} {heading}
+        <h2 id={headingId}>
+          <CategoryIcon slug={section.slug} size={HEADING_ICON} /> {section.name}
         </h2>
-        <span className="section-count">{cards.length} món</span>
+        <span className="section-count">
+          {section.cards.length} món
+          {soldOut === 0 ? '' : ` · ${soldOut} hết hàng`}
+        </span>
       </div>
-      {intro === null ? null : <p className="product-section-intro">{intro}</p>}
-      <div className="product-grid">
-        {cards.map((card) => (
+      <div className="dish-list">
+        {section.cards.map((card) => (
           <ProductCard
             key={card.productId}
             card={card}
@@ -202,22 +252,33 @@ function Section({
 }
 
 /**
- * The menu, arranged the way the store configured it.
+ * The menu, one block per category.
  *
- * Two blocks, because a store sells two different things and a customer has to
- * know which they are looking at: what is on the tray this morning, and what is
- * made to order with notice. That split comes from the menu itself - each item
- * carries its `sale_mode` and days of notice - and not, as it did before, from
- * a hard-coded list of category slugs that only happened to hold the specialty
- * chả. A shop can now mark any dish either way and this follows.
+ * The arrangement is the store's own: categories in the order its menu lists
+ * them, dishes in the order it sorted them. What this adds is sale order -
+ * within a category, what can be bought comes first, and a category with
+ * nothing left sinks to the bottom (`groupIntoCategorySections`).
  *
- * The category tabs above narrow `cards`; the two blocks stay, so filtering to
- * "Chả đặc sản" still says plainly that those dishes need two days.
+ * This replaces the earlier split by sale mode ("Bán hôm nay" / "Đặt trước").
+ * A customer looking for bánh mì was having to know which of the two blocks
+ * held it; a dish made to order now sits under its own category with the days
+ * of notice on its card, which is the fact they actually needed. The cart
+ * still refuses to mix the two, and says so when it does.
+ *
+ * The category tabs above narrow `cards`, so picking one leaves a single
+ * block standing.
  */
-export function ProductSections(props: ProductSectionsProps) {
-  const { cards } = props;
+export function ProductSections({
+  cards,
+  favorites,
+  serviceDate,
+  onAdd,
+  onToggleFavorite,
+  onViewProduct,
+}: ProductSectionsProps) {
+  const sections = groupIntoCategorySections(cards);
 
-  if (cards.length === 0) {
+  if (sections.length === 0) {
     return (
       <div id="menu">
         <p className="notice">Chưa có món nào trên thực đơn hôm nay.</p>
@@ -225,32 +286,19 @@ export function ProductSections(props: ProductSectionsProps) {
     );
   }
 
-  const today = cards.filter((card) => card.saleMode !== 'PREORDER');
-  const preorder = cards.filter((card) => card.saleMode === 'PREORDER');
-
   return (
     <div id="menu">
-      {today.length === 0 ? null : (
+      {sections.map((section) => (
         <Section
-          {...props}
-          id="menu-today"
-          heading="Bán hôm nay"
-          icon={<IconFlame size={HEADING_ICON} />}
-          intro={null}
-          cards={today}
+          key={section.key}
+          section={section}
+          favorites={favorites}
+          serviceDate={serviceDate}
+          onAdd={onAdd}
+          onToggleFavorite={onToggleFavorite}
+          onViewProduct={onViewProduct}
         />
-      )}
-
-      {preorder.length === 0 ? null : (
-        <Section
-          {...props}
-          id="menu-preorder"
-          heading="Đặt trước"
-          icon={<IconCalendar size={HEADING_ICON} />}
-          intro="Làm theo đơn, bán mọi ngày - đặt trước số ngày ghi trên từng món. Đơn đặt trước tách riêng với món bán trong ngày."
-          cards={preorder}
-        />
-      )}
+      ))}
     </div>
   );
 }
