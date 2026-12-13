@@ -222,6 +222,8 @@ export async function loadTodayMenu(): Promise<TodayMenu | null> {
   try {
     response = await fetch(`${storefrontEnv.apiBaseUrl}/menus/today`, {
       headers: { Accept: 'application/json' },
+      // Asked again precisely to learn what changed; a cached copy would not say.
+      cache: 'no-store',
     });
   } catch {
     throw new MenuApiError('Không kết nối được máy chủ.');

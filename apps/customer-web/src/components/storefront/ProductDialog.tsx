@@ -137,16 +137,26 @@ export function ProductDialog({
   const [quantity, setQuantity] = useState(1);
   const [picks, setPicks] = useState<Readonly<Record<string, readonly string[]>>>({});
 
-  const optionIds = card.modifierGroups.flatMap((group) => picks[group.id] ?? []);
+  // The menu can refresh while this is open: a pick counts only while still offered.
+  const picked = (group: ModifierGroup) =>
+    (picks[group.id] ?? []).filter((id) =>
+      group.options.some((option) => option.id === id && option.isAvailable),
+    );
+  const optionIds = card.modifierGroups.flatMap(picked);
   const toppingsPrice = card.modifierGroups
     .flatMap((group) => group.options)
     .filter((option) => optionIds.includes(option.id))
     .reduce((sum, option) => sum + option.priceDelta, 0);
-  const unanswered = card.modifierGroups.find(
-    (group) => (picks[group.id] ?? []).length < group.minSelect,
-  );
+  const unanswered = card.modifierGroups.find((group) => {
+    const count = picked(group).length;
 
-  const selected = card.options.find((option) => option.id === selectedId);
+    return count < group.minSelect || (group.maxSelect !== null && count > group.maxSelect);
+  });
+
+  // '' means it was sold out when opened, so a restock can be picked up. A variant
+  // that disappears is never swapped for another one behind the customer's back.
+  const selected =
+    selectedId === '' ? card.options[0] : card.options.find((option) => option.id === selectedId);
   const basePrice = card.options.reduce<number | null>(
     (min, option) => (min === null || option.price < min ? option.price : min),
     null,
@@ -237,13 +247,13 @@ export function ProductDialog({
             {card.options.map((option) => (
               <label
                 key={option.id}
-                className={option.id === selectedId ? 'pd-option is-selected' : 'pd-option'}
+                className={option.id === selected?.id ? 'pd-option is-selected' : 'pd-option'}
               >
                 <input
                   type="radio"
                   name={optionName}
                   value={option.id}
-                  checked={option.id === selectedId}
+                  checked={option.id === selected?.id}
                   onChange={() => setSelectedId(option.id)}
                 />
                 <span>{option.variantName}</span>
@@ -262,7 +272,7 @@ export function ProductDialog({
                 key={group.id}
                 group={group}
                 name={`${optionName}-${group.id}`}
-                chosen={picks[group.id] ?? []}
+                chosen={picked(group)}
                 onChange={(chosen) => setPicks((current) => ({ ...current, [group.id]: chosen }))}
               />
             ))}

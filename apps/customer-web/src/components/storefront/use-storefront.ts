@@ -17,10 +17,8 @@ import {
 import { type CartState, cartKey, parseCartKey, readCart, writeCart } from '@/lib/cart-storage';
 import { CouponApiError, loadPublicCoupons, type PublicCoupon } from '@/lib/coupon-api';
 import {
-  MenuApiError,
   earliestCollectionDate,
   groupIntoCards,
-  loadTodayMenu,
   resolveSelection,
   type MenuItem,
   type MenuProductCard,
@@ -34,6 +32,7 @@ import {
 } from '@/lib/order-api';
 import { turnOffPush } from '@/lib/push-api';
 import { useCoupon } from './use-coupon';
+import { useTodayMenu } from './use-today-menu';
 
 /**
  * Which section of the menu is showing.
@@ -97,6 +96,21 @@ function asFavorites(value: unknown): readonly string[] {
   return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
 }
 
+/** What a cart line costs and whether it can still be bought, to notice a change. */
+function lineState(itemsById: ReadonlyMap<string, MenuItem>, key: CartKey): string {
+  const { menuItemId, optionIds } = parseCartKey(key);
+  const item = itemsById.get(menuItemId);
+  const chosen = item === undefined ? null : resolveSelection(item.modifierGroups, optionIds);
+
+  if (item === undefined || chosen === null) {
+    return '';
+  }
+  const price = chosen.reduce((sum, option) => sum + option.priceDelta, item.price);
+  const onSale = item.isAvailable && chosen.every((option) => option.isAvailable);
+
+  return `${price}|${onSale}|${item.saleMode}`;
+}
+
 /**
  * All storefront interaction state.
  *
@@ -105,47 +119,7 @@ function asFavorites(value: unknown): readonly string[] {
  * in the browser - there is no persisted Cart module yet.
  */
 export function useStorefront() {
-  const [items, setItems] = useState<readonly MenuItem[]>([]);
-  /**
-   * The store's own today, as the menu reported it (`Y-m-d`, store timezone).
-   *
-   * Every collection date is counted from this rather than from the browser's
-   * clock: a customer whose phone is on another timezone, or simply wrong,
-   * must still be shown the day the shop will say.
-   */
-  const [serviceDate, setServiceDate] = useState('');
-  const [menuBusy, setMenuBusy] = useState(true);
-  const [menuError, setMenuError] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-
-    setMenuBusy(true);
-    loadTodayMenu()
-      .then((menu) => {
-        if (cancelled) {
-          return;
-        }
-        setItems(menu?.items ?? []);
-        setServiceDate(menu?.serviceDate ?? '');
-        setMenuError('');
-      })
-      .catch((error: unknown) => {
-        if (cancelled) {
-          return;
-        }
-        setMenuError(error instanceof MenuApiError ? error.message : 'Không tải được thực đơn.');
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setMenuBusy(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { items, serviceDate, menuBusy, menuError, refreshMenu } = useTodayMenu();
 
   const cards = useMemo(() => groupIntoCards(items), [items]);
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
@@ -377,6 +351,62 @@ export function useStorefront() {
     };
   }, [lines, coupon.discount, coupon.pending]);
 
+  // About to buy: ask again rather than wait for the next minute.
+  const openDish = modal?.kind === 'product' ? modal.productId : '';
+  const checkingOut = modal?.kind === 'checkout';
+
+  useEffect(() => {
+    if (openDish !== '' || checkingOut || drawerOpen) {
+      refreshMenu();
+    }
+  }, [openDish, checkingOut, drawerOpen, refreshMenu]);
+
+  // The menu can change under a customer who is looking at it.
+  const previousItems = useRef(itemsById);
+
+  useEffect(() => {
+    const before = previousItems.current;
+    previousItems.current = itemsById;
+
+    // Nothing moved, or this is the first menu arriving.
+    if (before === itemsById || before.size === 0) {
+      return;
+    }
+
+    if (modal?.kind === 'product' && !cardsByProductId.has(modal.productId)) {
+      setModal(null);
+      toast('Món này không còn trong thực đơn');
+    }
+
+    const changed = Object.keys(cart).find(
+      (key) => lineState(before, key) !== lineState(itemsById, key),
+    );
+
+    if (changed === undefined) {
+      return;
+    }
+    // The same basket can now be worth a different discount.
+    coupon.refresh();
+
+    if (modal?.kind === 'checkout' && lines.length === 0) {
+      setModal(null);
+    }
+    const name = before.get(parseCartKey(changed).menuItemId)?.productName ?? 'Một món';
+    toast(`${name} vừa thay đổi, hãy xem lại giỏ hàng`);
+  }, [itemsById, cardsByProductId, cart, modal, lines.length, coupon.refresh, toast]);
+
+  // A category whose last dish left the menu would otherwise show an empty list.
+  useEffect(() => {
+    if (
+      !menuBusy &&
+      categoryFilter !== 'all' &&
+      categoryFilter !== 'promo' &&
+      !categories.some((category) => category.id === categoryFilter)
+    ) {
+      setCategoryFilter('all');
+    }
+  }, [menuBusy, categoryFilter, categories]);
+
   /**
    * Which of the two kinds of basket this is, or null while it is empty.
    *
@@ -533,14 +563,26 @@ export function useStorefront() {
         coupon.reset();
         setModal({ kind: 'order-confirmed', confirmation });
         toast('Đặt hàng thành công!');
+        // The order took portions off the tray.
+        refreshMenu(true);
       } catch (error) {
         setCheckoutError(authErrorMessage(error));
         coupon.refresh();
+        // A refused order usually means the menu moved: show the new prices.
+        refreshMenu(true);
       } finally {
         setCheckoutBusy(false);
       }
     },
-    [orderItems, totals.total, coupon.acceptedCode, coupon.reset, coupon.refresh, toast],
+    [
+      orderItems,
+      totals.total,
+      coupon.acceptedCode,
+      coupon.reset,
+      coupon.refresh,
+      refreshMenu,
+      toast,
+    ],
   );
 
   /** Demo redemption: a local-only preview against the real balance, never sent to the server. */
